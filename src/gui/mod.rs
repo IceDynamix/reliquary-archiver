@@ -33,6 +33,7 @@ use tracing::info;
 use crate::accounts::{Captured, MultiAccountManager};
 use crate::capture::Tap;
 use crate::session::SessionEvent;
+use crate::warps::service::{Command as WarpCommand, WarpService};
 use crate::websocket::{PortCommand, start_dynamic_websocket_server};
 
 mod background;
@@ -247,8 +248,15 @@ fn keep_on_screen(window: &rune::WindowHandle, handle: &AppHandle<Ui>) {
     }
 }
 
-/// Hands what the capture finds to the window, and what it learns about accounts to `captures`
-async fn forward_worker(app: AppHandle<Ui>, manager: Arc<Mutex<MultiAccountManager>>, tap: Tap, captures: broadcast::Sender<Captured>) {
+/// Hands what the capture finds to the window, and what it learns about accounts to the warp
+/// service and to `captures`
+async fn forward_worker(
+    app: AppHandle<Ui>,
+    manager: Arc<Mutex<MultiAccountManager>>,
+    tap: Tap,
+    captures: broadcast::Sender<Captured>,
+    warps: WarpService,
+) {
     let mut events = pin!(worker::archiver_worker(manager.clone(), tap));
     // Every packet is reported, the window only needs to hear about the first one
     let mut traffic = false;
@@ -270,6 +278,7 @@ async fn forward_worker(app: AppHandle<Ui>, manager: Arc<Mutex<MultiAccountManag
                 if matches!(captured.event, CaptureEvent::LoggedIn) {
                     app.update(move |s, _| s.account_logged_in(uid));
                 }
+                warps.send(WarpCommand::Capture(captured.clone()));
                 captures.send(captured).ok();
                 refresh_inventory(&app, &manager, uid).await;
             }
