@@ -7,9 +7,10 @@
 use std::time::Duration;
 
 use serde::Deserialize;
+use serde_with::{DisplayFromStr, serde_as};
 use tracing::{debug, info};
 
-use super::{Pool, Pull, source};
+use super::{Pool, Pull, Sources};
 
 /// What a request to the history needs besides the pool and page
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,6 +72,19 @@ impl std::fmt::Display for ApiError {
     }
 }
 
+impl From<reqwest::Error> for ApiError {
+    fn from(e: reqwest::Error) -> Self {
+        // Without the request's URL, which reqwest's message has: it carries the authkey, and
+        // errors are logged and kept
+        let e = e.without_url();
+        if e.is_decode() {
+            ApiError::Malformed(e.to_string())
+        } else {
+            ApiError::Network(e.to_string())
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct Response {
     retcode: i64,
@@ -84,15 +98,24 @@ struct Page {
     region_time_zone: Option<i32>,
 }
 
+/// A pull as the history lists it, every number a string
+#[serde_as]
 #[derive(Deserialize, Debug)]
 struct Record {
-    uid: String,
-    gacha_id: String,
-    gacha_type: String,
-    item_id: String,
+    #[serde_as(as = "DisplayFromStr")]
+    uid: u32,
+    #[serde_as(as = "DisplayFromStr")]
+    gacha_id: u32,
+    #[serde_as(as = "DisplayFromStr")]
+    gacha_type: u32,
+    #[serde_as(as = "DisplayFromStr")]
+    item_id: u32,
+    /// The server's own time of day
     time: String,
-    rank_type: String,
-    id: String,
+    #[serde_as(as = "DisplayFromStr")]
+    rank_type: u8,
+    #[serde_as(as = "DisplayFromStr")]
+    id: i64,
 }
 
 /// The longest wait after being told to slow down, the waits before it double up from 2 seconds
@@ -105,28 +128,28 @@ const PAGE_SIZE: u32 = 20;
 
 /// Fetches pages
 pub struct Client {
-    agent: ureq::Agent,
+    http: reqwest::Client,
     key: HistoryKey,
 }
 
 impl Client {
-    pub fn new(key: HistoryKey) -> Self {
-        let agent = ureq::AgentBuilder::new()
-            .timeout(TIMEOUT)
-            .user_agent(concat!("reliquary-archiver/", env!("CARGO_PKG_VERSION")))
-            .build();
-        Self { agent, key }
+    pub fn new(key: HistoryKey) -> Result<Self, ApiError> {
+        // rustls is built with ring only, which reqwest has to be told to use. Installing it a second
+        // time fails, and changes nothing
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let http = reqwest::Client::builder().timeout(TIMEOUT).build()?;
+        Ok(Self { http, key })
     }
 
     /// One page of a pool, the pulls before `end_id` (0 for the newest). When the server asks to
     /// slow down, waits longer each time before asking again, for about a minute in all
-    fn page(&self, pool: Pool, end_id: i64, size: u32) -> Result<Vec<Pull>, ApiError> {
+    async fn page(&self, pool: Pool, end_id: i64, size: u32) -> Result<Vec<Pull>, ApiError> {
         let mut wait = Duration::from_secs(2);
         loop {
-            match self.page_once(pool, end_id, size) {
+            match self.page_once(pool, end_id, size).await {
                 Err(ApiError::Throttled) if wait <= THROTTLE_GIVE_UP => {
                     debug!(?pool, ?wait, "the warp history asks to slow down, waiting");
-                    std::thread::sleep(wait);
+                    tokio::time::sleep(wait).await;
                     wait *= 2;
                 }
                 result => return result,
@@ -134,34 +157,35 @@ impl Client {
         }
     }
 
-    fn page_once(&self, pool: Pool, end_id: i64, size: u32) -> Result<Vec<Pull>, ApiError> {
+    async fn page_once(&self, pool: Pool, end_id: i64, size: u32) -> Result<Vec<Pull>, ApiError> {
         let endpoint = if pool.is_collab() { "getLdGachaLog" } else { "getGachaLog" };
         let url = format!("https://{}/common/hkrpg_gacha_record/api/{endpoint}", self.key.host());
-        let request = self
-            .agent
+        let response = self
+            .http
             .get(&url)
-            // These two are what the game's page asks with, whatever the authkey response said
-            .query("authkey_ver", "1")
-            .query("sign_type", "2")
-            .query("lang", "en")
-            .query("game_biz", self.key.game_biz())
-            .query("authkey", &self.key.authkey)
-            .query("gacha_type", &pool.gacha_type().to_string())
-            .query("page", "1")
-            .query("size", &size.to_string())
-            .query("end_id", &end_id.to_string());
-
-        let body = match request.call() {
-            Ok(response) => response.into_string().map_err(|e| ApiError::Network(e.kind().to_string()))?,
-            Err(ureq::Error::Status(429 | 503, _)) => return Err(ApiError::Throttled),
-            Err(ureq::Error::Status(code, response)) => {
-                return Err(ApiError::Other(code.into(), response.status_text().to_owned()));
-            }
-            // What went wrong without the request's URL, which ureq's message starts with: it
-            // carries the authkey, and errors are logged and kept
-            Err(ureq::Error::Transport(e)) => return Err(ApiError::Network(e.kind().to_string())),
-        };
-        let response: Response = serde_json::from_str(&body).map_err(|e| ApiError::Malformed(e.to_string()))?;
+            .query(&[
+                // These two are what the game's page asks with, whatever the authkey response said
+                ("authkey_ver", "1"),
+                ("sign_type", "2"),
+                ("lang", "en"),
+                ("game_biz", self.key.game_biz()),
+                ("authkey", &self.key.authkey),
+                ("gacha_type", &pool.gacha_type().to_string()),
+                ("page", "1"),
+                ("size", &size.to_string()),
+                ("end_id", &end_id.to_string()),
+            ])
+            .send()
+            .await?;
+        let status = response.status();
+        if matches!(status.as_u16(), 429 | 503) {
+            return Err(ApiError::Throttled);
+        }
+        if !status.is_success() {
+            let reason = status.canonical_reason().unwrap_or_default().to_owned();
+            return Err(ApiError::Other(status.as_u16().into(), reason));
+        }
+        let response: Response = response.json().await?;
 
         match response.retcode {
             0 => {}
@@ -182,18 +206,18 @@ impl Client {
     }
 
     /// The pause the server wants between requests
-    pub fn pause(&self) {
-        std::thread::sleep(PACE);
+    pub async fn pause(&self) {
+        tokio::time::sleep(PACE).await;
     }
 
     /// Which account the key belongs to, from its newest pull in any pool. `None` for an account
     /// that never warped
-    pub fn account(&self) -> Result<Option<u32>, ApiError> {
+    pub async fn account(&self) -> Result<Option<u32>, ApiError> {
         for (i, pool) in Pool::ALL.into_iter().enumerate() {
             if i > 0 {
-                self.pause();
+                self.pause().await;
             }
-            if let Some(pull) = self.page(pool, 0, 1)?.first() {
+            if let Some(pull) = self.page(pool, 0, 1).await?.first() {
                 return Ok(Some(pull.uid));
             }
         }
@@ -203,12 +227,12 @@ impl Client {
     /// A pool's new pulls, newest first, until a page's worth in a row `known` says are already
     /// kept, or the history ends. Going a page past the first kept pull finds any the history
     /// published late, under ones kept before. `progress` hears how many were fetched so far
-    pub fn pool(&self, pool: Pool, known: impl Fn(i64) -> bool, mut progress: impl FnMut(usize)) -> Result<Vec<Pull>, ApiError> {
+    pub async fn pool(&self, pool: Pool, known: impl Fn(i64) -> bool, mut progress: impl FnMut(usize)) -> Result<Vec<Pull>, ApiError> {
         let mut pulls = Vec::new();
         let mut end_id = 0;
         let mut known_in_a_row = 0;
         loop {
-            let page = self.page(pool, end_id, PAGE_SIZE)?;
+            let page = self.page(pool, end_id, PAGE_SIZE).await?;
             let Some(last) = page.last() else {
                 break;
             };
@@ -226,7 +250,7 @@ impl Client {
             if known_in_a_row >= PAGE_SIZE as usize || !full {
                 break;
             }
-            self.pause();
+            self.pause().await;
         }
         debug!(?pool, fetched = pulls.len(), "fetched warp history");
         Ok(pulls)
@@ -234,11 +258,7 @@ impl Client {
 }
 
 fn to_pull(record: &Record, time_zone: i32) -> Result<Pull, ApiError> {
-    fn number<T: std::str::FromStr>(text: &str, what: &str, record: &Record) -> Result<T, ApiError> {
-        text.parse()
-            .map_err(|_| ApiError::Malformed(format!("unexpected {what} in the history: {record:?}")))
-    }
-    let pool = Pool::from_gacha_type(number(&record.gacha_type, "warp type", record)?)
+    let pool = Pool::from_gacha_type(record.gacha_type)
         .ok_or_else(|| ApiError::Malformed(format!("unknown warp type in the history: {record:?}")))?;
     // The server's own time of day, `time_zone` hours ahead of UTC
     let bad_time = || ApiError::Malformed(format!("unexpected time in the history: {record:?}"));
@@ -252,22 +272,22 @@ fn to_pull(record: &Record, time_zone: i32) -> Result<Pull, ApiError> {
         .map_err(|_| bad_time())?
         .timestamp();
     Ok(Pull {
-        id: Some(number(&record.id, "id", record)?),
-        uid: number(&record.uid, "uid", record)?,
+        id: Some(record.id),
+        uid: record.uid,
         pool,
-        gacha_id: number(&record.gacha_id, "banner", record)?,
-        item_id: number(&record.item_id, "item", record)?,
-        rarity: number(&record.rank_type, "rarity", record)?,
+        gacha_id: record.gacha_id,
+        item_id: record.item_id,
+        rarity: record.rank_type,
         time,
         request_no: None,
         batch_index: 0,
-        sources: source::API,
+        sources: Sources::API,
     })
 }
 
 /// Tells whether a key works, and whose it is
-pub fn probe(key: &HistoryKey) -> Result<Option<u32>, ApiError> {
-    let account = Client::new(key.clone()).account()?;
+pub async fn probe(key: &HistoryKey) -> Result<Option<u32>, ApiError> {
+    let account = Client::new(key.clone())?.account().await?;
     info!(?account, "authkey works");
     Ok(account)
 }
@@ -278,19 +298,24 @@ mod tests {
 
     #[test]
     fn times_are_read_in_the_servers_zone() {
-        let record = Record {
-            uid: "602857786".into(),
-            gacha_id: "3116".into(),
-            gacha_type: "12".into(),
-            item_id: "21008".into(),
-            time: "2026-04-26 18:27:09".into(),
-            rank_type: "4".into(),
-            id: "1777245000000166586".into(),
-        };
+        let record: Record = serde_json::from_str(
+            r#"{"uid": "602857786", "gacha_id": "3116", "gacha_type": "12", "item_id": "21008",
+                "count": "1", "time": "2026-04-26 18:27:09", "name": "", "lang": "en-us",
+                "item_type": "Light Cone", "rank_type": "4", "id": "1777245000000166586"}"#,
+        )
+        .unwrap();
         let pull = to_pull(&record, -5).unwrap();
         // 23:27:09 UTC, the same as Star Rail Station recorded it
         assert_eq!(pull.time.as_second(), 1777246029);
         assert_eq!(pull.pool, Pool::LightCone);
+        assert_eq!((pull.uid, pull.item_id, pull.rarity), (602857786, 21008, 4));
+    }
+
+    #[test]
+    fn a_record_with_a_number_that_isnt_one_is_refused() {
+        let record = r#"{"uid": "6028x", "gacha_id": "3116", "gacha_type": "12", "item_id": "21008",
+            "time": "2026-04-26 18:27:09", "rank_type": "4", "id": "1"}"#;
+        assert!(serde_json::from_str::<Record>(record).is_err());
     }
 
     #[test]

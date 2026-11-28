@@ -14,7 +14,7 @@
 //! banners featured, as a Star Rail Station backup does.
 
 use super::stats::{Outcome, RateUps};
-use super::{Pool, Pull};
+use super::{Pool, Pull, Sources};
 
 /// The columns written, in order
 const COLUMNS: [&str; 12] = [
@@ -146,7 +146,7 @@ pub fn read(text: &str, rarity: impl Fn(u32) -> Option<u8>) -> Result<CsvImport,
             time,
             request_no: opt_field(request_no).and_then(|r| r.parse().ok()),
             batch_index: opt_field(batch_index).and_then(|b| b.parse().ok()).unwrap_or(0),
-            sources: 0,
+            sources: Sources::empty(),
         });
     }
     Ok(read)
@@ -195,7 +195,6 @@ fn rows(text: &str) -> impl Iterator<Item = Vec<String>> + '_ {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::warps::source;
 
     fn pull(id: Option<i64>, item_id: u32, rarity: u8, time: i64) -> Pull {
         Pull {
@@ -208,7 +207,7 @@ mod tests {
             time: crate::warps::from_second(time),
             request_no: None,
             batch_index: 0,
-            sources: source::API,
+            sources: Sources::API,
         }
     }
 
@@ -228,7 +227,7 @@ mod tests {
             .iter()
             .map(|p| Pull {
                 uid: 0,
-                sources: 0,
+                sources: Sources::empty(),
                 ..p.clone()
             })
             .collect();
@@ -275,7 +274,7 @@ mod tests {
         let read = read(text, |item| (item == 1006).then_some(5)).unwrap();
         assert_eq!(read.pulls, vec![Pull {
             uid: 0,
-            sources: 0,
+            sources: Sources::empty(),
             ..pull(Some(67), 1006, 5, 1_700_000_000)
         }]);
     }
