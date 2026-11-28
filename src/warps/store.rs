@@ -9,13 +9,14 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
+use jiff::{SignedDuration, Timestamp};
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use super::api::HistoryKey;
 use super::reconcile::{self, LiveRow};
 use super::stats::{Featured, RateUps};
-use super::{BannerInfo, LiveRequest, Pool, Pull, source};
+use super::{BannerInfo, LiveRequest, Pool, Pull, Sources, from_second};
 
 /// Where the database lives
 pub fn default_path() -> Option<PathBuf> {
@@ -57,12 +58,11 @@ CREATE TABLE accounts (
 CREATE TABLE authkeys (
     uid         INTEGER PRIMARY KEY,
     authkey     TEXT NOT NULL,
-    host        TEXT NOT NULL,
     game_biz    TEXT NOT NULL,
     -- capture, cache or link
     origin      TEXT NOT NULL,
-    obtained_at INTEGER NOT NULL,
-    expired     INTEGER NOT NULL DEFAULT 0
+    -- Unix seconds
+    obtained_at INTEGER NOT NULL
 );
 
 CREATE TABLE banners (
@@ -78,7 +78,7 @@ CREATE TABLE banners (
 
 /// How far apart in time the same live request can be seen twice. A counter that comes again
 /// further apart than this is the counter starting over, not the same request
-const SAME_REQUEST_WITHIN: i64 = 24 * 3600;
+const SAME_REQUEST_WITHIN: SignedDuration = SignedDuration::from_hours(24);
 
 /// Where an authkey came from
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,16 +120,14 @@ impl FromStr for KeyOrigin {
 pub struct StoredKey {
     pub key: HistoryKey,
     pub origin: KeyOrigin,
-    /// Unix seconds
-    pub obtained_at: i64,
-    pub expired: bool,
+    pub obtained_at: Timestamp,
 }
 
 /// What syncing knows about an account
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AccountState {
     pub request_counter: Option<u32>,
-    pub last_sync: Option<i64>,
+    pub last_sync: Option<Timestamp>,
     pub last_error: Option<String>,
 }
 
@@ -208,10 +206,10 @@ impl Store {
                 gacha_id: row.get(2)?,
                 item_id: row.get(3)?,
                 rarity: row.get(4)?,
-                time: super::from_second(row.get(5)?),
+                time: from_second(row.get(5)?),
                 request_no: row.get(6)?,
                 batch_index: row.get(7)?,
-                sources: row.get(8)?,
+                sources: Sources::from_bits_retain(row.get(8)?),
             }))
         })?;
         rows.filter_map(Result::transpose).collect()
@@ -222,7 +220,7 @@ impl Store {
         let mut statement = self
             .conn
             .prepare("SELECT id FROM pulls WHERE uid = ?1 AND id IS NOT NULL AND sources & ?2 != 0")?;
-        statement.query_map(params![uid, source::API], |row| row.get(0))?.collect()
+        statement.query_map(params![uid, Sources::API.bits()], |row| row.get(0))?.collect()
     }
 
     /// Live pulls still waiting for their ids
@@ -235,9 +233,11 @@ impl Store {
     }
 
     /// When the oldest live pull still waiting for its id was made
-    pub fn oldest_unconfirmed(&self, uid: u32) -> rusqlite::Result<Option<i64>> {
-        self.conn
-            .query_row("SELECT MIN(time) FROM pulls WHERE uid = ?1 AND id IS NULL", [uid], |row| row.get(0))
+    pub fn oldest_unconfirmed(&self, uid: u32) -> rusqlite::Result<Option<Timestamp>> {
+        let oldest: Option<i64> = self
+            .conn
+            .query_row("SELECT MIN(time) FROM pulls WHERE uid = ?1 AND id IS NULL", [uid], |row| row.get(0))?;
+        Ok(oldest.map(from_second))
     }
 
     /// The pools that have live pulls waiting for their ids, of those this version knows
@@ -264,7 +264,7 @@ impl Store {
             let again: bool = tx.query_row(
                 "SELECT EXISTS (SELECT 1 FROM pulls WHERE uid = ?1 AND request_no = ?2 AND batch_index = 0
                  AND gacha_id = ?3 AND item_id = ?4 AND ABS(time - ?5) < ?6)",
-                params![request.uid, n, request.gacha_id, first_item, time, SAME_REQUEST_WITHIN],
+                params![request.uid, n, request.gacha_id, first_item, time, SAME_REQUEST_WITHIN.as_secs()],
                 |row| row.get(0),
             )?;
             if again {
@@ -292,7 +292,7 @@ impl Store {
             let seen: bool = tx.query_row(
                 "SELECT EXISTS (SELECT 1 FROM pulls
                  WHERE uid = ?1 AND gacha_id = ?2 AND time = ?3 AND request_no IS NULL AND sources & ?4 != 0)",
-                params![request.uid, request.gacha_id, time, source::LIVE],
+                params![request.uid, request.gacha_id, time, Sources::LIVE.bits()],
                 |row| row.get(0),
             )?;
             if seen {
@@ -319,7 +319,7 @@ impl Store {
                     time,
                     request_no,
                     index as u8,
-                    source::LIVE
+                    Sources::LIVE.bits()
                 ],
             )?;
         }
@@ -329,7 +329,7 @@ impl Store {
 
     /// Adds pulls from the game's history or a backup. Live pulls they turn out to be get their
     /// ids, pulls already kept only note the new source
-    pub fn merge_history(&mut self, uid: u32, pulls: &[Pull], from: u8) -> rusqlite::Result<Merged> {
+    pub fn merge_history(&mut self, uid: u32, pulls: &[Pull], from: Sources) -> rusqlite::Result<Merged> {
         let tx = self.conn.transaction()?;
         let mut merged = Merged::default();
 
@@ -341,7 +341,9 @@ impl Store {
                 continue;
             }
             let updated = tx.execute("UPDATE pulls SET sources = sources | ?3 WHERE uid = ?1 AND id = ?2", params![
-                uid, id, from
+                uid,
+                id,
+                from.bits()
             ])?;
             if updated == 0 {
                 fresh.push(pull.clone());
@@ -362,7 +364,7 @@ impl Store {
                     pull.item_id,
                     pull.rarity,
                     pull.time.as_second(),
-                    from
+                    from.bits()
                 ],
             )?;
         }
@@ -370,11 +372,10 @@ impl Store {
         Ok(merged)
     }
 
-    pub fn set_authkey(&self, uid: u32, key: &HistoryKey, origin: KeyOrigin, obtained_at: i64) -> rusqlite::Result<()> {
+    pub fn set_authkey(&self, uid: u32, key: &HistoryKey, origin: KeyOrigin, obtained_at: Timestamp) -> rusqlite::Result<()> {
         self.conn.execute(
-            "INSERT OR REPLACE INTO authkeys (uid, authkey, host, game_biz, origin, obtained_at, expired)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0)",
-            params![uid, key.authkey, key.host(), key.game_biz(), origin.as_str(), obtained_at],
+            "INSERT OR REPLACE INTO authkeys (uid, authkey, game_biz, origin, obtained_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![uid, key.authkey, key.game_biz(), origin.as_str(), obtained_at.as_second()],
         )?;
         Ok(())
     }
@@ -382,7 +383,7 @@ impl Store {
     pub fn authkey(&self, uid: u32) -> rusqlite::Result<Option<StoredKey>> {
         self.conn
             .query_row(
-                "SELECT authkey, game_biz, origin, obtained_at, expired FROM authkeys WHERE uid = ?1",
+                "SELECT authkey, game_biz, origin, obtained_at FROM authkeys WHERE uid = ?1",
                 [uid],
                 |row| {
                     Ok(StoredKey {
@@ -391,31 +392,29 @@ impl Store {
                             .get::<_, String>(2)?
                             .parse()
                             .map_err(|e: String| rusqlite::Error::FromSqlConversionFailure(2, Type::Text, e.into()))?,
-                        obtained_at: row.get(3)?,
-                        expired: row.get(4)?,
+                        obtained_at: from_second(row.get(3)?),
                     })
                 },
             )
             .optional()
     }
 
-    pub fn expire_authkey(&self, uid: u32) -> rusqlite::Result<()> {
-        // A key that's no use is no reason to keep a secret on disk
-        self.conn
-            .execute("UPDATE authkeys SET expired = 1, authkey = '' WHERE uid = ?1", [uid])?;
+    /// Forgets the account's key once it's no use, rather than keep a secret on disk for nothing
+    pub fn delete_authkey(&self, uid: u32) -> rusqlite::Result<()> {
+        self.conn.execute("DELETE FROM authkeys WHERE uid = ?1", [uid])?;
         Ok(())
     }
 
-    /// Drops the account's live pulls in `pools` that were made before `before` (Unix seconds, on
-    /// the clock that saw them) and still have no id. A sync after that has the history of then,
+    /// Drops the account's live pulls in `pools` that were made before `before` (on the clock that
+    /// saw them) and still have no id. A sync after that has the history of then,
     /// so the pull is in it and wasn't recognized (with the clock far off, say): it's been kept
     /// from the history already, and would otherwise count twice. Returns how many were dropped
-    pub fn drop_stale_live(&self, uid: u32, pools: &[Pool], before: i64) -> rusqlite::Result<usize> {
+    pub fn drop_stale_live(&self, uid: u32, pools: &[Pool], before: Timestamp) -> rusqlite::Result<usize> {
         let mut dropped = 0;
         for pool in pools {
             dropped += self.conn.execute(
                 "DELETE FROM pulls WHERE uid = ?1 AND pool = ?2 AND id IS NULL AND time < ?3",
-                params![uid, pool.gacha_type(), before],
+                params![uid, pool.gacha_type(), before.as_second()],
             )?;
         }
         Ok(dropped)
@@ -439,7 +438,7 @@ impl Store {
                 |row| {
                     Ok(AccountState {
                         request_counter: row.get(0)?,
-                        last_sync: row.get(1)?,
+                        last_sync: row.get::<_, Option<i64>>(1)?.map(from_second),
                         last_error: row.get(2)?,
                     })
                 },
@@ -448,11 +447,11 @@ impl Store {
             .unwrap_or_default())
     }
 
-    pub fn set_synced(&self, uid: u32, at: i64, error: Option<&str>) -> rusqlite::Result<()> {
+    pub fn set_synced(&self, uid: u32, at: Timestamp, error: Option<&str>) -> rusqlite::Result<()> {
         self.conn.execute(
             "INSERT INTO accounts (uid, last_sync, last_error) VALUES (?1, ?2, ?3)
              ON CONFLICT (uid) DO UPDATE SET last_sync = COALESCE(?2, last_sync), last_error = ?3",
-            params![uid, (error.is_none()).then_some(at), error],
+            params![uid, error.is_none().then_some(at.as_second()), error],
         )?;
         Ok(())
     }
@@ -500,19 +499,19 @@ impl Store {
         tx.commit()
     }
 
-    /// Banners the game described that are running at `now`, in Unix seconds
-    pub fn running_banners(&self, now: i64) -> rusqlite::Result<Vec<BannerInfo>> {
+    /// Banners the game described that are running at `now`
+    pub fn running_banners(&self, now: Timestamp) -> rusqlite::Result<Vec<BannerInfo>> {
         let mut statement = self.conn.prepare(
             "SELECT gacha_id, rate_up, begin, end FROM banners
              WHERE begin IS NOT NULL AND begin <= ?1 AND (end = 0 OR end > ?1) ORDER BY gacha_id",
         )?;
         statement
-            .query_map([now], |row| {
+            .query_map([now.as_second()], |row| {
                 Ok(BannerInfo {
                     gacha_id: row.get(0)?,
                     rate_up: serde_json::from_str(&row.get::<_, String>(1)?).unwrap_or_default(),
-                    begin: super::from_second(row.get(2)?),
-                    end: Some(row.get::<_, i64>(3)?).filter(|&end| end != 0).map(super::from_second),
+                    begin: from_second(row.get(2)?),
+                    end: Some(row.get::<_, i64>(3)?).filter(|&end| end != 0).map(from_second),
                 })
             })?
             .collect()
@@ -532,9 +531,6 @@ impl Store {
     }
 }
 
-/// Above every request counter, which is a `u32`: live pulls without one sort after the rest
-const AFTER_ANY_COUNTER: i64 = 1 << 32;
-
 /// A column's pool, `None` (with a warning) for a warp type this version doesn't know
 fn known_pool(row: &Row, column: usize) -> rusqlite::Result<Option<Pool>> {
     let gacha_type: u32 = row.get(column)?;
@@ -547,22 +543,22 @@ fn known_pool(row: &Row, column: usize) -> rusqlite::Result<Option<Pool>> {
 
 /// Gives live pulls that `fresh` history pulls turn out to be their ids, and takes those pulls
 /// out of `fresh`. Returns how many live pulls were confirmed
-fn confirm_live(tx: &Transaction, uid: u32, fresh: &mut Vec<Pull>, from: u8) -> rusqlite::Result<usize> {
+fn confirm_live(tx: &Transaction, uid: u32, fresh: &mut Vec<Pull>, from: Sources) -> rusqlite::Result<usize> {
     if fresh.is_empty() {
         return Ok(0);
     }
-    // Live pulls without an id, in the order they were made
+    // Live pulls without an id, in the order they were made: by counter, those without one last
     let mut statement = tx.prepare(
         "SELECT rowid, gacha_id, item_id, time, request_no FROM pulls WHERE uid = ?1 AND id IS NULL
-         ORDER BY COALESCE(request_no, ?2), time, batch_index",
+         ORDER BY request_no IS NULL, request_no, time, batch_index",
     )?;
     let live: Vec<LiveRow> = statement
-        .query_map(params![uid, AFTER_ANY_COUNTER], |row| {
+        .query_map([uid], |row| {
             Ok(LiveRow {
                 rowid: row.get(0)?,
                 gacha_id: row.get(1)?,
                 item_id: row.get(2)?,
-                time: row.get(3)?,
+                time: from_second(row.get(3)?),
                 request_no: row.get(4)?,
             })
         })?
@@ -575,7 +571,7 @@ fn confirm_live(tx: &Transaction, uid: u32, fresh: &mut Vec<Pull>, from: u8) -> 
         let pull = &fresh[h];
         tx.execute(
             "UPDATE pulls SET id = ?2, time = ?3, rarity = ?4, sources = sources | ?5 WHERE rowid = ?1",
-            params![live[l].rowid, pull.id, pull.time.as_second(), pull.rarity, from],
+            params![live[l].rowid, pull.id, pull.time.as_second(), pull.rarity, from.bits()],
         )?;
         used.insert(h);
     }
@@ -602,10 +598,10 @@ mod tests {
             gacha_id,
             item_id,
             rarity: 3,
-            time: super::super::from_second(time),
+            time: from_second(time),
             request_no: None,
             batch_index: 0,
-            sources: source::API,
+            sources: Sources::API,
         }
     }
 
@@ -615,7 +611,7 @@ mod tests {
             gacha_id,
             request_no: Some(request_no),
             items,
-            captured_at: super::super::from_second(time),
+            captured_at: from_second(time),
         }
     }
 
@@ -636,7 +632,7 @@ mod tests {
                     history(1777245000000200086, 2142, 20011, 1001),
                     history(1777245000000300086, 1001, 20000, 1011),
                 ],
-                source::API,
+                Sources::API,
             )
             .unwrap();
         assert_eq!(merged, Merged { added: 1, confirmed: 2 });
@@ -646,12 +642,12 @@ mod tests {
         assert_eq!(pulls.len(), 3);
         let confirmed = pulls.iter().find(|p| p.request_no == Some(1577)).unwrap();
         assert_eq!(confirmed.id, Some(1777245000000300086));
-        assert_eq!(confirmed.sources, source::LIVE | source::API);
+        assert_eq!(confirmed.sources, Sources::LIVE | Sources::API);
         assert_eq!(store.account(UID).unwrap().request_counter, Some(1577));
 
         // The same history again changes nothing
         let again = store
-            .merge_history(UID, &[history(1777245000000300086, 1001, 20000, 1011)], source::API)
+            .merge_history(UID, &[history(1777245000000300086, 1001, 20000, 1011)], Sources::API)
             .unwrap();
         assert_eq!(again, Merged::default());
     }
@@ -663,13 +659,13 @@ mod tests {
         // The same number on another banner, much later: the counter started over
         assert!(
             store
-                .record_live(&live(1576, 1001, vec![20000], 1000 + 2 * SAME_REQUEST_WITHIN), |_| 3)
+                .record_live(&live(1576, 1001, vec![20000], 1000 + 2 * SAME_REQUEST_WITHIN.as_secs()), |_| 3)
                 .unwrap()
         );
         // And lower than the last one
         assert!(
             store
-                .record_live(&live(12, 1001, vec![20001], 1000 + 3 * SAME_REQUEST_WITHIN), |_| 3)
+                .record_live(&live(12, 1001, vec![20001], 1000 + 3 * SAME_REQUEST_WITHIN.as_secs()), |_| 3)
                 .unwrap()
         );
         assert_eq!(store.unconfirmed(UID).unwrap(), 3);
@@ -683,12 +679,12 @@ mod tests {
     fn two_accounts_can_have_the_same_pull_id() {
         let mut store = Store::open_in_memory().unwrap();
         let other = UID + 100;
-        store.merge_history(UID, &[history(100086, 1001, 20000, 5)], source::API).unwrap();
+        store.merge_history(UID, &[history(100086, 1001, 20000, 5)], Sources::API).unwrap();
         let theirs = Pull {
             uid: other,
             ..history(100086, 1001, 20001, 5)
         };
-        assert_eq!(store.merge_history(other, &[theirs], source::API).unwrap().added, 1);
+        assert_eq!(store.merge_history(other, &[theirs], Sources::API).unwrap().added, 1);
         assert_eq!(store.pulls(UID).unwrap()[0].item_id, 20000);
         assert_eq!(store.pulls(other).unwrap()[0].item_id, 20001);
     }
@@ -700,7 +696,7 @@ mod tests {
         store.record_live(&live(2, 2142, vec![20011], 1000), |_| 3).unwrap();
         store.record_live(&live(3, 1001, vec![20001], 9000), |_| 3).unwrap();
         // Only the pools synced, and only what's older than the history
-        assert_eq!(store.drop_stale_live(UID, &[Pool::Standard], 5000).unwrap(), 1);
+        assert_eq!(store.drop_stale_live(UID, &[Pool::Standard], from_second(5000)).unwrap(), 1);
         assert_eq!(store.unconfirmed(UID).unwrap(), 2);
     }
 
@@ -714,13 +710,17 @@ mod tests {
     #[test]
     fn a_backup_marks_pulls_it_also_has() {
         let mut store = Store::open_in_memory().unwrap();
-        store.merge_history(UID, &[history(100086, 1001, 20000, 5)], source::API).unwrap();
+        store.merge_history(UID, &[history(100086, 1001, 20000, 5)], Sources::API).unwrap();
         let merged = store
-            .merge_history(UID, &[history(100086, 1001, 20000, 5), history(99986, 1001, 20001, 4)], source::SRS)
+            .merge_history(
+                UID,
+                &[history(100086, 1001, 20000, 5), history(99986, 1001, 20001, 4)],
+                Sources::SRS,
+            )
             .unwrap();
         assert_eq!(merged.added, 1);
         let pulls = store.pulls(UID).unwrap();
-        assert!(pulls.iter().any(|p| p.sources == source::API | source::SRS));
+        assert!(pulls.iter().any(|p| p.sources == Sources::API | Sources::SRS));
         assert_eq!(store.history_ids(UID).unwrap().len(), 1);
     }
 
@@ -728,11 +728,13 @@ mod tests {
     fn keys_and_banners_are_kept() {
         let mut store = Store::open_in_memory().unwrap();
         let key = HistoryKey::for_account(UID, "secret".into());
-        store.set_authkey(UID, &key, KeyOrigin::Link, 100).unwrap();
+        store.set_authkey(UID, &key, KeyOrigin::Link, from_second(100)).unwrap();
         let stored = store.authkey(UID).unwrap().unwrap();
         assert_eq!((stored.key, stored.origin), (key, KeyOrigin::Link));
-        store.expire_authkey(UID).unwrap();
-        assert!(store.authkey(UID).unwrap().unwrap().expired);
+        // A key alone makes an account
+        assert_eq!(store.accounts().unwrap(), vec![UID]);
+        store.delete_authkey(UID).unwrap();
+        assert_eq!(store.authkey(UID).unwrap(), None);
 
         let mut from_backup = RateUps::new();
         from_backup.insert(2116, Featured {
@@ -743,8 +745,8 @@ mod tests {
         store
             .save_banners(&[BannerInfo {
                 gacha_id: 2142,
-                begin: super::super::from_second(1),
-                end: Some(super::super::from_second(2)),
+                begin: from_second(1),
+                end: Some(from_second(2)),
                 rate_up: vec![1506],
             }])
             .unwrap();
@@ -752,7 +754,6 @@ mod tests {
         assert!(rate_ups[&2116].items.contains(&1214));
         assert!(rate_ups[&2116].not.contains(&21002));
         assert!(rate_ups[&2142].items.contains(&1506));
-        assert_eq!(store.accounts().unwrap(), vec![UID]);
     }
 
     #[test]
@@ -770,12 +771,12 @@ mod tests {
     #[test]
     fn pulls_from_an_unknown_warp_type_are_left_out() {
         let mut store = Store::open_in_memory().unwrap();
-        store.merge_history(UID, &[history(100086, 1001, 20000, 5)], source::API).unwrap();
+        store.merge_history(UID, &[history(100086, 1001, 20000, 5)], Sources::API).unwrap();
         store
             .conn
             .execute(
                 "INSERT INTO pulls (uid, pool, gacha_id, item_id, rarity, time, sources) VALUES (?1, 99, 9001, 20000, 3, 6, ?2)",
-                params![UID, source::LIVE],
+                params![UID, Sources::LIVE.bits()],
             )
             .unwrap();
         let pools: Vec<Pool> = store.pulls(UID).unwrap().iter().map(|p| p.pool).collect();
@@ -795,8 +796,8 @@ mod tests {
             .unwrap();
         let banner = |gacha_id| BannerInfo {
             gacha_id,
-            begin: super::super::from_second(1),
-            end: Some(super::super::from_second(2)),
+            begin: from_second(1),
+            end: Some(from_second(2)),
             rate_up: vec![1506],
         };
         assert!(store.save_banners(&[banner(2142), banner(9999)]).is_err());
@@ -827,7 +828,7 @@ mod tests {
                     history(1777245000000100086, 1001, 20000, 1000),
                     history(1777245000000300086, 2142, 20000, 1000),
                 ],
-                source::API,
+                Sources::API,
             )
             .unwrap();
         assert_eq!(merged, Merged { added: 0, confirmed: 2 });

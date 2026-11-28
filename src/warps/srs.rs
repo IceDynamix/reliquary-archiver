@@ -12,7 +12,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::stats::RateUps;
-use super::{Pool, Pull, source};
+use super::{Pool, Pull, Sources};
 
 /// A Star Rail Station profile and its pulls
 #[derive(Clone, Debug)]
@@ -132,7 +132,7 @@ fn to_pull(item: &Value, pool: Pool) -> Option<(Pull, i64)> {
         time: super::from_second(number::<i64>(item, "timestamp")?.div_euclid(1000)),
         request_no: None,
         batch_index: 0,
-        sources: source::SRS,
+        sources: Sources::SRS,
     };
     Some((pull, number(item, "result").unwrap_or(0)))
 }

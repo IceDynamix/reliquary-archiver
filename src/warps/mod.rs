@@ -22,7 +22,6 @@
 //!
 //! [`Pulled`]: reliquary_archiver::export::fribbels::CaptureEvent::Pulled
 
-// Keeping warps is the window's: the headless capture only reports them
 #[cfg(feature = "gui")]
 pub mod api;
 #[cfg(feature = "gui")]
@@ -40,7 +39,7 @@ pub mod stats;
 #[cfg(feature = "gui")]
 pub mod store;
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
 /// The warp types the game keeps separate pity for, numbered as the game's history numbers them
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -161,13 +160,19 @@ pub mod item {
     pub const UNDYING_STARLIGHT: u32 = 252;
 }
 
-/// Where a pull is known from, as bits
-pub mod source {
-    pub const API: u8 = 1;
-    pub const SRS: u8 = 2;
-    pub const LIVE: u8 = 4;
-    /// A CSV the user imported
-    pub const CSV: u8 = 8;
+bitflags::bitflags! {
+    /// Where a pull is known from. A pull seen live and then in the history is both
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+    pub struct Sources: u8 {
+        /// The game's warp history
+        const API = 1;
+        /// A Star Rail Station backup
+        const SRS = 2;
+        /// The capture
+        const LIVE = 4;
+        /// A CSV the user imported
+        const CSV = 8;
+    }
 }
 
 /// One pull
@@ -186,8 +191,7 @@ pub struct Pull {
     pub request_no: Option<u32>,
     /// Where it came in its request, 0 for a single pull
     pub batch_index: u8,
-    /// [`source`] bits
-    pub sources: u8,
+    pub sources: Sources,
 }
 
 impl Pull {
@@ -241,6 +245,16 @@ impl Uid {
 /// A `2024-05-01 12:00:00` time, without the zone it's in
 fn parse_datetime(text: &str) -> Option<jiff::civil::DateTime> {
     jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M:%S", text).ok()
+}
+
+/// `time` moved by `by`, held to jiff's range
+pub fn shift(time: Timestamp, by: SignedDuration) -> Timestamp {
+    time.saturating_add(by).unwrap_or(time)
+}
+
+/// The start of the UTC hour `time` is in
+pub fn hour_of(time: Timestamp) -> Timestamp {
+    from_second(time.as_second().div_euclid(3600) * 3600)
 }
 
 #[cfg(test)]
