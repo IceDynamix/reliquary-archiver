@@ -31,6 +31,8 @@ pub mod csv;
 #[cfg(feature = "warps")]
 pub mod notice;
 #[cfg(feature = "warps")]
+pub mod odds;
+#[cfg(feature = "warps")]
 pub mod reconcile;
 #[cfg(feature = "warps")]
 pub mod service;
