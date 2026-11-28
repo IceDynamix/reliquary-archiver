@@ -22,21 +22,21 @@
 //!
 //! [`Pulled`]: reliquary_archiver::export::fribbels::CaptureEvent::Pulled
 
-#[cfg(feature = "gui")]
+#[cfg(feature = "warps")]
 pub mod api;
-#[cfg(feature = "gui")]
+#[cfg(feature = "warps")]
 pub mod authkey;
-#[cfg(feature = "gui")]
+#[cfg(feature = "warps")]
 pub mod csv;
-#[cfg(feature = "gui")]
+#[cfg(feature = "warps")]
 pub mod reconcile;
-#[cfg(feature = "gui")]
+#[cfg(feature = "warps")]
 pub mod service;
-#[cfg(feature = "gui")]
+#[cfg(feature = "warps")]
 pub mod srs;
-#[cfg(feature = "gui")]
+#[cfg(feature = "warps")]
 pub mod stats;
-#[cfg(feature = "gui")]
+#[cfg(feature = "warps")]
 pub mod store;
 
 use jiff::{SignedDuration, Timestamp};
