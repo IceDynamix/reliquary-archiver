@@ -72,6 +72,11 @@ struct Args {
     #[arg(short, long)]
     log_path: Option<PathBuf>,
 
+    /// Folder to keep the warp database in, instead of the app's data folder
+    #[cfg(feature = "warps")]
+    #[arg(long, env = "RELIQUARY_ARCHIVER_DATA_DIR")]
+    data_dir: Option<PathBuf>,
+
     /// Don't check for updates, only applicable on Windows
     #[arg(long)]
     no_update: bool,
@@ -135,6 +140,14 @@ async fn main() {
     }
 
     debug!(?args);
+
+    #[cfg(feature = "warps")]
+    if let Some(dir) = &args.data_dir
+        && let Err(e) = dirs::set_data_dir(dir)
+    {
+        error!("Could not use {} as the data folder: {}", dir.display(), e);
+        return;
+    }
 
     // AssertUnwindSafe is justified as all we do is write a crash log before ending the program and therefore there is no risk posed by potential broken invariants
     if let Err(payload) = AssertUnwindSafe(run(args)).catch_unwind().await {
