@@ -13,7 +13,8 @@ use std::collections::{HashMap, HashSet};
 
 use super::{Pool, Pull};
 
-/// The 5 stars the standard warp gives, which a featured banner gives when its 50/50 is lost
+/// The 5 stars the standard warp gives. A lost 50/50 gives one of them, but can give others too, so
+/// not being one only suggests a 5 star was featured
 pub const STANDARD_FIVE_STARS: [u32; 14] = [
     // Himeko, Welt, Bronya, Gepard, Clara, Yanqing, Bailu
     1003, 1004, 1101, 1104, 1107, 1209, 1211, // Their light cones
@@ -272,7 +273,7 @@ fn featured(pull: &Pull, rate_ups: &RateUps, rarity: impl Fn(u32) -> Option<u8>)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::warps::source;
+    use crate::warps::Sources;
 
     fn pull(id: i64, gacha_id: u32, item_id: u32, rarity: u8) -> Pull {
         Pull {
@@ -285,7 +286,7 @@ mod tests {
             time: crate::warps::from_second(id),
             request_no: None,
             batch_index: 0,
-            sources: source::API,
+            sources: Sources::API,
         }
     }
 

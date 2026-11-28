@@ -9,10 +9,17 @@
 use std::collections::HashMap;
 use std::ops::RangeInclusive;
 
-use super::{ID_STEP, Pull};
+use jiff::{SignedDuration, Timestamp};
+
+use super::{ID_STEP, Pull, shift};
 
 /// How far apart the capture's clock and the server's may be
-pub const TOLERANCE_SECS: i64 = 15 * 60;
+pub const TOLERANCE: SignedDuration = SignedDuration::from_mins(15);
+
+/// How many seconds `to` is after `from`
+fn seconds(from: Timestamp, to: Timestamp) -> i64 {
+    (to - from).as_secs()
+}
 
 /// The most pulls one request makes
 const MAX_REQUEST: usize = 10;
@@ -36,7 +43,7 @@ pub fn group_requests(pulls: &[Pull]) -> Vec<Vec<usize>> {
             group.len() < MAX_REQUEST
                 && last.gacha_id == pull.gacha_id
                 && pull.id.unwrap() - last.id.unwrap() == ID_STEP
-                && (pull.time.as_second() - last.time.as_second()).abs() <= 1
+                && seconds(last.time, pull.time).abs() <= 1
         });
         if joins {
             groups.last_mut().unwrap().push(i);
@@ -53,8 +60,7 @@ pub struct LiveRow {
     pub rowid: i64,
     pub gacha_id: u32,
     pub item_id: u32,
-    /// Unix seconds
-    pub time: i64,
+    pub time: Timestamp,
     pub request_no: Option<u32>,
 }
 
@@ -69,11 +75,11 @@ impl LiveRow {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LiveKey {
     Counter(u32),
-    Seen { gacha_id: u32, time: i64 },
+    Seen { gacha_id: u32, time: Timestamp },
 }
 
 impl LiveKey {
-    pub fn new(gacha_id: u32, time: i64, request_no: Option<u32>) -> Self {
+    pub fn new(gacha_id: u32, time: Timestamp, request_no: Option<u32>) -> Self {
         match request_no {
             Some(n) => LiveKey::Counter(n),
             None => LiveKey::Seen { gacha_id, time },
@@ -117,17 +123,13 @@ pub fn confirm(live: &[LiveRow], history: &[Pull]) -> Vec<(usize, usize)> {
     // what can be any of them
     let history_groups: Vec<Vec<usize>> = group_requests(history)
         .into_iter()
-        .filter(|group| reach.contains(&history[group[0]].time.as_second()))
+        .filter(|group| reach.contains(&history[group[0]].time))
         .collect();
     let history_requests: Vec<Request> = history_groups
         .iter()
         .map(|group| {
             let first = &history[group[0]];
-            Request::new(
-                first.gacha_id,
-                group.iter().map(|&i| history[i].item_id).collect(),
-                first.time.as_second(),
-            )
+            Request::new(first.gacha_id, group.iter().map(|&i| history[i].item_id).collect(), first.time)
         })
         .collect();
 
@@ -145,11 +147,11 @@ pub fn confirm(live: &[LiveRow], history: &[Pull]) -> Vec<(usize, usize)> {
 }
 
 /// When history requests that can match the live pulls were made: a match is within
-/// [`TOLERANCE_SECS`] of the clock skew, which is itself at most that. `None` without live pulls
-fn reach(live: &[LiveRow]) -> Option<RangeInclusive<i64>> {
+/// [`TOLERANCE`] of the clock skew, which is itself at most that. `None` without live pulls
+fn reach(live: &[LiveRow]) -> Option<RangeInclusive<Timestamp>> {
     let oldest = live.iter().map(|row| row.time).min()?;
     let newest = live.iter().map(|row| row.time).max()?;
-    Some(oldest - 2 * TOLERANCE_SECS..=newest + 2 * TOLERANCE_SECS)
+    Some(shift(oldest, -2 * TOLERANCE)..=shift(newest, 2 * TOLERANCE))
 }
 
 /// A request to match: what it pulled, and when
@@ -158,12 +160,11 @@ pub struct Request {
     pub gacha_id: u32,
     /// What it pulled, sorted, since the order within a request is the history's to give
     pub items: Vec<u32>,
-    /// Unix seconds
-    pub time: i64,
+    pub time: Timestamp,
 }
 
 impl Request {
-    pub fn new(gacha_id: u32, mut items: Vec<u32>, time: i64) -> Self {
+    pub fn new(gacha_id: u32, mut items: Vec<u32>, time: Timestamp) -> Self {
         items.sort_unstable();
         Self { gacha_id, items, time }
     }
@@ -180,8 +181,8 @@ pub fn match_requests(live: &[Request], history: &[Request]) -> Vec<(usize, usiz
         if l.gacha_id != h.gacha_id || l.items != h.items {
             return None;
         }
-        let off = (h.time - l.time - skew).abs();
-        (off <= TOLERANCE_SECS).then_some(off)
+        let off = (seconds(l.time, h.time) - skew).abs();
+        (off <= TOLERANCE.as_secs()).then_some(off)
     };
 
     // best[i][j]: the most pairs, and their least total time difference, among live[i..] and history[j..]
@@ -226,9 +227,11 @@ pub fn match_requests(live: &[Request], history: &[Request]) -> Vec<(usize, usiz
     pairs
 }
 
-/// How far the server's clock is ahead of the capture's, from the requests that can only be each other
+/// How many seconds the server's clock is ahead of the capture's, from the requests that can only be
+/// each other
 fn clock_skew(live: &[Request], history: &[Request]) -> i64 {
-    let fits = |l: &Request, h: &Request| l.gacha_id == h.gacha_id && l.items == h.items && (h.time - l.time).abs() <= TOLERANCE_SECS;
+    let fits =
+        |l: &Request, h: &Request| l.gacha_id == h.gacha_id && l.items == h.items && seconds(l.time, h.time).abs() <= TOLERANCE.as_secs();
     let mut offsets: Vec<i64> = live
         .iter()
         .filter_map(|l| {
@@ -237,7 +240,7 @@ fn clock_skew(live: &[Request], history: &[Request]) -> i64 {
             if found.next().is_some() || live.iter().filter(|other| fits(other, h)).count() != 1 {
                 return None;
             }
-            Some(h.time - l.time)
+            Some(seconds(l.time, h.time))
         })
         .collect();
     if offsets.is_empty() {
@@ -250,7 +253,7 @@ fn clock_skew(live: &[Request], history: &[Request]) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::warps::{Pool, source};
+    use crate::warps::{Pool, Sources, from_second};
 
     fn pull(id: i64, gacha_id: u32, time: i64) -> Pull {
         Pull {
@@ -260,10 +263,10 @@ mod tests {
             gacha_id,
             item_id: 20000,
             rarity: 3,
-            time: crate::warps::from_second(time),
+            time: from_second(time),
             request_no: None,
             batch_index: 0,
-            sources: source::API,
+            sources: Sources::API,
         }
     }
 
@@ -284,38 +287,42 @@ mod tests {
         assert_eq!(group_requests(&pulls).len(), 2);
     }
 
+    fn request(gacha_id: u32, items: Vec<u32>, time: i64) -> Request {
+        Request::new(gacha_id, items, from_second(time))
+    }
+
     #[test]
     fn identical_requests_pair_up_by_time_when_one_was_missed() {
         // The capture missed the first of three identical single pulls
         let history = [
-            Request::new(1001, vec![20000], 1000),
-            Request::new(1001, vec![20000], 1030),
-            Request::new(1001, vec![20000], 1060),
+            request(1001, vec![20000], 1000),
+            request(1001, vec![20000], 1030),
+            request(1001, vec![20000], 1060),
         ];
-        let live = [Request::new(1001, vec![20000], 1031), Request::new(1001, vec![20000], 1062)];
+        let live = [request(1001, vec![20000], 1031), request(1001, vec![20000], 1062)];
         assert_eq!(match_requests(&live, &history), [(0, 1), (1, 2)]);
     }
 
     #[test]
     fn a_skewed_clock_is_allowed_for() {
         let history = [
-            Request::new(2142, vec![20011], 1000),
-            Request::new(1001, vec![20000], 1100),
-            Request::new(1001, vec![20000], 1130),
+            request(2142, vec![20011], 1000),
+            request(1001, vec![20000], 1100),
+            request(1001, vec![20000], 1130),
         ];
         // The capture's clock is 5 minutes behind
-        let live = [Request::new(2142, vec![20011], 700), Request::new(1001, vec![20000], 830)];
+        let live = [request(2142, vec![20011], 700), request(1001, vec![20000], 830)];
         assert_eq!(match_requests(&live, &history), [(0, 0), (1, 2)]);
     }
 
     #[test]
     fn live_requests_without_a_counter_are_told_apart_by_banner_and_second() {
         let keys = [
-            LiveKey::new(2142, 1000, Some(7)),
-            LiveKey::new(1001, 1000, None),
-            LiveKey::new(2142, 1000, None),
-            LiveKey::new(2142, 1001, Some(7)),
-            LiveKey::new(1001, 1000, None),
+            LiveKey::new(2142, from_second(1000), Some(7)),
+            LiveKey::new(1001, from_second(1000), None),
+            LiveKey::new(2142, from_second(1000), None),
+            LiveKey::new(2142, from_second(1001), Some(7)),
+            LiveKey::new(1001, from_second(1000), None),
         ];
         assert_eq!(group_live(keys), [vec![0, 3], vec![1, 4], vec![2]]);
     }
@@ -326,11 +333,15 @@ mod tests {
             rowid,
             gacha_id: 1001,
             item_id,
-            time,
+            time: from_second(time),
             request_no: None,
         };
         let live = [row(1, 20000, 100_000), row(2, 20001, 100_030)];
-        assert_eq!(reach(&live), Some(100_000 - 2 * TOLERANCE_SECS..=100_030 + 2 * TOLERANCE_SECS));
+        let tolerance = TOLERANCE.as_secs();
+        assert_eq!(
+            reach(&live),
+            Some(from_second(100_000 - 2 * tolerance)..=from_second(100_030 + 2 * tolerance))
+        );
         assert_eq!(reach(&[]), None);
 
         // A long history before them, then the two
@@ -348,9 +359,9 @@ mod tests {
 
     #[test]
     fn different_items_or_banners_never_match() {
-        let history = [Request::new(1001, vec![20000], 1000)];
-        assert!(match_requests(&[Request::new(1001, vec![20001], 1000)], &history).is_empty());
-        assert!(match_requests(&[Request::new(2142, vec![20000], 1000)], &history).is_empty());
-        assert!(match_requests(&[Request::new(1001, vec![20000], 1000 + TOLERANCE_SECS + 1)], &history).is_empty());
+        let history = [request(1001, vec![20000], 1000)];
+        assert!(match_requests(&[request(1001, vec![20001], 1000)], &history).is_empty());
+        assert!(match_requests(&[request(2142, vec![20000], 1000)], &history).is_empty());
+        assert!(match_requests(&[request(1001, vec![20000], 1000 + TOLERANCE.as_secs() + 1)], &history).is_empty());
     }
 }

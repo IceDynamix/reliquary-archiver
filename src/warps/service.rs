@@ -1,16 +1,23 @@
-//! Runs the warp database on a thread of its own: keeps what the capture sees, syncs with the
-//! game's history when there's an authkey to do it with, and reports how each account stands.
+//! Runs the warp database as a task of its own: keeps what the capture sees, syncs with the game's
+//! history when there's an authkey to do it with, and reports how each account stands.
 //!
 //! Live pulls only get their ids once the history has them, which can take an hour. While any are
 //! waiting and the authkey still works, the service asks the history again every few minutes.
+//!
+//! Commands are handled one at a time, in the order they're sent. The database's own work is quick
+//! and done in place; reading and writing files is handed to tokio's blocking threads.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::mpsc::{self, RecvTimeoutError};
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
+use jiff::{SignedDuration, Timestamp};
 use reliquary_archiver::export::database::get_database;
+use tokio::runtime::Handle;
+use tokio::sync::{mpsc, oneshot};
+use tokio::time::Instant;
 use tracing::{error, info, warn};
 
 use super::api::{self, ApiError, Client, HistoryKey};
@@ -18,27 +25,25 @@ use super::reconcile::{LiveKey, group_live, group_requests};
 use super::srs::{self, Profile};
 use super::stats::{PoolStats, RecentPull, pool_stats, recorded_outcomes};
 use super::store::{AccountState, KeyOrigin, Store, StoredKey};
-use super::{Pool, Pull, WarpEvent, csv, source};
+use super::{Pool, Pull, Sources, WarpEvent, csv, hour_of, shift};
 
 /// The game's history is filled in an hour at a time, the hour a pull's id names: its pulls show
 /// up once that hour is over and the batch that publishes it ran. This is how long after the hour
 /// that takes
-const PUBLISH_DELAY: i64 = 45 * 60;
+const PUBLISH_DELAY: SignedDuration = SignedDuration::from_mins(45);
 /// How often to look again for pulls that are later than that
-const LATE_RECHECK: i64 = 10 * 60;
+const LATE_RECHECK: SignedDuration = SignedDuration::from_mins(10);
 /// How long to keep looking that often, after that it's hourly
-const LATE_FOR: i64 = 3 * 3600;
+const LATE_FOR: SignedDuration = SignedDuration::from_hours(3);
 /// How long after it's made the history surely has a pull: published past its hour, and late for
 /// as long as it's looked for often. A live pull without an id by then is dropped
-const STALE_AFTER: i64 = 3600 + PUBLISH_DELAY + LATE_FOR;
+const STALE_AFTER: SignedDuration = SignedDuration::from_secs(3600 + PUBLISH_DELAY.as_secs() + LATE_FOR.as_secs());
 /// How long to wait after a sync failed before trying again
-const RETRY_AFTER_FAILURE: i64 = 10 * 60;
+const RETRY_AFTER_FAILURE: Duration = Duration::from_secs(10 * 60);
 /// Where a new authkey comes from, for the notices about an old one
 const NEW_KEY_HINT: &str = "Open Warp → View Details in the game for a new one";
 /// Authkeys stop working after about a day, there's no use asking with an older one
-const KEY_LIFETIME: i64 = 24 * 3600;
-/// A banner end this far off (in 2096) means it doesn't end, as none does
-const NEVER_ENDS: i64 = 4_000_000_000;
+const KEY_LIFETIME: SignedDuration = SignedDuration::from_hours(24);
 
 /// Who asked for a sync
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,15 +55,15 @@ enum SyncKind {
     Timed,
 }
 
-/// When to look in the history next for a live pull made at `pulled`, at `now`, both in Unix seconds
-fn next_look(pulled: i64, now: i64) -> i64 {
-    let expected = pulled.div_euclid(3600) * 3600 + 3600 + PUBLISH_DELAY;
+/// When to look in the history next for a live pull made at `pulled`
+fn next_look(pulled: Timestamp, now: Timestamp) -> Timestamp {
+    let expected = shift(hour_of(pulled), SignedDuration::from_hours(1) + PUBLISH_DELAY);
     if now < expected {
         expected
-    } else if now < expected + LATE_FOR {
-        now + LATE_RECHECK
+    } else if now < shift(expected, LATE_FOR) {
+        shift(now, LATE_RECHECK)
     } else {
-        now + 3600
+        shift(now, SignedDuration::from_hours(1))
     }
 }
 
@@ -136,7 +141,7 @@ pub struct ProfileChoice {
     pub name: String,
     pub pulls: usize,
     /// When its newest pull was made
-    pub latest: Option<jiff::Timestamp>,
+    pub latest: Option<Timestamp>,
     /// Its pull ids end in the account's uid
     pub fits: bool,
 }
@@ -155,10 +160,10 @@ pub struct Summary {
     /// The account's warp request counter as of the latest pull seen live
     pub request_counter: Option<u32>,
     pub key: Option<KeyState>,
-    pub last_sync: Option<i64>,
+    pub last_sync: Option<Timestamp>,
     pub last_error: Option<String>,
-    /// When the history is next looked at for the live pulls waiting, in Unix seconds
-    pub next_look: Option<i64>,
+    /// When the history is next looked at for the live pulls waiting
+    pub next_look: Option<Timestamp>,
     /// Names of the items the summary mentions
     pub names: HashMap<u32, String>,
     /// The banners running now, each warp's featured one first ([`featured_first`])
@@ -174,8 +179,8 @@ pub struct RunningBanner {
     pub fives: Vec<u32>,
     pub fours: Vec<u32>,
     /// When it started and when it ends; none when it doesn't end
-    pub begin: jiff::Timestamp,
-    pub end: Option<jiff::Timestamp>,
+    pub begin: Timestamp,
+    pub end: Option<Timestamp>,
 }
 
 impl Summary {
@@ -200,11 +205,11 @@ impl Summary {
     }
 
     /// The pulls seen live from `since` on, of those each pool keeps in [`PoolStats::recent`]
-    pub fn session(&self, since: jiff::Timestamp) -> impl Iterator<Item = &RecentPull> {
+    pub fn session(&self, since: Timestamp) -> impl Iterator<Item = &RecentPull> {
         self.pools
             .iter()
             .flat_map(|stats| &stats.recent)
-            .filter(move |recent| recent.pull.sources & source::LIVE != 0 && recent.pull.time >= since)
+            .filter(move |recent| recent.pull.sources.contains(Sources::LIVE) && recent.pull.time >= since)
     }
 }
 
@@ -230,66 +235,85 @@ pub fn featured_first(a: &RunningBanner, b: &RunningBanner) -> std::cmp::Orderin
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyState {
     pub origin: KeyOrigin,
-    /// Unix seconds
-    pub obtained_at: i64,
-    pub expired: bool,
+    pub obtained_at: Timestamp,
 }
 
 impl KeyState {
     /// Whether it's worth asking the history with
-    pub fn usable(&self, now: i64) -> bool {
-        !self.expired && now - self.obtained_at < KEY_LIFETIME
+    pub fn usable(&self, now: Timestamp) -> bool {
+        now.duration_since(self.obtained_at) < KEY_LIFETIME
     }
 }
 
 /// Which command something is about: each one sent gets the next number
 pub type Job = u64;
 
+/// Hears every [`Update`]
+type Report = Arc<dyn Fn(Update) + Send + Sync>;
+
+enum Message {
+    Command(Job, Command),
+    /// Stop once the commands sent before are done, and say so
+    Stop(oneshot::Sender<()>),
+}
+
 /// The handle the rest of the app talks to the service through
 #[derive(Clone)]
 pub struct WarpService {
-    tx: mpsc::Sender<(Job, Command)>,
-    sent: Arc<std::sync::atomic::AtomicU64>,
+    tx: mpsc::UnboundedSender<Message>,
+    sent: Arc<AtomicU64>,
 }
 
 impl WarpService {
-    /// Starts the service on its own thread. `report` hears every [`Update`]
-    pub fn start(path: Option<PathBuf>, report: impl Fn(Update) + Send + 'static) -> WarpService {
-        let (tx, rx) = mpsc::channel();
-        std::thread::Builder::new()
-            .name("warps".into())
-            .spawn(move || {
-                let Some(path) = path else {
-                    error!("there's no folder to keep the warp database in");
-                    report(Update::Unavailable("There's no folder to keep it in".into()));
-                    return;
-                };
-                match Store::open(&path) {
-                    Ok(store) => {
-                        info!("keeping warps in {}", path.display());
-                        Worker::new(store, Box::new(report)).run(rx)
-                    }
-                    Err(e) => {
-                        error!(%e, "couldn't open the warp database");
-                        report(Update::Unavailable(format!("Couldn't open {}: {e}", path.display())));
-                    }
+    /// Starts the service on `rt`, keeping warps in the database at `path`. `report` hears every
+    /// [`Update`]
+    pub fn start(rt: &Handle, path: Option<PathBuf>, report: impl Fn(Update) + Send + Sync + 'static) -> WarpService {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let report: Report = Arc::new(report);
+        rt.spawn(async move {
+            let Some(path) = path else {
+                error!("there's no folder to keep the warp database in");
+                report(Update::Unavailable("There's no folder to keep it in".into()));
+                return;
+            };
+            let opened = {
+                let path = path.clone();
+                tokio::task::spawn_blocking(move || Store::open(&path)).await
+            };
+            match opened {
+                Ok(Ok(store)) => {
+                    info!("keeping warps in {}", path.display());
+                    Worker::new(store, report).run(rx).await
                 }
-            })
-            .expect("couldn't start the warp thread");
+                Ok(Err(e)) => {
+                    error!(%e, "couldn't open the warp database");
+                    report(Update::Unavailable(format!("Couldn't open {}: {e}", path.display())));
+                }
+                Err(e) => error!(%e, "opening the warp database stopped"),
+            }
+        });
         WarpService { tx, sent: Arc::default() }
     }
 
     /// Queues the command, and returns the job [`Update::Busy`] tells of it by
     pub fn send(&self, command: Command) -> Job {
-        let job = self.sent.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-        self.tx.send((job, command)).ok();
+        let job = self.sent.fetch_add(1, Ordering::Relaxed) + 1;
+        self.tx.send(Message::Command(job, command)).ok();
         job
+    }
+
+    /// Lets the commands sent so far finish, then stops the service
+    pub async fn finish(&self) {
+        let (done, finished) = oneshot::channel();
+        if self.tx.send(Message::Stop(done)).is_ok() {
+            finished.await.ok();
+        }
     }
 }
 
 struct Worker {
     store: Store,
-    report: Box<dyn Fn(Update) + Send>,
+    report: Report,
     /// When to look for the account's live pulls in the history next
     due: HashMap<u32, Instant>,
     /// Accounts whose last full sync failed, the next one is full again
@@ -299,7 +323,7 @@ struct Worker {
 }
 
 impl Worker {
-    fn new(store: Store, report: Box<dyn Fn(Update) + Send>) -> Self {
+    fn new(store: Store, report: Report) -> Self {
         Worker {
             store,
             report,
@@ -309,7 +333,7 @@ impl Worker {
         }
     }
 
-    fn run(mut self, rx: mpsc::Receiver<(Job, Command)>) {
+    async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Message>) {
         self.report_accounts();
         // Live pulls left waiting last time get looked for again
         if let Ok(accounts) = self.store.accounts() {
@@ -319,41 +343,45 @@ impl Worker {
         }
 
         loop {
-            let wait = self
-                .due
-                .values()
-                .min()
-                .map_or(Duration::from_secs(3600), |at| at.saturating_duration_since(Instant::now()));
-            match rx.recv_timeout(wait) {
-                Ok((job, command)) => {
-                    self.job = job;
-                    self.handle(command);
-                    self.job = 0;
-                }
-                Err(RecvTimeoutError::Timeout) => {
+            let next = self.due.values().min().copied();
+            let message = tokio::select! {
+                message = rx.recv() => message,
+                () = sleep_until(next) => {
                     let now = Instant::now();
                     let due: Vec<u32> = self.due.iter().filter(|(_, at)| **at <= now).map(|(uid, _)| *uid).collect();
                     for uid in due {
                         self.due.remove(&uid);
-                        self.sync(uid, SyncKind::Timed);
+                        self.sync(uid, SyncKind::Timed).await;
                     }
+                    continue;
                 }
-                Err(RecvTimeoutError::Disconnected) => return,
+            };
+            match message {
+                Some(Message::Command(job, command)) => {
+                    self.job = job;
+                    self.handle(command).await;
+                    self.job = 0;
+                }
+                Some(Message::Stop(done)) => {
+                    done.send(()).ok();
+                    return;
+                }
+                None => return,
             }
         }
     }
 
-    fn handle(&mut self, command: Command) {
+    async fn handle(&mut self, command: Command) {
         // The app shows these as busy from the moment it sends them, so however they end (an
         // expired key, no key in the cache, a link without one) it has to hear they're done
         let ends_busy = matches!(command, Command::Sync(_) | Command::FindCachedKey | Command::UseLink(_));
-        self.handle_command(command);
+        self.handle_command(command).await;
         if ends_busy {
             self.busy(None);
         }
     }
 
-    fn handle_command(&mut self, command: Command) {
+    async fn handle_command(&mut self, command: Command) {
         match command {
             Command::Event(WarpEvent::Pulled(request)) => {
                 let db = get_database();
@@ -376,63 +404,65 @@ impl Worker {
             Command::Event(WarpEvent::Authkey { uid, authkey }) => {
                 info!(uid, "the game handed out a warp history authkey");
                 let key = HistoryKey::for_account(uid, authkey);
-                self.use_key(uid, &key, KeyOrigin::Capture);
+                self.use_key(uid, &key, KeyOrigin::Capture).await;
             }
             Command::Event(WarpEvent::Banners { banners }) => {
                 if let Err(e) = self.store.save_banners(&banners) {
                     warn!(%e, "couldn't keep the banners");
                 }
             }
-            Command::Sync(uid) => self.sync(uid, SyncKind::Asked),
-            Command::FindCachedKey => match super::authkey::from_game_cache() {
-                Ok(key) => self.adopt_key(key, KeyOrigin::Cache),
+            Command::Sync(uid) => self.sync(uid, SyncKind::Asked).await,
+            Command::FindCachedKey => match blocking(super::authkey::from_game_cache).await {
+                Ok(key) => self.adopt_key(key, KeyOrigin::Cache).await,
                 Err(e) => self.notice("No authkey found", Some(e), Tone::Error),
             },
             Command::UseLink(link) => match super::authkey::from_url(&link) {
-                Some(key) => self.adopt_key(key, KeyOrigin::Link),
+                Some(key) => self.adopt_key(key, KeyOrigin::Link).await,
                 None => self.notice(
                     "That isn't a warp history link",
                     Some("It needs to have an authkey in it".into()),
                     Tone::Error,
                 ),
             },
-            Command::ImportSrs { path, uid, profile } => self.import_srs(path, uid, profile),
-            Command::ExportCsv { path, uid } => self.export_csv(&path, uid),
-            Command::ImportCsv { path, uid } => self.import_csv(&path, uid),
+            Command::ImportSrs { path, uid, profile } => self.import_srs(path, uid, profile).await,
+            Command::ExportCsv { path, uid } => self.export_csv(path, uid).await,
+            Command::ImportCsv { path, uid } => self.import_csv(path, uid).await,
             Command::Show(uid) => self.show(uid),
         }
     }
 
     /// A key whose account isn't known yet: find out whose it is from the history
-    fn adopt_key(&mut self, key: HistoryKey, origin: KeyOrigin) {
+    async fn adopt_key(&mut self, key: HistoryKey, origin: KeyOrigin) {
         self.busy(Some("Checking the authkey…".into()));
-        let result = api::probe(&key);
+        let result = api::probe(&key).await;
         self.busy(None);
         match result {
-            Ok(Some(uid)) => self.use_key(uid, &key, origin),
+            Ok(Some(uid)) => self.use_key(uid, &key, origin).await,
             Ok(None) => self.notice("No warps on this account", None, Tone::Info),
             Err(ApiError::Expired) => self.notice("That authkey has expired", Some(NEW_KEY_HINT.into()), Tone::Error),
             Err(e) => self.notice("The authkey didn't work", Some(e.to_string()), Tone::Error),
         }
     }
 
-    fn use_key(&mut self, uid: u32, key: &HistoryKey, origin: KeyOrigin) {
-        if let Err(e) = self.store.set_authkey(uid, key, origin, now()) {
+    async fn use_key(&mut self, uid: u32, key: &HistoryKey, origin: KeyOrigin) {
+        if let Err(e) = self.store.set_authkey(uid, key, origin, Timestamp::now()) {
             error!(%e, "couldn't keep the authkey");
             return;
         }
         self.report_accounts();
-        self.sync(uid, SyncKind::Asked);
+        self.sync(uid, SyncKind::Asked).await;
     }
 
     /// Plans the next look for the account's live pulls: once the hour of the oldest one waiting
     /// has been published, or not at all when none are waiting or the key no longer works
     fn schedule(&mut self, uid: u32) {
-        let now = now();
+        let now = Timestamp::now();
         match next_look_for(&self.store, uid, now) {
             Ok(Some(at)) => {
-                info!(uid, in_minutes = (at - now) / 60, "looking for the live pulls in the history later");
-                self.due.insert(uid, Instant::now() + Duration::from_secs((at - now).max(5) as u64));
+                let wait = at.duration_since(now);
+                info!(uid, in_minutes = wait.as_mins(), "looking for the live pulls in the history later");
+                let wait = Duration::try_from(wait).unwrap_or_default().max(Duration::from_secs(5));
+                self.due.insert(uid, Instant::now() + wait);
             }
             Ok(None) => {
                 self.due.remove(&uid);
@@ -446,20 +476,20 @@ impl Worker {
 
     /// Tries a failed sync again in a while, as long as the key works
     fn retry_later(&mut self, uid: u32) -> bool {
-        if !matches!(key_usable(&self.store, uid, now()), Ok(true)) {
+        if !matches!(key_usable(&self.store, uid, Timestamp::now()), Ok(true)) {
             return false;
         }
-        let at = Instant::now() + Duration::from_secs(RETRY_AFTER_FAILURE as u64);
+        let at = Instant::now() + RETRY_AFTER_FAILURE;
         let due = self.due.entry(uid).or_insert(at);
         *due = (*due).min(at);
         true
     }
 
     /// Brings the account up to date with the game's history
-    fn sync(&mut self, uid: u32, kind: SyncKind) {
+    async fn sync(&mut self, uid: u32, kind: SyncKind) {
         let quiet = kind == SyncKind::Timed;
         let key = match self.store.authkey(uid) {
-            Ok(Some(key)) if !key.expired => key,
+            Ok(Some(key)) => key,
             _ => {
                 if !quiet {
                     self.notice(
@@ -485,11 +515,17 @@ impl Worker {
             return;
         }
 
-        let (fetched, failure) = self.fetch(uid, key.key, &pools, quiet);
+        let known = self.store.history_ids(uid).unwrap_or_else(|e| {
+            warn!(%e, uid, "couldn't read the pulls already synced, fetching them all");
+            HashSet::new()
+        });
+        // A timed sync didn't set the busy state, so it isn't its to clear
+        let progress = (!quiet).then(|| (self.report.clone(), self.job));
+        let (fetched, failure) = fetch(key.key, &pools, &known, progress).await;
 
         if let Some(other) = fetched.iter().find(|pull| pull.uid != uid) {
             warn!(uid, other = other.uid, "the authkey is another account's");
-            self.invalidate_key(uid);
+            self.forget_key(uid);
             let detail = format!("It belongs to UID {}", other.uid);
             self.notice("That authkey belongs to another account", Some(detail), Tone::Error);
             self.report_accounts();
@@ -503,51 +539,12 @@ impl Worker {
         }
     }
 
-    /// Fetches the pools' new pulls, up to the first pool that fails, and why it failed. `quiet`
-    /// leaves the busy state alone: a timed sync didn't set it, so it isn't its to clear
-    fn fetch(&self, uid: u32, key: HistoryKey, pools: &[Pool], quiet: bool) -> (Vec<Pull>, Option<ApiError>) {
-        let known = self.store.history_ids(uid).unwrap_or_else(|e| {
-            warn!(%e, uid, "couldn't read the pulls already synced, fetching them all");
-            HashSet::new()
-        });
-        let client = Client::new(key);
-        let mut fetched: Vec<Pull> = Vec::new();
-        let mut failure = None;
-        for (i, &pool) in pools.iter().enumerate() {
-            if i > 0 {
-                client.pause();
-            }
-            let label = pool.label();
-            let before = fetched.len();
-            let result = client.pool(
-                pool,
-                |id| known.contains(&id),
-                |count| {
-                    if !quiet {
-                        self.busy(Some(format!("Syncing {label} warps… {}", before + count)));
-                    }
-                },
-            );
-            match result {
-                Ok(pulls) => fetched.extend(pulls),
-                Err(e) => {
-                    failure = Some(e);
-                    break;
-                }
-            }
-        }
-        if !quiet {
-            self.busy(None);
-        }
-        (fetched, failure)
-    }
-
     fn sync_failed(&mut self, uid: u32, error: ApiError, fetched: &[Pull], full: bool, quiet: bool) {
         warn!(uid, %error, "couldn't sync warps");
         // The pools fetched before it failed are whole, keep them. The one it failed in isn't:
         // keeping its newest pulls would let the next sync stop at them, short of the rest
         if !fetched.is_empty() {
-            match self.store.merge_history(uid, fetched, source::API) {
+            match self.store.merge_history(uid, fetched, Sources::API) {
                 Ok(merged) => info!(
                     uid,
                     added = merged.added,
@@ -560,11 +557,11 @@ impl Worker {
         self.mark_synced(uid, Some(&error.to_string()));
         match error {
             ApiError::Expired => {
-                self.invalidate_key(uid);
+                self.forget_key(uid);
                 self.notice("The authkey has expired", Some(NEW_KEY_HINT.into()), Tone::Error);
             }
             ApiError::Rejected(_) => {
-                self.invalidate_key(uid);
+                self.forget_key(uid);
                 self.notice("The authkey was refused", Some(error.to_string()), Tone::Error);
             }
             _ => {
@@ -587,8 +584,8 @@ impl Worker {
     }
 
     fn sync_succeeded(&mut self, uid: u32, fetched: &[Pull], pools: &[Pool], full: bool, quiet: bool) {
-        let merged = self.store.merge_history(uid, fetched, source::API);
-        match self.store.drop_stale_live(uid, pools, now() - STALE_AFTER) {
+        let merged = self.store.merge_history(uid, fetched, Sources::API);
+        match self.store.drop_stale_live(uid, pools, shift(Timestamp::now(), -STALE_AFTER)) {
             Ok(0) => {}
             Ok(dropped) => warn!(uid, dropped, "dropped live pulls the history never recognized"),
             Err(e) => warn!(%e, uid, "couldn't drop stale live pulls"),
@@ -631,23 +628,26 @@ impl Worker {
     }
 
     fn mark_synced(&mut self, uid: u32, error: Option<&str>) {
-        if let Err(e) = self.store.set_synced(uid, now(), error) {
+        if let Err(e) = self.store.set_synced(uid, Timestamp::now(), error) {
             warn!(%e, uid, "couldn't note the sync");
         }
     }
 
     /// Stops using the account's key: it expired, was refused, or is another account's
-    fn invalidate_key(&mut self, uid: u32) {
-        if let Err(e) = self.store.expire_authkey(uid) {
-            warn!(%e, uid, "couldn't mark the authkey expired");
+    fn forget_key(&mut self, uid: u32) {
+        if let Err(e) = self.store.delete_authkey(uid) {
+            warn!(%e, uid, "couldn't forget the authkey");
         }
         self.due.remove(&uid);
         self.full_pending.remove(&uid);
     }
 
-    fn import_srs(&mut self, path: PathBuf, uid: u32, profile: Option<String>) {
+    async fn import_srs(&mut self, path: PathBuf, uid: u32, profile: Option<String>) {
         self.busy(Some("Reading the backup…".into()));
-        let profiles = srs::read(&path);
+        let profiles = {
+            let path = path.clone();
+            blocking(move || srs::read(&path)).await
+        };
         self.busy(None);
         let profiles = match profiles {
             Ok(profiles) if !profiles.is_empty() => profiles,
@@ -684,7 +684,7 @@ impl Worker {
             return self.notice("That profile is another account's", Some(detail), Tone::Error);
         }
 
-        let merged = self.store.merge_history(uid, &chosen.pulls, source::SRS);
+        let merged = self.store.merge_history(uid, &chosen.pulls, Sources::SRS);
         if let Err(e) = self.store.add_rate_ups(&chosen.rate_ups) {
             warn!(%e, "couldn't keep what the backup tells about banners");
         }
@@ -706,7 +706,7 @@ impl Worker {
         self.show(uid);
     }
 
-    fn export_csv(&mut self, path: &std::path::Path, uid: u32) {
+    async fn export_csv(&mut self, path: PathBuf, uid: u32) {
         let mut pulls = match self.store.pulls(uid) {
             Ok(pulls) => pulls,
             Err(e) => return self.notice("Couldn't read the warps to export", Some(e.to_string()), Tone::Error),
@@ -720,7 +720,11 @@ impl Worker {
         let complete = self.store.account(uid).is_ok_and(|account| history_complete(&account, &pulls));
         let outcomes = recorded_outcomes(&pulls, &rate_ups, complete, |item| db.warp_item_rarity(item));
         let text = csv::write(&pulls, &outcomes, |item| db.warp_item_name(item));
-        match std::fs::write(path, text) {
+        let written = {
+            let path = path.clone();
+            blocking(move || std::fs::write(path, text)).await
+        };
+        match written {
             Ok(()) => {
                 info!(uid, pulls = pulls.len(), "exported the warps as CSV");
                 let detail = format!("{} pulls to {}", pulls.len(), path.display());
@@ -730,8 +734,12 @@ impl Worker {
         }
     }
 
-    fn import_csv(&mut self, path: &std::path::Path, uid: u32) {
-        let text = match std::fs::read_to_string(path) {
+    async fn import_csv(&mut self, path: PathBuf, uid: u32) {
+        let text = {
+            let path = path.clone();
+            blocking(move || std::fs::read_to_string(path)).await
+        };
+        let text = match text {
             Ok(text) => text,
             Err(e) => return self.notice("Couldn't import that file", Some(format!("{}: {e}", path.display())), Tone::Error),
         };
@@ -754,7 +762,7 @@ impl Worker {
             let detail = format!("Pull {} doesn't match UID {uid}", pull.id.unwrap_or_default());
             return self.notice("Those are another account's warps", Some(detail), Tone::Error);
         }
-        let merged = self.store.merge_history(uid, &read.pulls, source::CSV);
+        let merged = self.store.merge_history(uid, &read.pulls, Sources::CSV);
         if let Err(e) = self.store.add_rate_ups(&read.rate_ups) {
             warn!(%e, "couldn't keep what the CSV tells about banners");
         }
@@ -778,7 +786,7 @@ impl Worker {
     }
 
     fn show(&self, uid: u32) {
-        match summary(&self.store, uid, now()) {
+        match summary(&self.store, uid, Timestamp::now()) {
             Ok(summary) => (self.report)(Update::Summary(Box::new(summary))),
             Err(e) => error!(%e, "couldn't read the warps"),
         }
@@ -803,13 +811,68 @@ impl Worker {
     }
 }
 
+/// Fetches the pools' new pulls, up to the first pool that fails, and why it failed. `progress`
+/// is who to tell how far it got, as the busy state of which job, if anyone
+async fn fetch(key: HistoryKey, pools: &[Pool], known: &HashSet<i64>, progress: Option<(Report, Job)>) -> (Vec<Pull>, Option<ApiError>) {
+    let client = match Client::new(key) {
+        Ok(client) => client,
+        Err(e) => return (Vec::new(), Some(e)),
+    };
+    let busy = |what: Option<String>| {
+        if let Some((report, job)) = &progress {
+            report(Update::Busy { job: *job, what });
+        }
+    };
+    let mut fetched: Vec<Pull> = Vec::new();
+    let mut failure = None;
+    for (i, &pool) in pools.iter().enumerate() {
+        if i > 0 {
+            client.pause().await;
+        }
+        let label = pool.label();
+        let before = fetched.len();
+        let result = client
+            .pool(
+                pool,
+                |id| known.contains(&id),
+                |count| busy(Some(format!("Syncing {label} warps… {}", before + count))),
+            )
+            .await;
+        match result {
+            Ok(pulls) => fetched.extend(pulls),
+            Err(e) => {
+                failure = Some(e);
+                break;
+            }
+        }
+    }
+    busy(None);
+    (fetched, failure)
+}
+
+/// Runs `f` on tokio's blocking threads. A panic there is passed on
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    match tokio::task::spawn_blocking(f).await {
+        Ok(value) => value,
+        Err(e) => std::panic::resume_unwind(e.into_panic()),
+    }
+}
+
+/// Waits until `at`, or forever without one
+async fn sleep_until(at: Option<Instant>) {
+    match at {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending().await,
+    }
+}
+
 /// The requests the account's pulls were made in: the history's, and the live ones still waiting
 fn requests_kept(pulls: &[Pull]) -> usize {
     let waiting = group_live(
         pulls
             .iter()
             .filter(|p| p.id.is_none())
-            .map(|p| LiveKey::new(p.gacha_id, p.time.as_second(), p.request_no)),
+            .map(|p| LiveKey::new(p.gacha_id, p.time, p.request_no)),
     );
     group_requests(pulls).len() + waiting.len()
 }
@@ -822,8 +885,8 @@ fn history_complete(account: &AccountState, pulls: &[Pull]) -> bool {
         .is_some_and(|counter| requests_kept(pulls) > counter as usize)
 }
 
-/// How the account stands at `now`, in Unix seconds
-fn summary(store: &Store, uid: u32, now: i64) -> rusqlite::Result<Summary> {
+/// How the account stands at `now`
+fn summary(store: &Store, uid: u32, now: Timestamp) -> rusqlite::Result<Summary> {
     let pulls = store.pulls(uid)?;
     let rate_ups = store.rate_ups()?;
     let refs: Vec<&Pull> = pulls.iter().collect();
@@ -872,7 +935,7 @@ fn summary(store: &Store, uid: u32, now: i64) -> rusqlite::Result<Summary> {
                 fives: rarity(5).collect(),
                 fours: rarity(4).collect(),
                 begin: banner.begin,
-                end: banner.end.filter(|end| end.as_second() < NEVER_ENDS),
+                end: banner.end,
             })
         })
         .filter(|banner| !banner.fives.is_empty())
@@ -901,7 +964,7 @@ fn summary(store: &Store, uid: u32, now: i64) -> rusqlite::Result<Summary> {
 
 /// When to look in the history next for the account's live pulls, at `now`: none when none are
 /// waiting or the key no longer works
-fn next_look_for(store: &Store, uid: u32, now: i64) -> rusqlite::Result<Option<i64>> {
+fn next_look_for(store: &Store, uid: u32, now: Timestamp) -> rusqlite::Result<Option<Timestamp>> {
     let Some(pulled) = store.oldest_unconfirmed(uid)? else {
         return Ok(None);
     };
@@ -909,7 +972,7 @@ fn next_look_for(store: &Store, uid: u32, now: i64) -> rusqlite::Result<Option<i
 }
 
 /// Whether the account's key is worth asking the history with at `now`
-fn key_usable(store: &Store, uid: u32, now: i64) -> rusqlite::Result<bool> {
+fn key_usable(store: &Store, uid: u32, now: Timestamp) -> rusqlite::Result<bool> {
     Ok(store.authkey(uid)?.is_some_and(|key| key_state(&key).usable(now)))
 }
 
@@ -917,19 +980,14 @@ fn key_usable(store: &Store, uid: u32, now: i64) -> rusqlite::Result<bool> {
 pub fn summary_of(path: &std::path::Path, uid: Option<u32>) -> Option<Summary> {
     let store = Store::open(path).ok()?;
     let uid = uid.or_else(|| store.accounts().ok()?.first().copied())?;
-    summary(&store, uid, now()).ok()
+    summary(&store, uid, Timestamp::now()).ok()
 }
 
 fn key_state(key: &StoredKey) -> KeyState {
     KeyState {
         origin: key.origin,
         obtained_at: key.obtained_at,
-        expired: key.expired,
     }
-}
-
-fn now() -> i64 {
-    jiff::Timestamp::now().as_second()
 }
 
 #[cfg(test)]
@@ -986,44 +1044,45 @@ mod tests {
     #[test]
     fn live_pulls_are_looked_for_once_their_hour_is_published() {
         // A pull at 08:05 is in the 08:00 hour, published 09:45
+        let at = crate::warps::from_second;
         let pulled = 8 * 3600 + 5 * 60;
-        assert_eq!(super::next_look(pulled, pulled + 60), 9 * 3600 + 45 * 60);
+        assert_eq!(super::next_look(at(pulled), at(pulled + 60)), at(9 * 3600 + 45 * 60));
         // Late: every ten minutes for three hours, then hourly
-        assert_eq!(super::next_look(pulled, 10 * 3600), 10 * 3600 + 600);
-        assert_eq!(super::next_look(pulled, 13 * 3600), 14 * 3600);
+        assert_eq!(super::next_look(at(pulled), at(10 * 3600)), at(10 * 3600 + 600));
+        assert_eq!(super::next_look(at(pulled), at(13 * 3600)), at(14 * 3600));
     }
 
     use super::*;
     use crate::warps::LiveRequest;
     use crate::warps::stats::{Featured, RateUps};
 
-    #[test]
-    fn a_sync_that_cant_start_still_ends_busy() {
+    #[tokio::test]
+    async fn a_sync_that_cant_start_still_ends_busy() {
         let busy = Arc::new(Mutex::new(Vec::new()));
         let heard = busy.clone();
         let mut worker = Worker::new(
             Store::open_in_memory().unwrap(),
-            Box::new(move |update| {
+            Arc::new(move |update| {
                 if let Update::Busy { what, .. } = update {
                     heard.lock().unwrap().push(what);
                 }
             }),
         );
         // No authkey, as after one expired: the sync stops before it asks the history
-        worker.handle(Command::Sync(801234567));
-        worker.handle(Command::UseLink("https://example.com/no-key-here".into()));
+        worker.handle(Command::Sync(801234567)).await;
+        worker.handle(Command::UseLink("https://example.com/no-key-here".into())).await;
         assert_eq!(*busy.lock().unwrap(), vec![None, None]);
     }
 
-    #[test]
-    fn an_exported_csv_imports_into_another_database_and_again_adds_nothing() {
+    #[tokio::test]
+    async fn an_exported_csv_imports_into_another_database_and_again_adds_nothing() {
         const UID: u32 = 801234567;
         let notices = Arc::new(Mutex::new(Vec::new()));
         let worker = |notices: &Arc<Mutex<Vec<(String, bool)>>>| {
             let heard = notices.clone();
             Worker::new(
                 Store::open_in_memory().unwrap(),
-                Box::new(move |update| {
+                Arc::new(move |update| {
                     if let Update::Notice { title, detail, tone } = update {
                         heard
                             .lock()
@@ -1043,32 +1102,36 @@ mod tests {
             time: crate::warps::from_second(1_700_000_000 + n),
             request_no: None,
             batch_index: 0,
-            sources: source::API,
+            sources: Sources::API,
         };
         let mut from = worker(&notices);
         from.store
-            .merge_history(UID, &[pull(0, 20000, 3), pull(1, 1006, 5)], source::API)
+            .merge_history(UID, &[pull(0, 20000, 3), pull(1, 1006, 5)], Sources::API)
             .unwrap();
         let path = std::env::temp_dir().join(format!("rqa-warps-{}.csv", std::process::id()));
         from.handle(Command::ExportCsv {
             path: path.clone(),
             uid: UID,
-        });
+        })
+        .await;
 
         let mut into = worker(&notices);
         into.handle(Command::ImportCsv {
             path: path.clone(),
             uid: UID,
-        });
+        })
+        .await;
         into.handle(Command::ImportCsv {
             path: path.clone(),
             uid: UID,
-        });
+        })
+        .await;
         // Another account's warps are turned away
         into.handle(Command::ImportCsv {
             path: path.clone(),
             uid: UID + 1,
-        });
+        })
+        .await;
         let _ = std::fs::remove_file(&path);
 
         let mut kept = into.store.pulls(UID).unwrap();
@@ -1082,7 +1145,7 @@ mod tests {
                 (pull(1, 0, 0).id, 1006, 5, 1_700_000_001)
             ]
         );
-        assert!(kept.iter().all(|p| p.sources == source::CSV));
+        assert!(kept.iter().all(|p| p.sources == Sources::CSV));
         let notices = notices.lock().unwrap();
         let said: Vec<&str> = notices.iter().map(|(n, _)| n.as_str()).collect();
         assert!(said[0].starts_with("Exported the warp history: 2 pulls to "));
@@ -1093,8 +1156,8 @@ mod tests {
         assert!(notices[3].1 && notices[3].0.starts_with("Those are another account's warps"));
     }
 
-    #[test]
-    fn outcomes_known_from_banners_survive_a_csv_round_trip_and_guesses_do_not() {
+    #[tokio::test]
+    async fn outcomes_known_from_banners_survive_a_csv_round_trip_and_guesses_do_not() {
         const UID: u32 = 801234567;
         let pull = |n: i64, gacha_id: u32, item_id: u32, rarity: u8| Pull {
             id: Some(1_700_000_000_000_000_067 + n * 100),
@@ -1106,9 +1169,9 @@ mod tests {
             time: crate::warps::from_second(1_700_000_000 + n),
             request_no: None,
             batch_index: 0,
-            sources: source::API,
+            sources: Sources::API,
         };
-        let mut from = Worker::new(Store::open_in_memory().unwrap(), Box::new(|_| {}));
+        let mut from = Worker::new(Store::open_in_memory().unwrap(), Arc::new(|_| {}));
         let pulls = [
             pull(0, 2142, 1003, 5),
             pull(1, 2142, 1105, 4),
@@ -1116,7 +1179,7 @@ mod tests {
             pull(3, 2142, 20000, 3),
             pull(4, 2143, 1102, 5),
         ];
-        from.store.merge_history(UID, &pulls, source::API).unwrap();
+        from.store.merge_history(UID, &pulls, Sources::API).unwrap();
         // The history reaches back to the account's first warp, so its first 50/50s are known
         from.store.set_request_counter(UID, 0).unwrap();
         let mut known = RateUps::new();
@@ -1129,17 +1192,19 @@ mod tests {
         from.handle(Command::ExportCsv {
             path: path.clone(),
             uid: UID,
-        });
+        })
+        .await;
         let text = std::fs::read_to_string(&path).unwrap();
         let results: Vec<&str> = text.lines().skip(1).map(|row| row.rsplit(',').next().unwrap()).collect();
         // 1102 is only taken for featured by not being a standard 5 star
         assert_eq!(results, ["lost", "won", "guaranteed", "", ""]);
 
-        let mut into = Worker::new(Store::open_in_memory().unwrap(), Box::new(|_| {}));
+        let mut into = Worker::new(Store::open_in_memory().unwrap(), Arc::new(|_| {}));
         into.handle(Command::ImportCsv {
             path: path.clone(),
             uid: UID,
-        });
+        })
+        .await;
         let _ = std::fs::remove_file(&path);
         assert_eq!(into.store.rate_ups().unwrap(), known);
         let outcomes = |store: &Store| {
@@ -1169,7 +1234,7 @@ mod tests {
             };
             store.record_live(&request, |_| 3).unwrap();
         }
-        let summary = summary(&store, UID, 1_700_000_100).unwrap();
+        let summary = summary(&store, UID, crate::warps::from_second(1_700_000_100)).unwrap();
         assert_eq!((summary.total, summary.requests), (3, 2));
         assert_eq!(summary.session(crate::warps::from_second(1_700_000_000)).count(), 3);
         assert_eq!(summary.session(crate::warps::from_second(1_700_000_001)).count(), 0);

@@ -2,58 +2,37 @@
 //! the user pastes, or the one the game's own browser last opened, which it keeps in its cache.
 
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use regex::bytes::Regex;
+use url::Url;
 
 use super::api::HistoryKey;
 
 /// Reads the authkey and region out of a link to the warp history. The link only picks between the
 /// two servers the history is on, the authkey is never sent where it points
 pub fn from_url(url: &str) -> Option<HistoryKey> {
-    let url = url.trim();
-    let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"))?;
-    let (host, rest) = rest.split_once('/')?;
-    let query = rest.split_once('?')?.1;
-    let query = query.split('#').next().unwrap_or(query);
-
+    let url = Url::parse(url.trim()).ok()?;
+    if !matches!(url.scheme(), "https" | "http") {
+        return None;
+    }
     let mut authkey = None;
     let mut game_biz = None;
-    for pair in query.split('&') {
-        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-        match name {
-            "authkey" => authkey = Some(percent_decode(value)?),
-            "game_biz" => game_biz = Some(percent_decode(value)?),
+    for (name, value) in url.query_pairs() {
+        match &*name {
+            "authkey" => authkey = Some(value.into_owned()),
+            "game_biz" => game_biz = Some(value.into_owned()),
             _ => {}
         }
     }
     let authkey = authkey.filter(|key| !key.is_empty())?;
     let mainland = match game_biz.as_deref() {
         Some(game_biz) => game_biz == "hkrpg_cn",
-        None => host == "mihoyo.com" || host.ends_with(".mihoyo.com"),
+        None => url
+            .host_str()
+            .is_some_and(|host| host == "mihoyo.com" || host.ends_with(".mihoyo.com")),
     };
     Some(HistoryKey::for_region(mainland, authkey))
-}
-
-fn percent_decode(text: &str) -> Option<String> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'%' => {
-                let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
-                out.push(u8::from_str_radix(hex, 16).ok()?);
-                i += 3;
-            }
-            b'+' => {
-                out.push(b' ');
-                i += 1;
-            }
-            byte => {
-                out.push(byte);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8(out).ok()
 }
 
 /// The warp history link the game's browser opened last, from its cache. The game writes where
@@ -81,31 +60,12 @@ pub fn from_game_cache() -> Result<HistoryKey, String> {
 
 /// The last link to the warp history in a cache file
 fn last_history_url(bytes: &[u8]) -> Option<HistoryKey> {
-    const MARK: &[u8] = b"/hkrpg_gacha_record/api/get";
-    let mut found = None;
-    let mut from = 0;
-    while let Some(at) = find(&bytes[from..], MARK).map(|at| at + from) {
-        // Back to where the link starts, forward to where it ends
-        let Some(start) = bytes[..at].windows(8).rposition(|w| w == b"https://") else {
-            from = at + MARK.len();
-            continue;
-        };
-        let end = bytes[at..]
-            .iter()
-            .position(|&b| b == 0 || b.is_ascii_whitespace() || !b.is_ascii())
-            .map_or(bytes.len(), |end| at + end);
-        if let Ok(url) = std::str::from_utf8(&bytes[start..end])
-            && let Some(key) = from_url(url)
-        {
-            found = Some(key);
-        }
-        from = at + MARK.len();
-    }
-    found
-}
-
-fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).position(|w| w == needle)
+    // A link is printable ASCII without spaces, the cache's own bytes around it aren't
+    static LINK: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?-u)https://[!-~]+?/hkrpg_gacha_record/api/get[!-~]*").expect("a valid pattern"));
+    LINK.find_iter(bytes)
+        .filter_map(|link| from_url(std::str::from_utf8(link.as_bytes()).ok()?))
+        .last()
 }
 
 /// The game's `StarRail_Data` folders, from the logs it writes on every start, newest log first
