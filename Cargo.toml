@@ -11,7 +11,7 @@ readme = "README.md"
 
 [dependencies]
 async-stream = "0.3.6"
-clap = { version = "4.5.31", features = ["derive"] }
+clap = { version = "4.5.31", features = ["derive", "env"] }
 color-eyre = "0.6.3"
 jiff = "1.0.3"
 protobuf = "=3.7.1" # match the protobuf version used in reliquary-codegen
@@ -127,20 +127,15 @@ opt-level = 3
 opt-level = 3
 
 [features]
-default = ["pcap", "stream"]
+default = ["pcap", "stream", "warps"]
 gui = [
     "stream",
+    "warps",
     "dep:rune",
     "dep:rune-kit",
     "dep:png",
     "dep:image",
     "dep:sha2",
-    "dep:rusqlite",
-    "dep:lz-str",
-    "dep:reqwest",
-    "dep:rustls",
-    "dep:url",
-    "dep:regex",
     "dep:rfd",
     "windows/Win32_Foundation",
     "windows/Win32_System_Console",
@@ -151,6 +146,8 @@ gui = [
     "windows-registry"
 ]
 stream = ["dep:axum"]
+# Keeps every warp in a database, synced with the game's history
+warps = ["dep:rusqlite", "dep:lz-str", "dep:reqwest", "dep:rustls", "dep:url", "dep:regex"]
 pcap = ["dep:pcap"]
 pktmon = [
     "dep:pktmon",
