@@ -132,7 +132,13 @@ pub fn run(tap: Tap, options: Options) {
         ..AppSpec::new(TITLE, (540.0, 800.0), || Ui::new(settings::Settings::default()), view::view)
     };
 
-    let mut app = App::new(spec).args(options.ui_args.clone()).keep_running();
+    // On Windows a resize drag's frames go to Rune's overlay, so the window's frame and its
+    // content can't be a step apart, whichever edge is dragged (anomalyco/rune#2113).
+    // `RUNE_RESIZE_SYNC=off` turns it off without a rebuild
+    let mut app = App::new(spec)
+        .args(options.ui_args.clone())
+        .keep_running()
+        .resize_sync(rune::ResizeSync::Overlay);
     let handle = app.handle();
 
     #[cfg(debug_assertions)]
