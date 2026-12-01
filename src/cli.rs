@@ -15,6 +15,7 @@ use tracing::{error, info, instrument, warn};
 
 use crate::Args;
 use crate::accounts::MultiAccountManager;
+#[cfg(feature = "pcap-parser")]
 use crate::capture::pipe::is_pipe;
 use crate::capture::{Replay, SourceSpec, Tap};
 use crate::session::{CaptureSession, SessionEvent};
@@ -55,7 +56,7 @@ impl TryFrom<&Args> for SourceSpec {
                 Tap::PcaparsePipe(path.clone()).into()
             } else {
                 Replay::Pcaparse(path.clone()).into()
-            })
+            });
         }
 
         // pcap is preferred when both backends are built in
