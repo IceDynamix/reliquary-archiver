@@ -8,7 +8,7 @@
 //! page over them.
 
 use rune::{Color, Cx, El, Icon, SurfaceFit, Tx, col, el, row, text};
-use rune_kit::TextInput;
+use rune_kit::{ScrollBar, ScrollBarStyle, TextInput};
 
 use super::{COUNT, GAP, View, figure, label, outcome_color, outcome_suffix, rise, scrolling};
 use crate::gui::art::Art;
@@ -18,8 +18,8 @@ use crate::gui::theme::{self, Theme};
 use crate::gui::view::format::{ago, clock, grouped, local, percent, utc};
 use crate::gui::view::parts::{Pill, dot_sep, kicker, option_row, pill, rule, submit_on_enter, tab, ticket_on};
 use crate::gui::view::warps::five_keys;
-use crate::warps::service::Summary;
-use crate::warps::stats::{Highlight, Outcome};
+use crate::warps::service::{NO_ACCOUNT, Summary};
+use crate::warps::stats::{Correction, Highlight, Outcome, POOL_START, Place};
 
 /// From this wide the page has two columns: the 5 stars, and beside them the latest pulls, both as
 /// tall as the page's room and scrolling themselves
@@ -172,9 +172,22 @@ fn heading(view: &View, t: &Theme) -> El {
                 .child(dot_sep(t))
                 .child(kicker("History", t.muted))
                 .child(el().grow(1.0))
+                .child(set_pity_link(view, t))
                 .child(import_export_link(t)),
         )
         .child(row().w_full().gap(30.0).flex_wrap().children(figures))
+}
+
+/// A button in the history's heading that sets the pity now, for when the history is missing pulls
+fn set_pity_link(view: &View, t: &Theme) -> El {
+    let pool = view.pool;
+    let mut link = pill("history-set-pity", "Set pity", Pill::Quiet);
+    link = link.glyph(&icons::EDIT);
+    link.enabled(view.summary.uid != NO_ACCOUNT)
+        .build(t, move |s: &mut Ui, _| s.edit_counters(pool, false))
+        .h(28.0)
+        .my(-6.0)
+        .help("Set the pity and guarantee from now on, when the history is missing pulls")
 }
 
 /// A button down to the import and export page from the history's heading. How complete the history is
@@ -216,7 +229,7 @@ fn fives_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El 
         return card.child(grid).children(legend);
     }
     let grid = col().w_full().px(22.0).pt(16.0).pb(4.0).child(grid);
-    let grid = own_scroll("history-fives-scroll", grid, &s.warps.fives_scroll).grow(1.0).min_h(0.0);
+    let grid = own_scroll("history-fives-scroll", grid, &s.warps.fives_scroll, t).grow(1.0).min_h(0.0);
     card.min_h(0.0).child(grid).children(legend.map(|legend| legend.pt(12.0)))
 }
 
@@ -230,6 +243,7 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
     } else {
         "  ·  seen live, not in the game's history yet"
     };
+    let edited = if five.correction.is_some() { "  ·  corrected" } else { "" };
 
     let inner = MEDALLION - 6.0;
     let mut face = el()
@@ -244,14 +258,24 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
         .gap(4.0)
         .center_y()
         .child(text(five.pity.to_string()).font(COUNT).color(ring))
-        .children((!five.confirmed).then(|| text("LIVE").font(theme::KICKER).color(t.warn)));
-    col()
+        .children((!five.confirmed).then(|| text("LIVE").font(theme::KICKER).color(t.warn)))
+        .children(five.correction.is_some().then(|| edited_mark(t)));
+    let mut cell = col()
         .key(key)
         .w(CELL)
         .pb(14.0)
         .gap(5.0)
         .items_center()
-        .help(format!("{name}  ·  pity {}{outcome}  ·  {when}{live}", five.pity))
+        .help(format!("{name}  ·  pity {}{outcome}  ·  {when}{live}{edited}", five.pity));
+    if let Some(row) = five.row {
+        let pool = view.pool;
+        cell = cell
+            .role("button")
+            .focusable(true)
+            .cursor(rune::Cursor::Pointer)
+            .on_press(move |s: &mut Ui| s.edit_pull(pool, row));
+    }
+    cell
         .child(
             el().size(MEDALLION, MEDALLION)
                 .radius(MEDALLION / 2.0)
@@ -285,50 +309,103 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
     let now = jiff::Timestamp::now();
     let stats = view.stats;
     let shown = if scrolls { LATEST_SCROLLED } else { LATEST };
-    let rows = stats
-        .recent
-        .iter()
-        .take(shown)
-        .enumerate()
-        .map(|(i, crate::warps::stats::RecentPull { pull, pity, outcome })| {
-            let tint = match pull.rarity {
-                5 => outcome_color(*outcome, t),
-                4 => rune::oklch(0.68, 0.13, 300.0),
-                _ => t.line,
-            };
-            let name_color = match pull.rarity {
-                5 => t.text,
-                4 => t.text.alpha(0.88),
-                _ => t.muted,
-            };
-            let mut line = row()
-                .key(format!("latest-{i}"))
-                .w_full()
-                .h(28.0)
-                .gap(10.0)
-                .center_y()
-                .child(el().w(3.0).h(16.0).radius(1.5).fill(tint))
-                .child(
-                    text(view.summary.name(pull.item_id))
-                        .font(if pull.rarity == 5 { theme::LABEL } else { theme::SMALL })
-                        .color(name_color)
-                        .truncate()
-                        .grow(1.0)
-                        .min_w(0.0),
-                );
-            if pull.id.is_none() {
-                line = line.child(super::live_badge(t.warn).help("Not yet in the game's history"));
-            }
-            let pity = if pull.rarity == 5 { pity.to_string() } else { String::new() };
-            line.child(text(pity).font(COUNT).color(tint).w(30.0).align(rune::Align::End))
-                .child(
-                    text(ago(now, pull.time))
-                        .font(theme::SMALL)
-                        .color(t.faint)
-                        .w(84.0)
-                        .align(rune::Align::End),
-                )
-        });
+    let pool = view.pool;
+    let mut rows = Vec::new();
+    for (i, recent) in stats.recent.iter().take(shown).enumerate() {
+        let crate::warps::stats::RecentPull {
+            pull,
+            pity,
+            outcome,
+            correction,
+            set_after,
+        } = recent;
+        // Newest first: what was set after a pull comes above it
+        if let Some(set) = set_after {
+            let row = pull.row.unwrap_or(POOL_START);
+            rows.push(marker(&format!("set-after-{i}"), &format!("Pity set to {}", describe(set)), pool, row, i == 0, t));
+        }
+        let tint = match pull.rarity {
+            5 => outcome_color(*outcome, t),
+            4 => rune::oklch(0.68, 0.13, 300.0),
+            _ => t.line,
+        };
+        let name_color = match pull.rarity {
+            5 => t.text,
+            4 => t.text.alpha(0.88),
+            _ => t.muted,
+        };
+        let mut line = row()
+            .key(format!("latest-{i}"))
+            .w_full()
+            .h(28.0)
+            .gap(10.0)
+            .center_y()
+            .child(el().w(3.0).h(16.0).radius(1.5).fill(tint))
+            .child(
+                text(view.summary.name(pull.item_id))
+                    .font(if pull.rarity == 5 { theme::LABEL } else { theme::SMALL })
+                    .color(name_color)
+                    .truncate()
+                    .grow(1.0)
+                    .min_w(0.0),
+            );
+        if pull.id.is_none() {
+            line = line.child(super::live_badge(t.warn).help("Not yet in the game's history"));
+        }
+        if correction.is_some() {
+            line = line.child(edited_mark(t));
+        }
+        let pity = if pull.rarity == 5 { pity.to_string() } else { String::new() };
+        line = line
+            .child(text(pity).font(COUNT).color(tint).w(30.0).align(rune::Align::End))
+            .child(
+                text(ago(now, pull.time))
+                    .font(theme::SMALL)
+                    .color(t.faint)
+                    .w(84.0)
+                    .align(rune::Align::End),
+            );
+        // A 4 or 5 star's pity and 50/50 can be corrected
+        if let (Some(row), 4 | 5) = (pull.row, pull.rarity) {
+            line = line
+                .role("button")
+                .focusable(true)
+                .radius(6.0)
+                .hover(t.text.alpha(0.05))
+                .cursor(rune::Cursor::Pointer)
+                .help("Correct its pity or 50/50")
+                .on_press(move |s: &mut Ui| s.edit_pull(pool, row));
+        }
+        rows.push(line);
+    }
+    // At the oldest end: what was carried in, or that it may not be the start
+    if stats.recent.len() <= shown {
+        if let Some(carried) = &stats.carried_in {
+            rows.push(marker("carried-in", &format!("Before the first pull: {}", describe(carried)), pool, POOL_START, false, t));
+        } else if stats.starts_unknown {
+            rows.push(
+                row()
+                    .key("starts-unknown")
+                    .w_full()
+                    .pt(8.0)
+                    .gap(8.0)
+                    .center_y()
+                    .child(
+                        text("The history may start partway, so its first pity can be short.")
+                            .font(theme::SMALL)
+                            .color(t.faint)
+                            .wrap()
+                            .grow(1.0)
+                            .min_w(0.0),
+                    )
+                    .child(
+                        pill("set-carried-in", "Set", Pill::Quiet)
+                            .build(t, move |s: &mut Ui, _| s.edit_counters(pool, true))
+                            .h(26.0),
+                    ),
+            );
+        }
+    }
     let body = if stats.recent.is_empty() {
         col().child(text("No pulls yet.").font(theme::BODY).color(t.muted))
     } else {
@@ -339,16 +416,80 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
     if !scrolls {
         return card.child(body);
     }
-    let list = own_scroll("latest-scroll", body, &s.warps.latest_scroll).grow(1.0).min_h(0.0);
+    let list = own_scroll("latest-scroll", body, &s.warps.latest_scroll, t).grow(1.0).min_h(0.0);
     card.min_h(0.0).child(list)
 }
 
-/// `content` in a column of the history that [`scrolling`] scrolls itself. A wheel over it scrolls
-/// it until its end before the page turns
-fn own_scroll(key: &str, content: El, scroll: &rune::Live<[f32; 2]>) -> El {
+/// A row in the latest pulls for a correction to the counters, which opens it again, with a button
+/// that removes it. `latest` when it's after the latest pull: it's the pity now
+fn marker(key: &str, words: &str, pool: crate::warps::Pool, anchor: i64, latest: bool, t: &Theme) -> El {
+    let carried_in = anchor == POOL_START;
+    let remove = el()
+        .key("remove")
+        .role("button")
+        .label("Remove")
+        .help("Remove this correction")
+        .focusable(true)
+        .size(22.0, 22.0)
+        .radius(11.0)
+        .center()
+        .hover(t.text.alpha(0.08))
+        .cursor(rune::Cursor::Pointer)
+        .on_press(move |s: &mut Ui| s.remove_correction(Some((pool, anchor, Place::After))))
+        .child(rune::icon(&icons::CLOSE, 12.0).color(t.muted));
+    let mut line = row()
+        .key(key.to_string())
+        .w_full()
+        .h(26.0)
+        .gap(10.0)
+        .center_y()
+        .child(el().w(3.0).h(12.0).radius(1.5).fill(t.accent.alpha(0.6)))
+        .child(text(words.to_string()).font(theme::SMALL).color(t.accent).truncate().grow(1.0).min_w(0.0))
+        .child(remove);
+    if latest || carried_in {
+        line = line
+            .role("button")
+            .focusable(true)
+            .radius(6.0)
+            .hover(t.text.alpha(0.05))
+            .cursor(rune::Cursor::Pointer)
+            .on_press(move |s: &mut Ui| s.edit_counters(pool, carried_in));
+    }
+    line
+}
+
+/// What a correction to the counters sets, in a few words
+fn describe(set: &Correction) -> String {
+    let mut parts = Vec::new();
+    if let Some(pity) = set.pity5 {
+        parts.push(pity.to_string());
+    }
+    if let Some(pity) = set.pity4 {
+        parts.push(format!("4★ {pity}"));
+    }
+    match set.guarantee5 {
+        Some(true) => parts.push("guaranteed".into()),
+        Some(false) => parts.push("50/50".into()),
+        None => {}
+    }
+    parts.join("  ·  ")
+}
+
+/// Marks a pity or outcome the user corrected
+fn edited_mark(t: &Theme) -> El {
+    rune::icon(&icons::EDIT, 11.0).color(t.faint).help("Corrected by hand")
+}
+
+/// `content` in a column of the history that [`scrolling`] scrolls itself, with a scroll bar that
+/// stays up while it overflows. A wheel over it scrolls it until its end before the page turns
+fn own_scroll(key: &str, content: El, scroll: &rune::Live<[f32; 2]>, t: &Theme) -> El {
     let scroll_ = scroll.clone();
+    let style = ScrollBarStyle::native(t.text.alpha(0.18), t.text.alpha(0.36)).inside().always_visible();
     scrolling(key, content, scroll)
+        .grow(1.0)
+        .min_h(0.0)
         .on_wheel(move |s: &mut Ui, wheel: rune::WheelEvent, _: &mut Tx| leave_wheel(s, wheel.dy, PageScroll::of(scroll_.get())))
+        .scroll_bar_styled(style)
 }
 
 /// Syncing the game's history, Star Rail Station backups, and CSV in and out
@@ -426,12 +567,45 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme) -> El {
         None => None,
     };
 
+    // Backups and CSV files don't say whose they are, the user does. The account shown to start with
+    let target = s.import_target();
+    let uid_field = TextInput::new(&s.warps.import_uid)
+        .label("Import into UID")
+        .placeholder("UID")
+        .on_edit(|s: &mut Ui| &mut s.warps.import_uid)
+        .build(&t.kit)
+        .key("import-uid")
+        .w(150.0);
+    let uid_note = match target {
+        Some(_) => "Backups and CSV files are imported into this account",
+        None if s.warps.import_uid.text.trim().is_empty() => "The account to import backups and CSV files into",
+        None => "A UID is 9 or 10 digits",
+    };
+    let import_into = row()
+        .key("import-into")
+        .w_full()
+        .gap(12.0)
+        .center_y()
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(text("Import into").font(theme::LABEL).color(t.text))
+                .child(text(uid_note).font(theme::SMALL).color(if target.is_none() && !s.warps.import_uid.text.trim().is_empty() { t.bad } else { t.muted }).wrap()),
+        )
+        .child(uid_field);
+    let can_import = !busy && target.is_some();
+    let can_export = !busy && summary.uid != NO_ACCOUNT;
+
     let mut section = col()
         .key("history-import-export")
         .w_full()
         .gap(10.0)
         .child(option_row("history-sync", &icons::SYNC, "Game history", detail, sync, t).py(4.0))
         .child(key_actions)
+        .child(spaced_rule(t))
+        .child(import_into.py(4.0))
         .child(spaced_rule(t))
         .child(
             option_row(
@@ -443,7 +617,7 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme) -> El {
                     .color(t.muted)
                     .wrap(),
                 pill("import-srs-file", "Import…", Pill::Secondary)
-                    .enabled(!busy)
+                    .enabled(can_import)
                     .build(t, |s: &mut Ui, tx: &mut Tx| s.import_srs(tx)),
                 t,
             )
@@ -460,12 +634,12 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme) -> El {
                     .gap(8.0)
                     .child(
                         pill("import-csv-file", "Import…", Pill::Secondary)
-                            .enabled(!busy)
+                            .enabled(can_import)
                             .build(t, |s: &mut Ui, tx: &mut Tx| s.import_warps_csv(tx)),
                     )
                     .child(
                         pill("export-csv-file", "Export…", Pill::Secondary)
-                            .enabled(!busy)
+                            .enabled(can_export)
                             .build(t, |s: &mut Ui, tx: &mut Tx| s.export_warps_csv(tx)),
                     ),
                 t,

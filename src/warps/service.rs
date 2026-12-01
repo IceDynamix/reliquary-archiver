@@ -25,7 +25,7 @@ use super::api::{self, ApiError, Client, HistoryKey};
 pub use super::notice::{Notice, Tone};
 use super::reconcile::{LiveKey, group_live, group_requests};
 use super::srs::{self, Profile};
-use super::stats::{PoolStats, RecentPull, pool_stats, recorded_outcomes};
+use super::stats::{Correction, Corrections, Place, PoolStats, RecentPull, pool_stats, recorded_outcomes};
 use super::store::{AccountState, KeyOrigin, Store, StoredKey};
 use super::{Pool, Pull, Sources, csv, hour_of, shift};
 use crate::accounts::Captured;
@@ -95,7 +95,19 @@ pub enum Command {
     },
     /// Report the account
     Show(u32),
+    /// Pin a correction to the pull in row `anchor` of the account's `pool` ([`super::stats::POOL_START`]
+    /// for before its first), in place of one there. An empty one removes it
+    Correct {
+        uid: u32,
+        pool: Pool,
+        anchor: i64,
+        place: Place,
+        correction: Correction,
+    },
 }
+
+/// The account the service shows when there's none: no warps, only the running banners
+pub const NO_ACCOUNT: u32 = 0;
 
 /// What the service tells the window
 #[derive(Clone, Debug)]
@@ -263,7 +275,14 @@ impl WarpService {
             };
             let opened = {
                 let path = path.clone();
-                tokio::task::spawn_blocking(move || Store::open(&path)).await
+                tokio::task::spawn_blocking(move || {
+                    let mut store = Store::open(&path)?;
+                    if let Err(e) = store.add_known_banners(&super::baked::banners()) {
+                        warn!(%e, "couldn't keep the banners this version knows");
+                    }
+                    Ok::<_, rusqlite::Error>(store)
+                })
+                .await
             };
             match opened {
                 Ok(Ok(store)) => {
@@ -404,6 +423,19 @@ impl Worker {
             Command::ExportCsv { path, uid } => self.export_csv(path, uid).await,
             Command::ImportCsv { path, uid } => self.import_csv(path, uid).await,
             Command::Show(uid) => self.show(uid),
+            Command::Correct {
+                uid,
+                pool,
+                anchor,
+                place,
+                correction,
+            } => {
+                if let Err(e) = self.store.set_correction(uid, pool, anchor, place, &correction) {
+                    error!(%e, "couldn't keep the correction");
+                    self.notice(Notice::CorrectionFailed(e.to_string()));
+                }
+                self.show(uid);
+            }
         }
     }
 
@@ -642,6 +674,13 @@ impl Worker {
         if let Err(e) = self.store.add_rate_ups(&chosen.rate_ups) {
             warn!(%e, "couldn't keep what the backup tells about banners");
         }
+        if merged.is_ok() {
+            match self.store.add_corrections_by_id(uid, &chosen.corrections) {
+                Ok(0) => {}
+                Ok(kept) => info!(uid, kept, "kept the pity the backup gives for pulls typed in by hand"),
+                Err(e) => warn!(%e, "couldn't keep the pity the backup gives for pulls typed in by hand"),
+            }
+        }
         match merged {
             Ok(merged) => {
                 let known = chosen.pulls.len() - merged.added - merged.confirmed;
@@ -674,7 +713,11 @@ impl Worker {
             Default::default()
         });
         let complete = self.store.account(uid).is_ok_and(|account| history_complete(&account, &pulls));
-        let outcomes = recorded_outcomes(&pulls, &rate_ups, complete, |item| db.warp_item_rarity(item));
+        let corrections = self.store.corrections(uid).unwrap_or_else(|e| {
+            warn!(%e, "couldn't read the corrections, exporting without them");
+            Default::default()
+        });
+        let outcomes = recorded_outcomes(&pulls, &rate_ups, &corrections, complete, |item| db.warp_item_rarity(item));
         let text = csv::write(&pulls, &outcomes, |item| db.warp_item_name(item));
         let written = {
             let path = path.clone();
@@ -841,11 +884,16 @@ fn summary(store: &Store, uid: u32, now: Timestamp) -> rusqlite::Result<Summary>
     let account = store.account(uid)?;
     let requests = requests_kept(&pulls);
     let complete = history_complete(&account, &pulls);
+    let corrections = store.corrections(uid)?;
+    let no_corrections = Corrections::new();
 
     let pools: Vec<PoolStats> = Pool::ALL
         .iter()
         .filter(|&&pool| matches!(pool, Pool::Character | Pool::LightCone | Pool::Standard) || pulls.iter().any(|p| p.pool == pool))
-        .map(|&pool| pool_stats(pool, &refs, &rate_ups, complete, |item| db.warp_item_rarity(item)))
+        .map(|&pool| {
+            let corrections = corrections.get(&pool).unwrap_or(&no_corrections);
+            pool_stats(pool, &refs, &rate_ups, corrections, complete, |item| db.warp_item_rarity(item))
+        })
         .collect();
 
     let mut names = HashMap::new();
@@ -924,6 +972,7 @@ fn key_usable(store: &Store, uid: u32, now: Timestamp) -> rusqlite::Result<bool>
 }
 
 /// What the window would show for an account of the database at `path`, for snapshots of real data
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 pub fn summary_of(path: &std::path::Path, uid: Option<u32>) -> Option<Summary> {
     let store = Store::open(path).ok()?;
     let uid = uid.or_else(|| store.accounts().ok()?.first().copied())?;
@@ -1050,6 +1099,7 @@ mod tests {
             request_no: None,
             batch_index: 0,
             sources: Sources::API,
+            row: None,
         };
         let mut from = worker(&notices);
         from.store
@@ -1117,6 +1167,7 @@ mod tests {
             request_no: None,
             batch_index: 0,
             sources: Sources::API,
+            row: None,
         };
         let mut from = Worker::new(Store::open_in_memory().unwrap(), Arc::new(|_| {}));
         let pulls = [
@@ -1159,7 +1210,7 @@ mod tests {
             pulls.sort_by_key(Pull::sort_key);
             let refs: Vec<&Pull> = pulls.iter().collect();
             let db = get_database();
-            let stats = pool_stats(Pool::Character, &refs, &store.rate_ups().unwrap(), true, |item| {
+            let stats = pool_stats(Pool::Character, &refs, &store.rate_ups().unwrap(), &Default::default(), true, |item| {
                 db.warp_item_rarity(item)
             });
             stats.recent.iter().map(|r| r.outcome).collect::<Vec<_>>()

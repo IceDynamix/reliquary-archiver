@@ -23,6 +23,7 @@ use rune::{
     row, text,
 };
 
+pub use self::edits::dialogs;
 use self::framing::{MainLayer, art_transform};
 use super::format::{grouped, local, percent};
 use super::parts::{
@@ -42,6 +43,7 @@ use crate::warps::{FOUR_STAR_PITY, Pool, item};
 const NARROW: f32 = 760.0;
 /// At least this wide, the rail shows the warps in full
 const WIDE: f32 = 1180.0;
+mod edits;
 mod framing;
 mod history;
 
@@ -251,21 +253,21 @@ impl Budget {
 }
 
 /// The whole window, as the warp screen
-pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> El {
+pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
     let [width, height] = super::window_size(cx);
     let fit = Fit::of(width);
 
     let Some(summary) = s.warps_summary() else {
         let message = match (&s.warps.unavailable, s.warps_uid()) {
             (Some(error), _) => format!("The warp database couldn't be opened: {error}"),
-            (None, None) => "Log in to start tracking warps.".to_string(),
+            (None, None) => "Reading the banners…".to_string(),
             (None, Some(_)) => "Reading your warps…".to_string(),
         };
         return el().key("warp-screen").w_full().h_full().fill(t.bg).padding(22.0).child(
             col()
                 .w_full()
                 .gap(18.0)
-                .child(header(s, None, Color::WHITE, t))
+                .child(header(s, None, Color::WHITE, t, layer))
                 .child(text(message).font(theme::BODY).color(t.muted).wrap()),
         );
     };
@@ -284,7 +286,7 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> El {
                 .pt(20.0)
                 .pb(24.0)
                 .gap(24.0)
-                .child(header(s, None, Color::WHITE, t))
+                .child(header(s, None, Color::WHITE, t, layer))
                 .child(
                     history::empty(s, summary, cx, t)
                         .max_w(640.0)
@@ -378,7 +380,7 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> El {
             .pt(20.0)
             .pb(24.0)
             .gap(24.0)
-            .child(header(s, Some(pool), accent, t))
+            .child(header(s, Some(pool), accent, t, layer))
             .child(middle)
     } else {
         let band = narrow_band(height);
@@ -413,7 +415,7 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> El {
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .pt(NARROW_TOP)
             .gap(NARROW_GAP)
-            .child(header(s, Some(pool), accent, t).px(16.0))
+            .child(header(s, Some(pool), accent, t, layer).px(16.0))
             .child(rail(s, summary, pool, fit, t))
             .child(pager(s, [banner, history, import_export], pager_height, shift))
     };
@@ -654,7 +656,7 @@ fn scrims(width: f32, height: f32, fit: Fit, t: &Theme) -> El {
 
 /// The warp glyph and the screen's name; what's in hand, where syncing stands, the history, and
 /// the way back
-fn header(s: &Ui, selected: Option<Pool>, accent: Color, t: &Theme) -> El {
+fn header(s: &Ui, selected: Option<Pool>, accent: Color, t: &Theme, layer: &mut Vec<El>) -> El {
     let mut bar = row()
         .key("warp-header")
         .w_full()
@@ -667,7 +669,8 @@ fn header(s: &Ui, selected: Option<Pool>, accent: Color, t: &Theme) -> El {
     if let (Some(pool), Some(funds)) = (selected, s.warp_funds()) {
         bar = bar.child(budget_chip(s, Budget::of(funds, pool), t));
     }
-    bar.child(status_chip(s, t))
+    bar.child(edits::account_switcher(s, t, layer))
+        .child(status_chip(s, t))
         .children(selected.map(|_| {
             let (words, glyph) = match s.warps.page {
                 WarpPage::Banner => ("History", &icons::LIST),
