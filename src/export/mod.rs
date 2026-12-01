@@ -1,8 +1,8 @@
 use reliquary::network::command::GameCommand;
-use reliquary::network::command::proto::GachaInfo::GachaInfo;
 
 pub mod database;
 pub mod fribbels;
+pub mod gacha;
 
 pub trait Exporter: Send + 'static {
     type Export: Send;
@@ -16,12 +16,4 @@ pub trait Exporter: Send + 'static {
     fn is_empty(&self) -> bool;
     fn is_initialized(&self) -> bool;
     fn export(&self) -> Option<Self::Export>;
-}
-
-/// A banner's rate-up 5 and 4 stars, sorted. The standard banner's is its whole pool
-pub fn banner_rate_up(banner: &GachaInfo) -> Vec<u32> {
-    let mut rate_up = banner.prize_item_list.clone();
-    rate_up.sort_unstable();
-    rate_up.dedup();
-    rate_up
 }

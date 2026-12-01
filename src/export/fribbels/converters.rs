@@ -30,9 +30,8 @@ pub fn export_proto_material(db: &Database, proto: &ProtoMaterial) -> Option<Mat
 }
 
 /// A relic's max level is this many times its rarity
-const MAX_LEVEL_PER_RARITY: u32 = 3;
+const RELIC_RARITY_LEVEL_MULTIPLIER: u32 = 3;
 
-/// The fields every relic has, from its config and main stat. Logs why a relic is left out.
 fn export_relic_base(db: &Database, tid: u32, main_affix_id: u32, level: u32, sub_affixes: &[RelicAffix]) -> Option<BoxRelic> {
     let Some(relic_config) = db.relic_config.get(&tid) else {
         warn!("unknown relic, skipping");
@@ -51,7 +50,7 @@ fn export_relic_base(db: &Database, tid: u32, main_affix_id: u32, level: u32, su
 
     let name = set_config.SetName.lookup(&db.text_map).map(|s| s.to_string()).unwrap_or_default();
     let slot = slot_type_to_export(&relic_config.Type)?;
-    let rarity = relic_config.MaxLevel / MAX_LEVEL_PER_RARITY;
+    let rarity = relic_config.MaxLevel / RELIC_RARITY_LEVEL_MULTIPLIER;
     let mainstat = main_stat_to_export(&main_affix_config.Property)?.to_string();
 
     Some(BoxRelic {

@@ -213,7 +213,7 @@ impl Exporter for OptimizerExporter {
             }
         }
 
-        // Updates only make sense to a client that has the whole export, which comes once initialized
+        // Only send events after the initial export is completed
         if !self.initialized {
             events.clear();
 

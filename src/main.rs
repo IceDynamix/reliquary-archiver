@@ -61,7 +61,7 @@ struct Args {
     #[arg(short = 'p', long, default_value_t = 23313)]
     websocket_port: u16,
 
-    /// How verbose the output should be, can be set up to 2 times. Has no effect if RUST_LOG is set
+    /// How verbose the output should be, can be set up to 3 times. Has no effect if RUST_LOG is set
     #[arg(short, long, action = clap::ArgAction::Count)]
     verbose: u8,
 

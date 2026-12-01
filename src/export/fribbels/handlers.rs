@@ -17,7 +17,7 @@ use reliquary::network::command::proto::SetAvatarEnhancedIdScRsp::SetAvatarEnhan
 use tracing::{debug, info, warn};
 
 use super::OptimizerExporter;
-use crate::export::banner_rate_up;
+use crate::export::gacha::banner_rate_up;
 use crate::export::database::Database;
 use crate::export::fribbels::converters::*;
 use crate::export::fribbels::models::*;

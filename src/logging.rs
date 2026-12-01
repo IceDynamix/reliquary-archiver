@@ -51,13 +51,23 @@ const DEFAULT_DIRECTIVES: &str = "reliquary_archiver=info,reliquary=warn,pktmon=
 /// command and every new conversation, which is what diagnosing a stuck capture needs.
 const DEBUG_DIRECTIVES: &str = "reliquary_archiver=debug,reliquary=info,pktmon=info";
 
+/// Everything from the archiver and the libraries that capture and decode traffic. Other crates
+/// (the window's, the web server's) stay quiet, their traces drown out the capture's
+const TRACE_DIRECTIVES: &str = "reliquary_archiver=trace,reliquary=trace,pktmon=trace";
+
+/// Every crate at trace, only with `-vvv`
+const FULL_TRACE_DIRECTIVES: &str = "trace";
+
 /// The console filter for a level picked in the GUI or with `-v`. The capture libraries stay one
-/// level quieter than the app, other crates stay quiet, and trace shows everything.
-fn directives_for_level(level: LevelFilter) -> String {
+/// level quieter than the app until trace, and other crates stay quiet
+fn directives_for_level(level: LevelFilter) -> &'static str {
     match level {
-        LevelFilter::INFO => DEFAULT_DIRECTIVES.to_string(),
-        LevelFilter::DEBUG => DEBUG_DIRECTIVES.to_string(),
-        level => level.to_string(),
+        LevelFilter::OFF => "off",
+        LevelFilter::ERROR => "error",
+        LevelFilter::WARN => "warn",
+        LevelFilter::INFO => DEFAULT_DIRECTIVES,
+        LevelFilter::DEBUG => DEBUG_DIRECTIVES,
+        _ => TRACE_DIRECTIVES,
     }
 }
 
@@ -72,7 +82,7 @@ pub fn set_console_level(level: LevelFilter) {
         return;
     };
 
-    let filter = console_filter(&directives_for_level(level));
+    let filter = console_filter(directives_for_level(level));
     let result = handle.modify(|f| *f = filter);
     if let Err(e) = result {
         tracing::error!("Failed to change log level: {}", e);
@@ -151,11 +161,13 @@ pub fn tracing_init(verbose: u8, log_path: Option<&Path>) -> io::Result<()> {
         .ok()
         .filter(|directives| !directives.is_empty())
         .unwrap_or_else(|| {
-            directives_for_level(match verbose {
-                0 => LevelFilter::INFO,
-                1 => LevelFilter::DEBUG,
-                _ => LevelFilter::TRACE,
-            })
+            match verbose {
+                0 => directives_for_level(LevelFilter::INFO),
+                1 => directives_for_level(LevelFilter::DEBUG),
+                2 => directives_for_level(LevelFilter::TRACE),
+                _ => FULL_TRACE_DIRECTIVES,
+            }
+            .to_string()
         });
 
     let (filter, handle) = reload::Layer::new(console_filter(&directives));
@@ -220,6 +232,7 @@ mod tests {
         // parse_lossy drops invalid directives silently, so check them strictly here
         EnvFilter::builder().parse(DEFAULT_DIRECTIVES).unwrap();
         EnvFilter::builder().parse(DEBUG_DIRECTIVES).unwrap();
+        EnvFilter::builder().parse(TRACE_DIRECTIVES).unwrap();
     }
 
     /// Logs one event per target and level through `directives` and returns what got through
@@ -269,6 +282,15 @@ mod tests {
         assert!(output.contains("library info"));
         assert!(output.contains("pktmon info"));
         assert!(!output.contains("unrelated warning"));
+    }
+
+    #[test]
+    fn trace_directives_leave_other_crates_out() {
+        let output = logged_through(TRACE_DIRECTIVES);
+        assert!(output.contains("app debug"));
+        assert!(output.contains("library info"));
+        assert!(!output.contains("unrelated warning"));
+        assert!(logged_through(FULL_TRACE_DIRECTIVES).contains("unrelated warning"));
     }
 
     struct SharedWriter(Arc<Mutex<Vec<u8>>>);
