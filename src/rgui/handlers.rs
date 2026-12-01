@@ -7,7 +7,6 @@
 use std::time::{Duration, Instant};
 
 use raxis::runtime::task::{self, Task};
-use reliquary_archiver::export::Exporter;
 use reliquary_archiver::export::fribbels::CaptureEvent;
 use tracing::info;
 
@@ -343,7 +342,8 @@ fn handle_session_event(state: &mut RootState, event: SessionEvent) {
             stats.capture_stalled = false;
         }
         // Logins reach the GUI through the account manager, as WorkerEvent::AccountLoggedIn
-        SessionEvent::AccountSeen { .. } | SessionEvent::LoginFinished => {}
+        // Captures reach the window as their own worker events
+        SessionEvent::LoginFinished | SessionEvent::Capture(_) => {}
     }
 }
 

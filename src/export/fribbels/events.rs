@@ -18,10 +18,19 @@ use super::models::*;
 ///   after the name (`#[serde_as(...)]`) go on the wire variant's field, which is `&Type`.
 /// - `Fact(Type) => WireName(WireType) via function;` sends what `function(&Type) ->
 ///   Option<WireType>` makes of it, or nothing when it makes nothing.
-/// - `Fact(Type) => internal;` never sends it.
+/// - `Fact(Type) => internal;` or `Fact => internal;` never sends it.
 ///
 /// Doc comments before a fact are the fact's.
 macro_rules! capture_events {
+    // A fact without data, kept from the wire
+    (@read [$(#[$doc:meta])* $fact:ident => internal; $($rest:tt)*]
+        [$($facts:tt)*] [$($wire:tt)*] [$($arms:tt)*]) => {
+        capture_events!(@read [$($rest)*]
+            [$($facts)* $(#[$doc])* $fact,]
+            [$($wire)*]
+            [$($arms)* CaptureEvent::$fact => None,]);
+    };
+
     // A fact kept from the wire
     (@read [$(#[$doc:meta])* $fact:ident($ty:ty) => internal; $($rest:tt)*]
         [$($facts:tt)*] [$($wire:tt)*] [$($arms:tt)*]) => {
@@ -82,6 +91,8 @@ macro_rules! capture_events {
 }
 
 capture_events! {
+    /// The account logged in, on a connection of its own or one another account used
+    LoggedIn => internal;
     /// Everything the export needs has arrived: the whole export, once per login
     Initialized(Export) => InitialScan;
     /// The account warped

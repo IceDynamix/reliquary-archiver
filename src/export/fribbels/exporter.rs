@@ -4,7 +4,6 @@ use reliquary::network::command::proto::Avatar::Avatar as ProtoCharacter;
 use reliquary::network::command::{GameCommand, command_id};
 use tracing::{debug, info, instrument, trace, warn};
 
-use crate::export::Exporter;
 use crate::export::database::{Database, get_database};
 use crate::export::fribbels::events::CaptureEvent;
 use crate::export::fribbels::models::*;
@@ -123,7 +122,8 @@ impl OptimizerExporter {
             && !self.light_cones.is_empty()
     }
 
-    fn is_empty(&self) -> bool {
+    /// Nothing was captured
+    pub fn is_empty(&self) -> bool {
         self.trailblazer.is_none()
             && self.uid.is_none()
             && self.relics.is_empty()
@@ -140,11 +140,10 @@ fn parse<T: protobuf::Message>(command: &GameCommand, description: &str) -> Opti
         .ok()
 }
 
-impl Exporter for OptimizerExporter {
-    type Export = Export;
-    type LiveEvent = CaptureEvent;
-
-    fn read_command(&mut self, command: GameCommand) -> Vec<CaptureEvent> {
+impl OptimizerExporter {
+    /// Reads a command and returns what it learned from it. Once it has everything for the export,
+    /// one of them is the whole export
+    pub fn read_command(&mut self, command: GameCommand) -> Vec<CaptureEvent> {
         let mut events = Vec::new();
 
         match command.command_id {
@@ -155,6 +154,9 @@ impl Exporter for OptimizerExporter {
                 debug!("detected uid");
                 if let Some(cmd) = parse(&command, "token") {
                     self.handle_token(cmd);
+                }
+                if self.uid.is_some() {
+                    events.push(CaptureEvent::LoggedIn);
                 }
             }
             command_id::PlayerLoginScRsp => {
@@ -223,16 +225,13 @@ impl Exporter for OptimizerExporter {
         events
     }
 
-    fn is_empty(&self) -> bool {
-        self.is_empty()
-    }
-
-    fn is_initialized(&self) -> bool {
+    /// Everything the export needs has arrived
+    pub fn is_initialized(&self) -> bool {
         self.initialized
     }
 
     #[instrument(skip_all)]
-    fn export(&self) -> Option<Self::Export> {
+    pub fn export(&self) -> Option<Export> {
         if self.is_empty() {
             warn!("no data was recorded");
             return None;

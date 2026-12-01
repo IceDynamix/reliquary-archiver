@@ -157,6 +157,8 @@ pub fn run(tap: Tap) -> Result<(), Box<dyn std::error::Error>> {
 
     let database = get_database();
     let manager = Arc::new(Mutex::new(MultiAccountManager::new()));
+    // What the capture learns, for the WebSocket server to send its clients
+    let captures = tokio::sync::broadcast::channel(100).0;
 
     let state = RootState::new(manager.clone(), port_tx, settings, settings_file);
 
@@ -166,10 +168,10 @@ pub fn run(tap: Tap) -> Result<(), Box<dyn std::error::Error>> {
         Some(Task::batch(vec![
             Task::future(state.settings_file.writer()).discard(),
             Task::done(RootMessage::Update(update::UpdateMessage::PerformCheck)),
-            Task::run(archiver_worker(manager.clone(), tap.clone()), RootMessage::WorkerEvent),
+            Task::run(archiver_worker(manager.clone(), tap.clone(), captures.clone()), RootMessage::WorkerEvent),
             {
                 let (port_stream, client_count_stream) =
-                    start_dynamic_websocket_server(WatchStream::new(port_rx.clone()), manager.clone(), selected_account_rx);
+                    start_dynamic_websocket_server(WatchStream::new(port_rx.clone()), manager.clone(), captures.clone(), selected_account_rx);
                 Task::done(RootMessage::ws_status(WebSocketStatus::Pending)).chain(Task::batch(vec![
                     Task::stream(client_count_stream).map(RootMessage::ws_client_count_changed),
                     Task::stream(port_stream).map(|port| match port {

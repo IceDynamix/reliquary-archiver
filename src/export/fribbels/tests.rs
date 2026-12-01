@@ -14,7 +14,6 @@ use reliquary::network::command::proto::SetAvatarEnhancedIdScRsp::SetAvatarEnhan
 use super::converters::*;
 use super::utils::*;
 use super::*;
-use crate::export::Exporter;
 use crate::export::database::get_database;
 
 // Long-standing game data that the embedded database is expected to contain

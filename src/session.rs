@@ -13,25 +13,20 @@ use reliquary::network::command::command_id::{PlayerLoginFinishScRsp, PlayerLogi
 use reliquary::network::command::{GameCommand, GameCommandError};
 use reliquary::network::{ConnectionPacket, ConnectionPacketError, GamePacket, GameSniffer, NetworkError};
 use reliquary_archiver::export::fribbels::Export;
-use reliquary_archiver::export::Exporter;
 use tracing::{info, trace, warn};
 
-use crate::accounts::MultiAccountManager;
+use crate::accounts::{Captured, MultiAccountManager};
 use crate::capture::Packet;
 use crate::merge::{MessageKey, SourceMerger};
 use crate::stall::{STALL_THRESHOLD, StallChange, StallDetector};
 
 /// Something that happened while processing a packet
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub enum SessionEvent {
     ConnectionEstablished,
     Disconnected,
-    /// A packet was decoded into this many game packets
-    PacketsDecoded(usize),
-    /// An account logged in. Reported on every login, also for accounts that have been seen before
-    AccountSeen {
-        uid: u32,
-    },
+    /// A packet was decoded into this many game packets. Only the window shows the count
+    PacketsDecoded(#[cfg_attr(not(feature = "gui"), allow(dead_code))] usize),
     /// The game finished sending its login data
     LoginFinished,
     /// The traffic can't be decrypted, which means the game version is not supported
@@ -43,6 +38,8 @@ pub enum SessionEvent {
     Stalled,
     /// Commands are being decoded again after [`SessionEvent::Stalled`]
     Recovered,
+    /// What the capture learned about an account
+    Capture(Captured),
 }
 
 /// Decodes packets into commands for the exporters.
@@ -196,9 +193,8 @@ impl CaptureSession {
         }
 
         // Route command to the correct exporter
-        if let Some(uid) = self.manager.lock().await.read_command(conv_id, command) {
-            events.push(SessionEvent::AccountSeen { uid });
-        }
+        let captured = self.manager.lock().await.read_command(conv_id, command);
+        events.extend(captured.into_iter().map(SessionEvent::Capture));
     }
 
     fn network_error_event(&mut self, error: NetworkError, source_id: u64) -> SessionEvent {
@@ -354,8 +350,14 @@ mod tests {
         events
     }
 
+    /// How many of `events` are `event`. Captures aren't compared, these tests don't make any
     fn count(events: &[SessionEvent], event: SessionEvent) -> usize {
-        events.iter().filter(|e| **e == event).count()
+        let same = |e: &SessionEvent| match (e, &event) {
+            (SessionEvent::PacketsDecoded(a), SessionEvent::PacketsDecoded(b)) => a == b,
+            (SessionEvent::Capture(_), _) | (_, SessionEvent::Capture(_)) => false,
+            (e, event) => std::mem::discriminant(e) == std::mem::discriminant(event),
+        };
+        events.iter().filter(|e| same(e)).count()
     }
 
     #[tokio::test]

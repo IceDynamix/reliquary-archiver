@@ -9,15 +9,15 @@ use axum::{Extension, Router};
 use futures::lock::Mutex;
 use futures::sink::SinkExt;
 use futures::stream::{SplitSink, StreamExt};
-use reliquary_archiver::export::Exporter;
 use reliquary_archiver::export::fribbels::{CaptureEvent, OptimizerEvent};
 use serde::Serialize;
+use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
 use tokio::task::AbortHandle;
 use tracing::{error, info, warn};
 
-use crate::accounts::{AccountEvent, MultiAccountManager};
+use crate::accounts::{Captured, MultiAccountManager};
 
 /// Why the server could not start
 #[derive(Debug, Clone)]
@@ -43,6 +43,8 @@ impl Error for ServerError {}
 
 struct WebSocketServerState {
     manager: Arc<Mutex<MultiAccountManager>>,
+    /// What the capture learns, as whoever runs it hands it on
+    captures: broadcast::Sender<Captured>,
     selected_account_rx: watch::Receiver<Option<u32>>,
     /// How many clients are connected
     client_count: watch::Sender<usize>,
@@ -80,14 +82,16 @@ pub enum PortCommand {
     Close,
 }
 
-/// Serves on `port` for as long as the program runs
+/// Serves on `port` for as long as the program runs, sending clients what's sent on `captures`
 pub async fn start_websocket_server(
     port: u16,
     manager: Arc<Mutex<MultiAccountManager>>,
+    captures: broadcast::Sender<Captured>,
     selected_account_rx: watch::Receiver<Option<u32>>,
 ) -> Result<(), ServerError> {
     let state = Arc::new(WebSocketServerState {
         manager,
+        captures,
         selected_account_rx,
         client_count: watch::channel(0).0,
     });
@@ -103,6 +107,7 @@ pub async fn start_websocket_server(
 pub fn start_dynamic_websocket_server(
     mut commands: tokio_stream::wrappers::WatchStream<PortCommand>,
     manager: Arc<Mutex<MultiAccountManager>>,
+    captures: broadcast::Sender<Captured>,
     selected_account_rx: watch::Receiver<Option<u32>>,
 ) -> (
     impl futures::Stream<Item = Result<u16, ServerError>>,
@@ -115,6 +120,7 @@ pub fn start_dynamic_websocket_server(
 
     let state = Arc::new(WebSocketServerState {
         manager,
+        captures,
         selected_account_rx,
         client_count,
     });
@@ -193,8 +199,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<WebSocketServerState>) {
 
     let (mut sender, mut receiver) = socket.split();
 
-    // Subscribe to manager's unified event channel
-    let mut manager_rx = state.manager.lock().await.subscribe();
+    let mut captures = state.captures.subscribe();
     let mut account_rx = state.selected_account_rx.clone();
 
     // Sync with GUI's current selection
@@ -211,9 +216,9 @@ async fn handle_socket(socket: WebSocket, state: Arc<WebSocketServerState>) {
     loop {
         tokio::select! {
             // Events from manager
-            event = manager_rx.recv() => {
-                match event {
-                    Ok(AccountEvent::Capture { uid, event, live }) => {
+            captured = captures.recv() => {
+                match captured {
+                    Ok(Captured { uid, event, live }) => {
                         // Only the selected account's, and nothing before its initial scan, which has
                         // it all
                         let sent = Some(uid) == selected_uid && (live || matches!(event, CaptureEvent::Initialized(_)));
@@ -223,10 +228,6 @@ async fn handle_socket(socket: WebSocket, state: Arc<WebSocketServerState>) {
                             warn!("Failed to send event to client: {}", e);
                             break;
                         }
-                    }
-                    Ok(AccountEvent::Discovered { .. } | AccountEvent::Reconnected { .. }) => {
-                        // No-op, if the account is selected, the exporter will send the initial state on selection change.
-                        // Or for the automatic initial export after exporter initialization.
                     }
                     // The client missed updates, the whole state brings it up to date again
                     Err(RecvError::Lagged(skipped)) => {

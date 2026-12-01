@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use futures::lock::Mutex;
 use futures::{FutureExt, StreamExt, future, select};
+#[cfg(feature = "stream")]
+use reliquary_archiver::export::fribbels::CaptureEvent;
 use reliquary_archiver::export::fribbels::Export;
 use tokio::pin;
 use tracing::{error, info, instrument, warn};
@@ -61,23 +63,26 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
     let manager = Arc::new(Mutex::new(MultiAccountManager::new()));
 
     // Recorded captures are read from start to end, streaming only makes sense for live traffic
+    // The account the WebSocket clients follow, and what the capture learns, for the server to send
     #[cfg(feature = "stream")]
-    let selected_account_tx = if args.stream && source.is_tap() {
-        let (tx, rx) = tokio::sync::watch::channel::<Option<u32>>(None);
+    let stream = if args.stream && source.is_tap() {
+        let (selected_tx, selected_rx) = tokio::sync::watch::channel::<Option<u32>>(None);
+        let captures = tokio::sync::broadcast::channel(100).0;
 
         info!("WebSocket server starting on port {}...", args.websocket_port);
-        if let Err(e) = crate::websocket::start_websocket_server(args.websocket_port, manager.clone(), rx).await {
+        let server = crate::websocket::start_websocket_server(args.websocket_port, manager.clone(), captures.clone(), selected_rx);
+        if let Err(e) = server.await {
             error!("Could not start the WebSocket server on port {}: {}", args.websocket_port, e);
             return None;
         }
 
-        Some(tx)
+        Some((selected_tx, captures))
     } else {
         None
     };
 
     #[cfg(feature = "stream")]
-    let streaming = selected_account_tx.is_some();
+    let streaming = stream.is_some();
 
     #[cfg(not(feature = "stream"))]
     let streaming = false;
@@ -131,15 +136,18 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
 
         for event in session.handle_packet(packet).await {
             match event {
-                SessionEvent::AccountSeen { uid } => {
+                SessionEvent::Capture(captured) => {
                     #[cfg(feature = "stream")]
-                    if let Some(tx) = &selected_account_tx {
-                        tx.send(Some(uid)).ok();
-                        info!(uid, "Auto-selected account for WebSocket streaming");
+                    if let Some((selected, captures)) = &stream {
+                        if matches!(captured.event, CaptureEvent::LoggedIn) {
+                            selected.send(Some(captured.uid)).ok();
+                            info!(uid = captured.uid, "Auto-selected account for WebSocket streaming");
+                        }
+                        captures.send(captured).ok();
                     }
 
                     #[cfg(not(feature = "stream"))]
-                    let _ = uid;
+                    let _ = captured;
                 }
                 SessionEvent::LoginFinished if !streaming => {
                     info!("detected login end, assume initialization is finished");
