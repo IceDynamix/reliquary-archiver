@@ -173,7 +173,7 @@ pub fn run(tap: Tap, options: Options) {
         ui.needs_admin = options.needs_admin;
         std::thread::spawn(crate::dirs::prune_cache);
 
-        let tray = tray(handle.clone());
+        let tray = tray(handle.clone(), !start_in_tray && !minimize);
         if start_in_tray && tray.is_none() {
             handle.open();
         }
@@ -194,10 +194,14 @@ pub fn run(tap: Tap, options: Options) {
     })
     .on_close(|s: &mut Ui, tx: &mut Tx| {
         remember_frame(s);
-        if !(s.settings.close_to_tray && s.has_tray) {
+        if s.settings.close_to_tray && s.has_tray {
+            tray_window_on_screen(s, false);
+        } else {
             tx.quit();
         }
     })
+    // Minimized, hidden or covered, the tray offers to show the window, and to hide it once it's back
+    .on_visibility(|s: &mut Ui, visible, _| tray_window_on_screen(s, visible))
     .on_quit(|s: &mut Ui, _| {
         remember_frame(s);
         if let Some(services) = &s.services {
@@ -338,41 +342,97 @@ async fn forward_logs(app: AppHandle<Ui>) {
     }
 }
 
-/// Whether the window is open and not minimized. Only answers on the UI thread
-fn window_in_view() -> bool {
-    WINDOW
-        .with_borrow(|window| window.as_ref().and_then(|window| window.placement()))
-        .is_some_and(|placement| !placement.minimized)
+/// Whether the window is shown and not minimized. Only answers on the UI thread
+fn window_in_view(app: &AppHandle<Ui>) -> bool {
+    // A hidden window still has a placement, as it was before it was hidden
+    app.is_visible()
+        && WINDOW
+            .with_borrow(|window| window.as_ref().and_then(|window| window.placement()))
+            .is_some_and(|placement| !placement.minimized)
 }
 
-/// The tray icon, which brings the window back after it was closed to the tray, and hides it
-fn tray(app: AppHandle<Ui>) -> Option<Tray> {
-    let spec = TraySpec::new("reliquary-archiver", TITLE, tray_icon()?).tooltip(TITLE).menu(vec![
-        TrayItem::action("show", "Show window"),
+/// The tray icon, and what its menu offers to do with the window
+pub struct AppTray {
+    /// Kept for as long as the app runs, dropping it removes the icon
+    icon: Tray,
+    /// The menu offers to hide the window rather than show it
+    offers_hide: bool,
+}
+
+impl AppTray {
+    /// Has the menu offer to hide the window while it's on screen, and to show it otherwise
+    fn window_on_screen(&mut self, on_screen: bool) {
+        if on_screen != self.offers_hide {
+            self.offers_hide = on_screen;
+            self.icon.set_menu(tray_menu(on_screen));
+        }
+    }
+}
+
+fn tray_menu(window_on_screen: bool) -> Vec<TrayItem> {
+    vec![
+        if window_on_screen {
+            TrayItem::action("hide", "Hide window")
+        } else {
+            TrayItem::action("show", "Show window")
+        },
         TrayItem::Separator,
         TrayItem::action("quit", "Quit"),
-    ]);
+    ]
+}
 
-    let tray = Tray::new(spec, move |event| match event {
-        // A click on the icon hides the window when it's in view, and brings it back otherwise
-        TrayEvent::Activate { token } => {
-            let handle = app.clone();
-            app.update(move |s, _| {
-                if window_in_view() {
-                    remember_frame(s);
-                    handle.hide();
-                } else if let Some(token) = token {
-                    handle.activate(token);
+/// The window came on screen or went off it, as far as the tray's menu goes
+fn tray_window_on_screen(s: &mut Ui, on_screen: bool) {
+    if let Some(tray) = s.services.as_mut().and_then(|services| services.tray.as_mut()) {
+        tray.window_on_screen(on_screen);
+    }
+}
+
+/// Hides the window in the tray
+fn hide_window(s: &mut Ui, app: &AppHandle<Ui>) {
+    remember_frame(s);
+    app.hide();
+    tray_window_on_screen(s, false);
+}
+
+/// Brings the window back from the tray, or from under other windows
+fn show_window(s: &mut Ui, app: &AppHandle<Ui>, token: Option<String>) {
+    match token {
+        Some(token) => app.activate(token),
+        None => app.open(),
+    }
+    tray_window_on_screen(s, true);
+}
+
+/// The tray icon, which brings the window back after it was closed to the tray, and hides it.
+/// Its menu starts out as fits the window being on screen or not
+fn tray(app: AppHandle<Ui>, window_on_screen: bool) -> Option<AppTray> {
+    let spec = TraySpec::new("reliquary-archiver", TITLE, tray_icon()?)
+        .tooltip(TITLE)
+        .menu(tray_menu(window_on_screen));
+
+    let tray = Tray::new(spec, move |event| {
+        let handle = app.clone();
+        match event {
+            TrayEvent::Menu(id) if id == "quit" => app.quit(),
+            TrayEvent::Menu(id) if id == "hide" => app.update(move |s, _| hide_window(s, &handle)),
+            // A click on the icon hides the window when it's in view, and brings it back otherwise
+            TrayEvent::Activate { token } => app.update(move |s, _| {
+                if window_in_view(&handle) {
+                    hide_window(s, &handle);
                 } else {
-                    handle.open();
+                    show_window(s, &handle, token);
                 }
-            });
+            }),
+            _ => app.update(move |s, _| show_window(s, &handle, None)),
         }
-        TrayEvent::Menu(id) if id == "quit" => app.quit(),
-        _ => app.open(),
     });
 
-    tray.inspect_err(|e| info!(%e, "no system tray")).ok()
+    let icon = tray.inspect_err(|e| info!(%e, "no system tray")).ok()?;
+    Some(AppTray {
+        icon,
+        offers_hide: window_on_screen,
+    })
 }
 
 fn tray_icon() -> Option<TrayIcon> {
