@@ -308,6 +308,7 @@ pub fn prepare(path: &str) -> Result<Prepared, String> {
         && let Ok(image) = image::open(cached)
     {
         let prepared = into_prepared(image);
+        crate::dirs::touch(cached);
         tracing::debug!(ms = ms(started), "background read from its scaled copy");
         return Ok(prepared);
     }

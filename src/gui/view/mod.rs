@@ -135,18 +135,19 @@ fn background(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> Option<El> {
         .opacity(s.settings.background_opacity)
         .child(wallpaper.build());
 
+    let mut background = el()
+        .key("background")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .inert()
+        .child(layer);
     // The header and footer sit right on the image, fading its edges into the window keeps them readable
-    let (shade, clear) = (t.bg.alpha(0.9), t.bg.alpha(0.0));
-    let top = el().pin(Some(0.0), Some(0.0), Some(0.0), None).h(96.0).gradient(shade, clear);
-    let bottom = el().pin(Some(0.0), None, Some(0.0), Some(0.0)).h(96.0).gradient(clear, shade);
-    Some(
-        el().key("background")
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .inert()
-            .child(layer)
-            .child(top)
-            .child(bottom),
-    )
+    if s.settings.background_vignette {
+        let (shade, clear) = (t.bg.alpha(0.9), t.bg.alpha(0.0));
+        let top = el().pin(Some(0.0), Some(0.0), Some(0.0), None).h(96.0).gradient(shade, clear);
+        let bottom = el().pin(Some(0.0), None, Some(0.0), Some(0.0)).h(96.0).gradient(clear, shade);
+        background = background.child(top).child(bottom);
+    }
+    Some(background)
 }
 
 fn header(s: &Ui, t: &Theme) -> El {

@@ -2,9 +2,11 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 const APP: &str = "reliquary-archiver";
 
+#[cfg(not(windows))]
 fn home(rest: &[&str]) -> Option<PathBuf> {
     let mut path = PathBuf::from(std::env::var_os("HOME")?);
     path.extend(rest);
@@ -12,6 +14,7 @@ fn home(rest: &[&str]) -> Option<PathBuf> {
 }
 
 /// An XDG folder from its variable, or its default under the home folder
+#[cfg(not(any(windows, target_os = "macos")))]
 fn xdg(var: &str, default: &[&str]) -> Option<PathBuf> {
     std::env::var_os(var)
         .map(PathBuf::from)
@@ -19,6 +22,7 @@ fn xdg(var: &str, default: &[&str]) -> Option<PathBuf> {
         .or_else(|| home(default))
 }
 
+#[cfg(windows)]
 fn local_app_data() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
 }
@@ -31,12 +35,10 @@ fn absolute(path: Option<PathBuf>) -> Option<PathBuf> {
 /// config folder elsewhere
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 pub fn config_dir() -> Option<PathBuf> {
-    let base = if cfg!(windows) {
-        local_app_data()
-    } else if cfg!(target_os = "macos") {
-        home(&["Library", "Application Support"])
-    } else {
-        xdg("XDG_CONFIG_HOME", &[".config"])
+    let base = cfg_select! {
+        windows => local_app_data(),
+        target_os = "macos" => home(&["Library", "Application Support"]),
+        _ => xdg("XDG_CONFIG_HOME", &[".config"]),
     };
     absolute(base).map(|path| path.join(APP))
 }
@@ -45,14 +47,54 @@ pub fn config_dir() -> Option<PathBuf> {
 /// folder on Windows, Caches on macOS, the XDG cache folder elsewhere
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 pub fn cache_dir() -> Option<PathBuf> {
-    let base = if cfg!(windows) {
-        local_app_data().map(|dir| dir.join(APP).join("Cache"))
-    } else if cfg!(target_os = "macos") {
-        home(&["Library", "Caches", APP])
-    } else {
-        xdg("XDG_CACHE_HOME", &[".cache"]).map(|dir| dir.join(APP))
+    let base = cfg_select! {
+        windows => local_app_data().map(|dir| dir.join(APP).join("Cache")),
+        target_os = "macos" => home(&["Library", "Caches", APP]),
+        _ => xdg("XDG_CACHE_HOME", &[".cache"]).map(|dir| dir.join(APP)),
     };
     absolute(base)
+}
+
+/// How long a cached file is kept without being used
+const CACHE_UNUSED_FOR: Duration = Duration::from_secs(30 * 24 * 3600);
+
+/// Deletes the cached files that haven't been used for a month, and the folders that leaves
+/// empty. A file counts as used when it was written or [`touch`]ed, access times often aren't kept
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+pub fn prune_cache() {
+    let (Some(dir), Some(cutoff)) = (cache_dir(), SystemTime::now().checked_sub(CACHE_UNUSED_FOR)) else {
+        return;
+    };
+    prune(&dir, cutoff);
+}
+
+fn prune(dir: &Path, cutoff: SystemTime) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let (path, Ok(kind)) = (entry.path(), entry.file_type()) else {
+            continue;
+        };
+        if kind.is_dir() {
+            prune(&path, cutoff);
+            // Only goes when it's empty
+            let _ = std::fs::remove_dir(&path);
+        } else if kind.is_file() && entry.metadata().and_then(|m| m.modified()).is_ok_and(|at| at < cutoff) {
+            match std::fs::remove_file(&path) {
+                Ok(()) => tracing::debug!(path = %path.display(), "removed an unused cached file"),
+                Err(e) => tracing::debug!(path = %path.display(), %e, "couldn't remove an unused cached file"),
+            }
+        }
+    }
+}
+
+/// Marks a cached file as used now, so [`prune_cache`] keeps it
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+pub fn touch(path: &Path) {
+    if let Ok(file) = std::fs::OpenOptions::new().write(true).open(path) {
+        let _ = file.set_modified(SystemTime::now());
+    }
 }
 
 /// Writes the file beside where it goes and moves it in place, so a crash halfway never leaves a
@@ -66,9 +108,10 @@ pub fn write_atomic(path: &Path, write: impl FnOnce(&Path) -> io::Result<()>) ->
     let mut temp = path.as_os_str().to_owned();
     temp.push(format!(".{}.tmp", std::process::id()));
     let temp = PathBuf::from(temp);
-    // Windows only flushes a file opened for writing, and denies access otherwise
+    // Windows only flushes a file opened for writing, and denies access otherwise. Only the data
+    // has to be on disk before the rename, not the times
     let written = write(&temp)
-        .and_then(|()| std::fs::OpenOptions::new().write(true).open(&temp)?.sync_all())
+        .and_then(|()| std::fs::OpenOptions::new().write(true).open(&temp)?.sync_data())
         .and_then(|()| std::fs::rename(&temp, path));
     if written.is_err() {
         let _ = std::fs::remove_file(&temp);

@@ -190,6 +190,8 @@ pub struct Settings {
     pub background_target: Option<[f32; 2]>,
     /// What fills the window where the image doesn't reach
     pub background_fill: BackgroundFill,
+    /// Fade the image into the window's color along the top and bottom, behind the header and footer
+    pub background_vignette: bool,
     /// The color [`BackgroundFill::Color`] fills with, as `#rrggbb`. None until one is picked:
     /// the image's darkest edge color until then
     pub background_color: Option<String>,
@@ -222,6 +224,7 @@ impl Default for Settings {
             background_anchor: [0.5, 0.5],
             background_target: Some([0.5, 0.5]),
             background_fill: BackgroundFill::default(),
+            background_vignette: true,
             background_color: None,
             card_anchor: Anchor::default(),
             theme: ThemeMode::default(),
@@ -237,7 +240,9 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// Takes how `other` looks: its theme, accent, where the cards sit and its background
+    /// Takes how `other` looks: its theme, accent, where the cards sit and its background. For
+    /// the test controller, which only debug builds have
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     pub fn keep_appearance_of(&mut self, other: &Settings) {
         self.theme = other.theme;
         self.accent = other.accent;
@@ -249,6 +254,7 @@ impl Settings {
         self.background_anchor = other.background_anchor;
         self.background_target = other.background_target;
         self.background_fill = other.background_fill;
+        self.background_vignette = other.background_vignette;
         self.background_color = other.background_color.clone();
     }
 }
