@@ -6,7 +6,7 @@ use futures::channel::mpsc;
 use futures::lock::Mutex;
 use futures::sink::SinkExt;
 use futures::{FutureExt, Stream, StreamExt, stream};
-use reliquary_archiver::export::fribbels::OptimizerEvent;
+use reliquary_archiver::export::fribbels::CaptureEvent;
 use tokio::sync::broadcast::error::RecvError;
 use tracing::{error, info, instrument, warn};
 
@@ -26,7 +26,7 @@ pub enum WorkerEvent {
     },
     ExportEvent {
         uid: u32,
-        event: OptimizerEvent,
+        event: CaptureEvent,
     },
 }
 
@@ -74,7 +74,7 @@ pub fn archiver_worker(manager: Arc<Mutex<MultiAccountManager>>, tap: Tap) -> im
 
             let event = match event {
                 AccountEvent::Discovered { uid } | AccountEvent::Reconnected { uid } => WorkerEvent::AccountLoggedIn { uid },
-                AccountEvent::ExporterEvent { uid, event } => WorkerEvent::ExportEvent { uid, event },
+                AccountEvent::Capture { uid, event, .. } => WorkerEvent::ExportEvent { uid, event },
             };
 
             output.send(event).await.ok();

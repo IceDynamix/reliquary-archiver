@@ -6,6 +6,7 @@ use tracing::{debug, info, instrument, trace, warn};
 
 use crate::export::Exporter;
 use crate::export::database::{Database, get_database};
+use crate::export::fribbels::events::CaptureEvent;
 use crate::export::fribbels::models::*;
 
 pub struct OptimizerExporter {
@@ -141,9 +142,9 @@ fn parse<T: protobuf::Message>(command: &GameCommand, description: &str) -> Opti
 
 impl Exporter for OptimizerExporter {
     type Export = Export;
-    type LiveEvent = OptimizerEvent;
+    type LiveEvent = CaptureEvent;
 
-    fn read_command(&mut self, command: GameCommand) -> Vec<OptimizerEvent> {
+    fn read_command(&mut self, command: GameCommand) -> Vec<CaptureEvent> {
         let mut events = Vec::new();
 
         match command.command_id {
@@ -186,7 +187,7 @@ impl Exporter for OptimizerExporter {
             }
             command_id::DoGachaScRsp => {
                 debug!("detected gacha packet");
-                events.extend(parse(&command, "gacha data").and_then(|cmd| self.handle_gacha(cmd)));
+                events.extend(parse(&command, "gacha data").map(|cmd| self.handle_gacha(cmd)));
             }
             command_id::PlayerSyncScNotify => {
                 debug!("detected player sync packet");
@@ -213,15 +214,10 @@ impl Exporter for OptimizerExporter {
             }
         }
 
-        // Only send events after the initial export is completed
-        if !self.initialized {
-            events.clear();
-
-            if self.is_finishable() {
-                self.initialized = true;
-                info!("finished initialization");
-                events.push(OptimizerEvent::InitialScan(self.export().expect("initial scan failed")));
-            }
+        if !self.initialized && self.is_finishable() {
+            self.initialized = true;
+            info!("finished initialization");
+            events.push(CaptureEvent::Initialized(self.export().expect("initial scan failed")));
         }
 
         events

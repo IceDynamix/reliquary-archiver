@@ -20,6 +20,7 @@ use super::OptimizerExporter;
 use crate::export::gacha::banner_rate_up;
 use crate::export::database::Database;
 use crate::export::fribbels::converters::*;
+use crate::export::fribbels::events::{CaptureEvent, Pull, PulledItem};
 use crate::export::fribbels::models::*;
 
 /// The standard banner, which every account has and which features its whole pool
@@ -145,31 +146,31 @@ impl OptimizerExporter {
         Some(character.clone())
     }
 
-    pub(super) fn handle_player_sync(&mut self, sync: PlayerSyncScNotify) -> Vec<OptimizerEvent> {
+    pub(super) fn handle_player_sync(&mut self, sync: PlayerSyncScNotify) -> Vec<CaptureEvent> {
         let mut events = Vec::new();
 
         let (relics, light_cones, materials) = self.ingest_items(&sync.relic_list, &sync.equipment_list, &sync.material_list);
 
         if !relics.is_empty() {
             info!(num = relics.len(), "found updated relics");
-            events.push(OptimizerEvent::UpdateRelics(relics));
+            events.push(CaptureEvent::RelicsChanged(relics));
         }
 
         if !light_cones.is_empty() {
             info!(num = light_cones.len(), "found updated light cones");
-            events.push(OptimizerEvent::UpdateLightCones(light_cones));
+            events.push(CaptureEvent::LightConesChanged(light_cones));
         }
 
         if !materials.is_empty() {
             info!(num = materials.len(), "found updated materials");
-            events.push(OptimizerEvent::UpdateMaterials(materials));
+            events.push(CaptureEvent::MaterialsChanged(materials));
         }
 
         if let Some(basic_info) = sync.basic_info.into_option() {
             self.gacha.oneric_shards = basic_info.oneric_shard_count;
             self.gacha.stellar_jade = basic_info.stellar_jade_count;
 
-            events.push(OptimizerEvent::UpdateGachaFunds(self.gacha));
+            events.push(CaptureEvent::FundsChanged(self.gacha));
         }
 
         if !sync.del_relic_list.is_empty() {
@@ -180,7 +181,7 @@ impl OptimizerExporter {
                 }
             }
 
-            events.push(OptimizerEvent::DeleteRelics(sync.del_relic_list));
+            events.push(CaptureEvent::RelicsDeleted(sync.del_relic_list));
         }
 
         if !sync.del_equipment_list.is_empty() {
@@ -191,7 +192,7 @@ impl OptimizerExporter {
                 }
             }
 
-            events.push(OptimizerEvent::DeleteLightCones(sync.del_equipment_list));
+            events.push(CaptureEvent::LightConesDeleted(sync.del_equipment_list));
         }
 
         let mut updated_characters = Vec::new();
@@ -212,13 +213,13 @@ impl OptimizerExporter {
 
         if !updated_characters.is_empty() {
             info!(num = updated_characters.len(), "found updated characters");
-            events.push(OptimizerEvent::UpdateCharacters(updated_characters));
+            events.push(CaptureEvent::CharactersChanged(updated_characters));
         }
 
         events
     }
 
-    pub(super) fn handle_set_avatar_enhanced(&mut self, set_avatar_enhanced: SetAvatarEnhancedIdScRsp) -> Option<OptimizerEvent> {
+    pub(super) fn handle_set_avatar_enhanced(&mut self, set_avatar_enhanced: SetAvatarEnhancedIdScRsp) -> Option<CaptureEvent> {
         let Some(character) = self.characters.get_mut(&set_avatar_enhanced.growth_avatar_id) else {
             warn!(
                 avatar_id = set_avatar_enhanced.growth_avatar_id,
@@ -229,7 +230,7 @@ impl OptimizerExporter {
 
         character.ability_version = set_avatar_enhanced.skilltree_version;
 
-        Some(OptimizerEvent::UpdateCharacters(vec![character.clone()]))
+        Some(CaptureEvent::CharactersChanged(vec![character.clone()]))
     }
 
     pub(super) fn handle_gacha_info(&mut self, gacha_info: GetGachaInfoScRsp) {
@@ -248,77 +249,57 @@ impl OptimizerExporter {
         }
     }
 
-    pub(super) fn handle_gacha(&mut self, gacha: DoGachaScRsp) -> Option<OptimizerEvent> {
-        let Some(banner) = self.banners.get(&gacha.gacha_id) else {
-            warn!(gacha_id = &gacha.gacha_id, "gacha info not found");
-            return None;
-        };
-
-        let mut gacha_result = GachaResult {
-            banner_id: gacha.gacha_id,
-            banner_type: banner.banner_type,
-            pity_4: PityUpdate::AddPity { amount: 0 },
-            pity_5: PityUpdate::AddPity { amount: 0 },
-            pull_results: Vec::new(),
-        };
-
-        for item in gacha.gacha_item_list {
-            let item_id = item.gacha_item.item_id;
-            gacha_result.pull_results.push(item_id);
-
-            // Guessing the rarity would report a wrong pity, which is worse than not reporting the pull
-            let Some(grade) = self.database.warp_item_rarity(item_id) else {
-                warn!(item_id, "pulled an item of unknown rarity, skipping gacha result");
-                return None;
-            };
-
-            let was_rate_up = banner.rate_up_item_list.contains(&item_id);
-            let next_is_guarantee = !was_rate_up;
-
-            match grade {
-                5 => {
-                    gacha_result.pity_4.increment();
-                    gacha_result.pity_5.reset(next_is_guarantee);
-                }
-                4 => {
-                    gacha_result.pity_4.reset(next_is_guarantee);
-                    gacha_result.pity_5.increment();
-                }
-                _ => {
-                    gacha_result.pity_4.increment();
-                    gacha_result.pity_5.increment();
-                }
-            }
+    /// The pull, with what's known of its banner and items. The optimizer only gets a pity from it
+    /// with all of that known
+    pub(super) fn handle_gacha(&mut self, gacha: DoGachaScRsp) -> CaptureEvent {
+        let banner = self.banners.get(&gacha.gacha_id).cloned();
+        if banner.is_none() {
+            warn!(gacha_id = gacha.gacha_id, "gacha info not found, the optimizer won't get this pull's pity");
         }
-
-        Some(OptimizerEvent::GachaResult(gacha_result))
+        let items = gacha
+            .gacha_item_list
+            .iter()
+            .map(|item| {
+                let item_id = item.gacha_item.item_id;
+                let rarity = self.database.warp_item_rarity(item_id);
+                if rarity.is_none() {
+                    warn!(item_id, "pulled an item of unknown rarity, the optimizer won't get this pull's pity");
+                }
+                PulledItem { item_id, rarity }
+            })
+            .collect();
+        CaptureEvent::Pulled(Pull {
+            gacha_id: gacha.gacha_id,
+            banner,
+            items,
+        })
     }
 
     /// The response lists every relic the event has given so far
-    pub(super) fn handle_relic_box_data(&mut self, data: GetRelicBoxDataScRsp) -> Vec<OptimizerEvent> {
+    pub(super) fn handle_relic_box_data(&mut self, data: GetRelicBoxDataScRsp) -> Vec<CaptureEvent> {
         self.recon_relics = data.relic_id_list;
         self.recon_relics
             .iter()
-            .map(|&relic_id| OptimizerEvent::RelicBox(RelicBoxEvent::Add { relic_id }))
+            .map(|&relic_id| CaptureEvent::RelicBox(RelicBoxEvent::Add { relic_id }))
             .collect()
     }
 
-    pub(super) fn handle_relic_box_open(&mut self, relic_box: OpenRelicBoxScRsp) -> Option<OptimizerEvent> {
+    pub(super) fn handle_relic_box_open(&mut self, relic_box: OpenRelicBoxScRsp) -> Option<CaptureEvent> {
         if relic_box.relic_id == 0 {
             let Some(relic) = export_proto_box_relic(self.database, &relic_box.box_relic) else {
                 warn!("Failed to parse relic recon relic");
                 return None;
             };
-            Some(OptimizerEvent::RelicBox(RelicBoxEvent::Open { relic }))
+            Some(CaptureEvent::RelicBox(RelicBoxEvent::Open { relic }))
         } else {
             self.recon_relics.push(relic_box.relic_id);
-            Some(OptimizerEvent::RelicBox(RelicBoxEvent::Add {
+            Some(CaptureEvent::RelicBox(RelicBoxEvent::Add {
                 relic_id: relic_box.relic_id,
             }))
         }
     }
 
-    pub(super) fn handle_relic_box_confirm(&mut self, _confirm: ConfirmRelicBoxScRsp) -> Option<OptimizerEvent> {
-        Some(OptimizerEvent::RelicBox(RelicBoxEvent::Confirmed))
+    pub(super) fn handle_relic_box_confirm(&mut self, _confirm: ConfirmRelicBoxScRsp) -> Option<CaptureEvent> {
+        Some(CaptureEvent::RelicBox(RelicBoxEvent::Confirmed))
     }
 }

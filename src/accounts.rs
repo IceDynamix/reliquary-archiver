@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use reliquary::network::command::{GameCommand, command_id};
 use reliquary_archiver::export::Exporter;
-use reliquary_archiver::export::fribbels::{OptimizerEvent, OptimizerExporter};
+use reliquary_archiver::export::fribbels::{CaptureEvent, OptimizerExporter};
 use tokio::sync::broadcast;
 use tracing::info;
 
@@ -12,7 +12,9 @@ use tracing::info;
 pub enum AccountEvent {
     Discovered { uid: u32 },
     Reconnected { uid: u32 },
-    ExporterEvent { uid: u32, event: OptimizerEvent },
+    /// What the capture learned about the account. `live` when its export was already complete,
+    /// so the event changes what was exported rather than making it up
+    Capture { uid: u32, event: CaptureEvent, live: bool },
 }
 
 /// Manages multiple account exporters, one per conversation.
@@ -56,6 +58,8 @@ impl MultiAccountManager {
         let is_login = command.command_id == command_id::PlayerGetTokenScRsp;
 
         let exporter = self.exporters.entry(conv_id).or_default();
+        // A login starts the export over
+        let live = exporter.is_initialized() && !is_login;
         let events = exporter.read_command(command);
         let uid = exporter.uid();
 
@@ -67,7 +71,7 @@ impl MultiAccountManager {
 
         if let Some(uid) = uid {
             for event in events {
-                self.event_tx.send(AccountEvent::ExporterEvent { uid, event }).ok();
+                self.event_tx.send(AccountEvent::Capture { uid, event, live }).ok();
             }
         }
 

@@ -89,6 +89,12 @@ fn exporter_with_banner(rate_up: &[u32]) -> OptimizerExporter {
     exporter
 }
 
+/// What the optimizer is sent of `event`
+fn sent(event: CaptureEvent) -> Option<OptimizerEvent<'static>> {
+    let event: &'static CaptureEvent = Box::leak(Box::new(event));
+    OptimizerEvent::project(event)
+}
+
 #[test]
 fn unknown_game_strings_are_not_mapped() {
     assert_eq!(slot_type_to_export("HEAD"), Some("Head"));
@@ -180,7 +186,7 @@ fn enhanced_ability_version_shows_up_in_export() {
         ..Default::default()
     });
 
-    assert!(matches!(event, Some(OptimizerEvent::UpdateCharacters(characters)) if characters[0].ability_version == 1));
+    assert!(matches!(event, Some(CaptureEvent::CharactersChanged(characters)) if characters[0].ability_version == 1));
     assert_eq!(exporter.export().unwrap().characters[0].ability_version, 1);
 
     let unknown = exporter.handle_set_avatar_enhanced(SetAvatarEnhancedIdScRsp {
@@ -198,14 +204,14 @@ fn player_sync_updates_and_deletes_relics() {
         relic_list: vec![relic(1, 1), relic(2, 1), relic(3, 9999)],
         ..Default::default()
     });
-    assert!(matches!(events.as_slice(), [OptimizerEvent::UpdateRelics(relics)] if relics.len() == 2));
+    assert!(matches!(events.as_slice(), [CaptureEvent::RelicsChanged(relics)] if relics.len() == 2));
     assert_eq!(exporter.relics.len(), 2);
 
     let events = exporter.handle_player_sync(PlayerSyncScNotify {
         del_relic_list: vec![1],
         ..Default::default()
     });
-    assert!(matches!(events.as_slice(), [OptimizerEvent::DeleteRelics(ids)] if ids == &[1]));
+    assert!(matches!(events.as_slice(), [CaptureEvent::RelicsDeleted(ids)] if ids == &[1]));
     assert_eq!(exporter.relics.keys().copied().collect::<Vec<_>>(), vec![2]);
 }
 
@@ -213,7 +219,7 @@ fn player_sync_updates_and_deletes_relics() {
 fn gacha_pity_follows_the_pulled_rarities() {
     let mut exporter = exporter_with_banner(&[HIMEKO]);
 
-    let Some(OptimizerEvent::GachaResult(result)) = exporter.handle_gacha(pull(&[ARROWS, ARROWS, MARCH_7TH, ARROWS])) else {
+    let Some(OptimizerEvent::GachaResult(result)) = sent(exporter.handle_gacha(pull(&[ARROWS, ARROWS, MARCH_7TH, ARROWS]))) else {
         panic!("expected a gacha result");
     };
 
@@ -226,7 +232,7 @@ fn gacha_pity_follows_the_pulled_rarities() {
         set_guarantee: true
     }));
 
-    let Some(OptimizerEvent::GachaResult(result)) = exporter.handle_gacha(pull(&[HIMEKO])) else {
+    let Some(OptimizerEvent::GachaResult(result)) = sent(exporter.handle_gacha(pull(&[HIMEKO]))) else {
         panic!("expected a gacha result");
     };
     assert!(matches!(result.pity_5, PityUpdate::ResetPity {
@@ -239,7 +245,7 @@ fn gacha_pity_follows_the_pulled_rarities() {
 fn a_featured_4_star_sets_no_guarantee() {
     let mut exporter = exporter_with_banner(&[ASTA, HIMEKO]);
 
-    let Some(OptimizerEvent::GachaResult(result)) = exporter.handle_gacha(pull(&[ARROWS, ASTA])) else {
+    let Some(OptimizerEvent::GachaResult(result)) = sent(exporter.handle_gacha(pull(&[ARROWS, ASTA]))) else {
         panic!("expected a gacha result");
     };
     assert!(matches!(result.pity_4, PityUpdate::ResetPity {
@@ -249,15 +255,19 @@ fn a_featured_4_star_sets_no_guarantee() {
 }
 
 #[test]
-fn gacha_result_with_unknown_item_is_dropped() {
+fn a_pull_with_an_unknown_item_is_kept_but_sends_no_pity() {
     let mut exporter = exporter_with_banner(&[HIMEKO]);
-    assert!(exporter.handle_gacha(pull(&[ARROWS, 999_999])).is_none());
+    let event = exporter.handle_gacha(pull(&[ARROWS, 999_999]));
+    assert!(matches!(&event, CaptureEvent::Pulled(pull) if pull.items.len() == 2 && pull.items[1].rarity.is_none()));
+    assert!(sent(event).is_none());
 }
 
 #[test]
-fn gacha_on_unknown_banner_is_dropped() {
+fn a_pull_on_an_unknown_banner_is_kept_but_sends_no_pity() {
     let mut exporter = OptimizerExporter::new();
-    assert!(exporter.handle_gacha(pull(&[ARROWS])).is_none());
+    let event = exporter.handle_gacha(pull(&[ARROWS]));
+    assert!(matches!(&event, CaptureEvent::Pulled(pull) if pull.banner.is_none()));
+    assert!(sent(event).is_none());
 }
 
 #[test]

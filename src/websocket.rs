@@ -10,7 +10,7 @@ use futures::lock::Mutex;
 use futures::sink::SinkExt;
 use futures::stream::{SplitSink, StreamExt};
 use reliquary_archiver::export::Exporter;
-use reliquary_archiver::export::fribbels::OptimizerEvent;
+use reliquary_archiver::export::fribbels::{CaptureEvent, OptimizerEvent};
 use serde::Serialize;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
@@ -57,7 +57,7 @@ impl WebSocketServerState {
         };
 
         match export {
-            Some(export) => send_serialized_message(sender, OptimizerEvent::InitialScan(export)).await,
+            Some(export) => send_serialized_message(sender, OptimizerEvent::InitialScan(&export)).await,
             None => Ok(()),
         }
     }
@@ -213,10 +213,12 @@ async fn handle_socket(socket: WebSocket, state: Arc<WebSocketServerState>) {
             // Events from manager
             event = manager_rx.recv() => {
                 match event {
-                    Ok(AccountEvent::ExporterEvent { uid, event }) => {
-                        // Only send if this is the selected account
-                        if Some(uid) == selected_uid
-                            && let Err(e) = send_serialized_message(&mut sender, event).await
+                    Ok(AccountEvent::Capture { uid, event, live }) => {
+                        // Only the selected account's, and nothing before its initial scan, which has
+                        // it all
+                        let sent = Some(uid) == selected_uid && (live || matches!(event, CaptureEvent::Initialized(_)));
+                        if let Some(message) = OptimizerEvent::project(&event).filter(|_| sent)
+                            && let Err(e) = send_serialized_message(&mut sender, message).await
                         {
                             warn!("Failed to send event to client: {}", e);
                             break;

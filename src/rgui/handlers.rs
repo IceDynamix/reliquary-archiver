@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use raxis::runtime::task::{self, Task};
 use reliquary_archiver::export::Exporter;
-use reliquary_archiver::export::fribbels::OptimizerEvent;
+use reliquary_archiver::export::fribbels::CaptureEvent;
 use tracing::info;
 
 use crate::capture::Replay;
@@ -294,7 +294,7 @@ pub fn handle_worker_event(state: &mut RootState, event: WorkerEvent) -> Task<Ro
             state.store.export_out_of_date = true;
 
             let export_task = match event {
-                OptimizerEvent::InitialScan(scan) => Task::done(RootMessage::new_export(scan)),
+                CaptureEvent::Initialized(scan) => Task::done(RootMessage::new_export(scan)),
                 _ => Task::none(),
             };
 

@@ -171,7 +171,9 @@ fn needs_admin() -> bool {
 async fn run(args: Args) {
     #[cfg(feature = "gui")]
     let gui_mode = !args.headless;
+    // Only the Windows self-update reads it without the GUI
     #[cfg(not(feature = "gui"))]
+    #[cfg_attr(not(windows), allow(unused_variables))]
     let gui_mode = false;
 
     // Only self update on Windows, since that's the only platform we ship releases for
