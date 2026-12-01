@@ -193,6 +193,44 @@ pub const SCENES: &[Scene] = &[
         s.warps.summaries.insert(UID, empty_summary());
         s.screen = Screen::Warps;
     }),
+    // Nobody logged in and no warps kept: the running banners, and where warps come from
+    ("warps-no-account", |s| {
+        running(s, 0);
+        let mut summary = empty_summary();
+        summary.uid = crate::warps::service::NO_ACCOUNT;
+        summary.banners = running_banners(jiff::Timestamp::now().as_second());
+        let db = reliquary_archiver::export::database::get_database();
+        for &item in summary.banners.iter().flat_map(|b| b.fives.iter().chain(&b.fours)) {
+            summary.names.insert(item, db.warp_item_name(item).unwrap_or_else(|| format!("#{item}")));
+        }
+        s.warps.summaries.insert(crate::warps::service::NO_ACCOUNT, summary);
+        s.screen = Screen::Warps;
+    }),
+    ("warps-no-account-import", |s| {
+        running(s, 0);
+        let mut summary = empty_summary();
+        summary.uid = crate::warps::service::NO_ACCOUNT;
+        s.warps.summaries.insert(crate::warps::service::NO_ACCOUNT, summary);
+        s.screen = Screen::Warps;
+        s.warps.page = WarpPage::ImportExport;
+    }),
+    // Adding an account by its UID, without logging in
+    ("warps-add-uid", |s| {
+        warp_screen(s, WarpPage::Banner);
+        s.warps.adding_uid = Some(rune::TextEdit::new("80123"));
+    }),
+    // Correcting the pity of the latest 5 star, and setting the pity now
+    ("warp-correct", |s| {
+        warp_screen(s, WarpPage::History);
+        let five = s.warps_summary().and_then(|summary| summary.pool(Pool::Character)).and_then(|stats| stats.fives[0].row);
+        if let Some(row) = five {
+            s.edit_pull(Pool::Character, row);
+        }
+    }),
+    ("warp-set-pity", |s| {
+        warp_screen(s, WarpPage::History);
+        s.edit_counters(Pool::Character, false);
+    }),
     ("warps-syncing", |s| {
         linked(s);
         warps(s, false);
@@ -316,6 +354,7 @@ fn warp_screen(s: &mut Ui, page: WarpPage) {
     roster(s);
     s.screen = Screen::Warps;
     s.warps.page = page;
+    s.refill_import_uid();
 }
 
 /// The warp screen with a real database, the one `WARPS_DB` names, turned to `page` and to the
@@ -432,6 +471,7 @@ fn warps(s: &mut Ui, synced: bool) {
                     request_no: None,
                     batch_index: 0,
                     sources: Sources::API,
+                    row: None,
                 });
             }
         }
@@ -456,16 +496,21 @@ fn warps(s: &mut Ui, synced: bool) {
                 request_no: live.then_some(1570 + extra),
                 batch_index: 0,
                 sources: if live { Sources::LIVE } else { Sources::API },
+                row: None,
             });
         }
     }
 
+    // Kept, so their pity can be corrected
+    for (row, pull) in pulls.iter_mut().enumerate() {
+        pull.row = Some(row as i64 + 1);
+    }
     let refs: Vec<&Pull> = pulls.iter().collect();
     let pools: Vec<_> = plans
         .iter()
         .map(|plan| plan.0)
         .map(|pool| {
-            pool_stats(pool, &refs, &rate_ups, true, |item| {
+            pool_stats(pool, &refs, &rate_ups, &Default::default(), true, |item| {
                 reliquary_archiver::export::database::get_database().warp_item_rarity(item)
             })
         })
@@ -511,7 +556,7 @@ pub(super) fn empty_summary() -> Summary {
         uid: UID,
         pools: [Pool::Character, Pool::LightCone, Pool::Standard]
             .into_iter()
-            .map(|pool| pool_stats(pool, &[], &RateUps::new(), true, |_| None))
+            .map(|pool| pool_stats(pool, &[], &RateUps::new(), &Default::default(), true, |_| None))
             .collect(),
         total: 0,
         unconfirmed: 0,

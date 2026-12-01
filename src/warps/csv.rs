@@ -147,6 +147,7 @@ pub fn read(text: &str, rarity: impl Fn(u32) -> Option<u8>) -> Result<CsvImport,
             request_no: opt_field(request_no).and_then(|r| r.parse().ok()),
             batch_index: opt_field(batch_index).and_then(|b| b.parse().ok()).unwrap_or(0),
             sources: Sources::empty(),
+            row: None,
         });
     }
     Ok(read)
@@ -210,6 +211,7 @@ mod tests {
             request_no: None,
             batch_index: 0,
             sources: Sources::API,
+            row: None,
         }
     }
 
@@ -230,6 +232,7 @@ mod tests {
             .map(|p| Pull {
                 uid: 0,
                 sources: Sources::empty(),
+                row: None,
                 ..p.clone()
             })
             .collect();
@@ -277,6 +280,7 @@ mod tests {
         assert_eq!(read.pulls, vec![Pull {
             uid: 0,
             sources: Sources::empty(),
+            row: None,
             ..pull(Some(67), 1006, 5, 1_700_000_000)
         }]);
     }

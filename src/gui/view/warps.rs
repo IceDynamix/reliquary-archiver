@@ -160,7 +160,7 @@ impl SyncStatus {
         match self {
             SyncStatus::Unavailable(error) => format!("Can't save warps: {error}"),
             SyncStatus::Busy(words) => words.clone(),
-            SyncStatus::LoggedOut => "Log in to start tracking warps".to_string(),
+            SyncStatus::LoggedOut => "Log in, or add your UID on the warp screen".to_string(),
             SyncStatus::Pending { count, next } => {
                 let when = next.map_or(String::new(), |at| format!(" · next check {}", clock(at)));
                 format!("{count} pulls pending{when}")
@@ -247,6 +247,8 @@ mod tests {
             outcome: Outcome::Unknown,
             time: crate::warps::from_second(time),
             confirmed: true,
+            row: None,
+            correction: None,
         };
         let fives = [five(300, 1), five(200, 7), five(200, 7), five(200, 8), five(100, 7)];
         assert_eq!(five_keys(&fives), [

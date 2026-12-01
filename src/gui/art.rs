@@ -923,12 +923,17 @@ fn fetch(agent: &ureq::Agent, art: Art, source: &Source, want: Want) -> (Option<
     let (version, file) = (version.as_str(), file.as_str());
     let cached = cache_dir().map(|dir| dir.join(art.cache_name(file, version)));
     let backdrop = matches!(art, Art::Layer(_, Layer::Backdrop));
-    if want == Want::Kept && cached.as_ref().is_some_and(|path| path.exists()) {
+    if want == Want::Kept
+        && let Some(path) = cached.as_ref().filter(|path| path.exists())
+    {
+        // Fetched ahead counts as used, or the startup prune would have it downloaded again
+        crate::dirs::touch(path);
         return (None, None);
     }
     if let Some(path) = &cached
         && let Ok(bytes) = std::fs::read(path)
     {
+        crate::dirs::touch(path);
         let _slot = DECODING.take();
         if let Ok(image) = image::load_from_memory_with_format(&bytes, image::ImageFormat::Qoi) {
             let tint = backdrop.then(|| mean_color(&image));
