@@ -17,7 +17,7 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use super::api::HistoryKey;
 use super::reconcile::{self, LiveRow};
-use super::stats::{Featured, RateUps};
+use super::stats::{Correction, Corrections, Featured, Outcome, POOL_START, Place, RateUps};
 use super::{Pool, Pull, Sources, from_second};
 
 /// Where the database lives
@@ -25,9 +25,9 @@ pub fn default_path() -> Option<PathBuf> {
     crate::dirs::data_dir().map(|dir| dir.join("warps.sqlite3"))
 }
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
-const SCHEMA: &str = "
+const SCHEMA: &str = r#"
 CREATE TABLE pulls (
     uid         INTEGER NOT NULL,
     -- The game's id, null until the history has the pull. Ids end in the uid's last two digits,
@@ -76,7 +76,26 @@ CREATE TABLE banners (
     begin    INTEGER,
     end      INTEGER
 );
-";
+"#;
+
+/// What version 2 adds: the user's corrections to the pity and 50/50s
+const CORRECTIONS: &str = r#"
+CREATE TABLE corrections (
+    uid        INTEGER NOT NULL,
+    pool       INTEGER NOT NULL,
+    -- The rowid of the pull it's pinned to, 0 for before the pool's first pull
+    anchor     INTEGER NOT NULL,
+    -- 'at' the pull, or 'after' it
+    place      TEXT NOT NULL,
+    pity5      INTEGER,
+    pity4      INTEGER,
+    guarantee5 INTEGER,
+    guarantee4 INTEGER,
+    -- 'won', 'lost' or 'guaranteed'
+    outcome    TEXT,
+    PRIMARY KEY (uid, pool, anchor, place)
+);
+"#;
 
 /// How far apart in time the same live request can be seen twice. A counter that comes again
 /// further apart than this is the counter starting over, not the same request
@@ -167,7 +186,11 @@ impl Store {
         let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
         match version {
             0 => {
-                conn.execute_batch(SCHEMA)?;
+                conn.execute_batch(&format!("BEGIN; {SCHEMA} {CORRECTIONS} COMMIT;"))?;
+                conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+            }
+            1 => {
+                conn.execute_batch(&format!("BEGIN; {CORRECTIONS} COMMIT;"))?;
                 conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             }
             SCHEMA_VERSION => {}
@@ -196,7 +219,7 @@ impl Store {
     pub fn pulls(&self, uid: u32) -> rusqlite::Result<Vec<Pull>> {
         let mut statement = self
             .conn
-            .prepare("SELECT id, pool, gacha_id, item_id, rarity, time, request_no, batch_index, sources FROM pulls WHERE uid = ?1")?;
+            .prepare("SELECT id, pool, gacha_id, item_id, rarity, time, request_no, batch_index, sources, rowid FROM pulls WHERE uid = ?1")?;
         let rows = statement.query_map([uid], |row| {
             let Some(pool) = known_pool(row, 1)? else {
                 return Ok(None);
@@ -212,6 +235,7 @@ impl Store {
                 request_no: row.get(6)?,
                 batch_index: row.get(7)?,
                 sources: Sources::from_bits_retain(row.get(8)?),
+                row: Some(row.get(9)?),
             }))
         })?;
         rows.filter_map(Result::transpose).collect()
@@ -412,15 +436,143 @@ impl Store {
     /// saw them) and still have no id. A sync after that has the history of then,
     /// so the pull is in it and wasn't recognized (with the clock far off, say): it's been kept
     /// from the history already, and would otherwise count twice. Returns how many were dropped
-    pub fn drop_stale_live(&self, uid: u32, pools: &[Pool], before: Timestamp) -> rusqlite::Result<usize> {
+    ///
+    /// A correction after a dropped pull moves to the pull before it, so the pity set there still
+    /// holds; one at a dropped pull goes with it
+    pub fn drop_stale_live(&mut self, uid: u32, pools: &[Pool], before: Timestamp) -> rusqlite::Result<usize> {
+        let tx = self.conn.transaction()?;
         let mut dropped = 0;
         for pool in pools {
-            dropped += self.conn.execute(
-                "DELETE FROM pulls WHERE uid = ?1 AND pool = ?2 AND id IS NULL AND time < ?3",
-                params![uid, pool.gacha_type(), before.as_second()],
+            let pool = pool.gacha_type();
+            let stale: Vec<(i64, i64)> = tx
+                .prepare("SELECT rowid, time FROM pulls WHERE uid = ?1 AND pool = ?2 AND id IS NULL AND time < ?3 ORDER BY time, rowid")?
+                .query_map(params![uid, pool, before.as_second()], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            for &(rowid, time) in &stale {
+                tx.execute("DELETE FROM pulls WHERE rowid = ?1", [rowid])?;
+                tx.execute(
+                    "DELETE FROM corrections WHERE uid = ?1 AND pool = ?2 AND anchor = ?3 AND place = 'at'",
+                    params![uid, pool, rowid],
+                )?;
+                let earlier: i64 = tx
+                    .query_row(
+                        "SELECT rowid FROM pulls WHERE uid = ?1 AND pool = ?2 AND (time < ?3 OR (time = ?3 AND rowid < ?4))
+                         ORDER BY time DESC, rowid DESC LIMIT 1",
+                        params![uid, pool, time, rowid],
+                        |row| row.get(0),
+                    )
+                    .optional()?
+                    .unwrap_or(POOL_START);
+                // One already there is the user's own, and newer
+                tx.execute(
+                    "UPDATE OR IGNORE corrections SET anchor = ?4 WHERE uid = ?1 AND pool = ?2 AND anchor = ?3 AND place = 'after'",
+                    params![uid, pool, rowid, earlier],
+                )?;
+                tx.execute(
+                    "DELETE FROM corrections WHERE uid = ?1 AND pool = ?2 AND anchor = ?3",
+                    params![uid, pool, rowid],
+                )?;
+            }
+            dropped += stale.len();
+        }
+        tx.commit()?;
+        Ok(dropped)
+    }
+
+    /// The account's corrections, by pool
+    pub fn corrections(&self, uid: u32) -> rusqlite::Result<std::collections::HashMap<Pool, Corrections>> {
+        let mut statement = self.conn.prepare(
+            "SELECT pool, anchor, place, pity5, pity4, guarantee5, guarantee4, outcome FROM corrections WHERE uid = ?1",
+        )?;
+        let rows = statement.query_map([uid], |row| {
+            let Some(pool) = known_pool(row, 0)? else {
+                return Ok(None);
+            };
+            let place = match row.get::<_, String>(2)?.as_str() {
+                "at" => Place::At,
+                _ => Place::After,
+            };
+            let outcome = row.get::<_, Option<String>>(7)?.and_then(|outcome| match outcome.as_str() {
+                "won" => Some(Outcome::Won),
+                "lost" => Some(Outcome::Lost),
+                "guaranteed" => Some(Outcome::Guaranteed),
+                _ => None,
+            });
+            let correction = Correction {
+                pity5: row.get(3)?,
+                pity4: row.get(4)?,
+                guarantee5: row.get(5)?,
+                guarantee4: row.get(6)?,
+                outcome,
+            };
+            Ok(Some((pool, (row.get::<_, i64>(1)?, place), correction)))
+        })?;
+        let mut corrections: std::collections::HashMap<Pool, Corrections> = Default::default();
+        for row in rows {
+            if let Some((pool, key, correction)) = row? {
+                corrections.entry(pool).or_default().insert(key, correction);
+            }
+        }
+        Ok(corrections)
+    }
+
+    /// Keeps a correction pinned to the pull in row `anchor` ([`POOL_START`] for before the first),
+    /// in place of any there. An empty one removes it
+    pub fn set_correction(&self, uid: u32, pool: Pool, anchor: i64, place: Place, correction: &Correction) -> rusqlite::Result<()> {
+        if correction.is_empty() {
+            self.conn.execute(
+                "DELETE FROM corrections WHERE uid = ?1 AND pool = ?2 AND anchor = ?3 AND place = ?4",
+                params![uid, pool.gacha_type(), anchor, place_str(place)],
+            )?;
+            return Ok(());
+        }
+        self.conn.execute(
+            "INSERT OR REPLACE INTO corrections (uid, pool, anchor, place, pity5, pity4, guarantee5, guarantee4, outcome)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                uid,
+                pool.gacha_type(),
+                anchor,
+                place_str(place),
+                correction.pity5,
+                correction.pity4,
+                correction.guarantee5,
+                correction.guarantee4,
+                correction.outcome.and_then(outcome_str),
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Keeps corrections pinned to pulls by the game's id, as an import has them. A pull that isn't
+    /// kept is passed over, and one the user corrected already keeps the user's. Returns how many
+    /// were kept
+    pub fn add_corrections_by_id(&mut self, uid: u32, corrections: &[(Pool, i64, Place, Correction)]) -> rusqlite::Result<usize> {
+        let tx = self.conn.transaction()?;
+        let mut kept = 0;
+        for (pool, id, place, correction) in corrections {
+            let anchor: Option<i64> = tx
+                .query_row("SELECT rowid FROM pulls WHERE uid = ?1 AND id = ?2", params![uid, id], |row| row.get(0))
+                .optional()?;
+            let Some(anchor) = anchor else { continue };
+            kept += tx.execute(
+                "INSERT OR IGNORE INTO corrections (uid, pool, anchor, place, pity5, pity4, guarantee5, guarantee4, outcome)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![
+                    uid,
+                    pool.gacha_type(),
+                    anchor,
+                    place_str(*place),
+                    correction.pity5,
+                    correction.pity4,
+                    correction.guarantee5,
+                    correction.guarantee4,
+                    correction.outcome.and_then(outcome_str),
+                ],
             )?;
         }
-        Ok(dropped)
+        tx.commit()?;
+        Ok(kept)
     }
 
     #[cfg(test)]
@@ -466,6 +618,27 @@ impl Store {
             tx.execute(
                 "INSERT INTO banners (gacha_id, rate_up, begin, end) VALUES (?1, ?2, ?3, ?4)
                  ON CONFLICT (gacha_id) DO UPDATE SET rate_up = ?2, begin = ?3, end = ?4",
+                params![
+                    banner.gacha_id,
+                    serde_json::to_string(&banner.rate_up).unwrap_or_default(),
+                    banner.begin.as_second(),
+                    // 0 for no end
+                    banner.end.map_or(0, |end| end.as_second())
+                ],
+            )?;
+        }
+        tx.commit()
+    }
+
+    /// Adds banners from a list made elsewhere ([`super::baked`]). They don't replace what the
+    /// game described, only banners pieced together from outcomes, keeping what those give on a
+    /// lost 50/50
+    pub fn add_known_banners(&mut self, banners: &[Banner]) -> rusqlite::Result<()> {
+        let tx = self.conn.transaction()?;
+        for banner in banners {
+            tx.execute(
+                "INSERT INTO banners (gacha_id, rate_up, begin, end) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (gacha_id) DO UPDATE SET rate_up = ?2, begin = ?3, end = ?4 WHERE begin IS NULL",
                 params![
                     banner.gacha_id,
                     serde_json::to_string(&banner.rate_up).unwrap_or_default(),
@@ -531,6 +704,22 @@ impl Store {
                 }))
             })?
             .collect()
+    }
+}
+
+fn place_str(place: Place) -> &'static str {
+    match place {
+        Place::At => "at",
+        Place::After => "after",
+    }
+}
+
+fn outcome_str(outcome: Outcome) -> Option<&'static str> {
+    match outcome {
+        Outcome::Won => Some("won"),
+        Outcome::Lost => Some("lost"),
+        Outcome::Guaranteed => Some("guaranteed"),
+        Outcome::Unknown | Outcome::None => None,
     }
 }
 
@@ -605,6 +794,7 @@ mod tests {
             request_no: None,
             batch_index: 0,
             sources: Sources::API,
+            row: None,
         }
     }
 
@@ -708,6 +898,81 @@ mod tests {
         // Only the pools synced, and only what's older than the history
         assert_eq!(store.drop_stale_live(UID, &[Pool::Standard], from_second(5000)).unwrap(), 1);
         assert_eq!(store.unconfirmed(UID).unwrap(), 2);
+    }
+
+    #[test]
+    fn a_version_1_database_gains_corrections() {
+        let old = Connection::open_in_memory().unwrap();
+        old.execute_batch(SCHEMA).unwrap();
+        old.pragma_update(None, "user_version", 1).unwrap();
+        let store = Store::setup(old).unwrap();
+        let set = Correction {
+            pity5: Some(40),
+            ..Default::default()
+        };
+        store.set_correction(UID, Pool::Character, POOL_START, Place::After, &set).unwrap();
+        assert_eq!(store.corrections(UID).unwrap()[&Pool::Character][&(POOL_START, Place::After)], set);
+        store.set_correction(UID, Pool::Character, POOL_START, Place::After, &Correction::default()).unwrap();
+        assert!(store.corrections(UID).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_correction_after_a_dropped_live_pull_moves_to_the_pull_before() {
+        let mut store = Store::open_in_memory().unwrap();
+        store.merge_history(UID, &[history(1777245000000100086, 1001, 20000, 1000)], Sources::API).unwrap();
+        store.record_live(UID, &live(7, 1001, vec![20001], 2000)).unwrap();
+        let pulls = store.pulls(UID).unwrap();
+        let (kept, live) = (pulls.iter().find(|p| p.id.is_some()).unwrap(), pulls.iter().find(|p| p.id.is_none()).unwrap());
+        let set = Correction {
+            pity5: Some(40),
+            ..Default::default()
+        };
+        store.set_correction(UID, Pool::Standard, live.row.unwrap(), Place::After, &set).unwrap();
+        assert_eq!(store.drop_stale_live(UID, &[Pool::Standard], from_second(5000)).unwrap(), 1);
+        let corrections = store.corrections(UID).unwrap();
+        assert_eq!(corrections[&Pool::Standard][&(kept.row.unwrap(), Place::After)], set);
+    }
+
+    #[test]
+    fn corrections_from_an_import_are_pinned_by_id_and_leave_the_users_alone() {
+        let mut store = Store::open_in_memory().unwrap();
+        store.merge_history(UID, &[history(1777245000000100086, 2005, 1006, 1000)], Sources::SRS).unwrap();
+        let row = store.pulls(UID).unwrap()[0].row.unwrap();
+        let at = |pity5| Correction {
+            pity5: Some(pity5),
+            ..Default::default()
+        };
+        store.set_correction(UID, Pool::Character, row, Place::At, &at(80)).unwrap();
+        let imported = [
+            (Pool::Character, 1777245000000100086, Place::At, at(75)),
+            (Pool::Character, 1777245000000200086, Place::At, at(10)),
+        ];
+        assert_eq!(store.add_corrections_by_id(UID, &imported).unwrap(), 0);
+        assert_eq!(store.corrections(UID).unwrap()[&Pool::Character][&(row, Place::At)], at(80));
+    }
+
+    #[test]
+    fn known_banners_fill_in_but_dont_replace_the_games() {
+        let mut store = Store::open_in_memory().unwrap();
+        let banner = |gacha_id, rate_up: Vec<u32>| Banner {
+            gacha_id,
+            begin: from_second(1000),
+            end: Some(from_second(2000)),
+            rate_up,
+        };
+        store.save_banners(&[banner(2142, vec![1511])]).unwrap();
+        store
+            .add_rate_ups(&RateUps::from([(2005, Featured {
+                items: [1006].into(),
+                not: [1003].into(),
+            })]))
+            .unwrap();
+        store.add_known_banners(&[banner(2142, vec![1]), banner(2005, vec![1006, 1002])]).unwrap();
+        let known = store.rate_ups().unwrap();
+        assert_eq!(known[&2142].items, [1511].into());
+        assert_eq!(known[&2005].items, [1006, 1002].into());
+        assert_eq!(known[&2005].not, [1003].into());
+        assert_eq!(store.running_banners(from_second(1500)).unwrap().len(), 2);
     }
 
     #[test]

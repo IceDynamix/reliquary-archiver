@@ -290,6 +290,7 @@ fn to_pull(record: &Record, time_zone: i32) -> Result<Pull, ApiError> {
         request_no: None,
         batch_index: 0,
         sources: Sources::API,
+        row: None,
     })
 }
 

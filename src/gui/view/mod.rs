@@ -94,11 +94,14 @@ pub fn view(s: &Ui, cx: &mut Cx<Ui>) -> El {
     };
     // The warp screen takes the window over, inside the page so it can read the window's size
     let page = if s.screen == Screen::Warps {
-        page.child(warp_screen::screen(s, cx, &t).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
+        page.child(warp_screen::screen(s, cx, &t, &mut layer).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
     } else {
         page.child(content)
     };
 
+    if s.screen == Screen::Warps {
+        warp_screen::dialogs(s, cx, &t, &mut layer);
+    }
     settings::dialog(s, cx, &t, &mut layer);
     logs::dialog(s, cx, &t, &mut layer);
     if let Some(notice) = &s.notice {

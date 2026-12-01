@@ -17,7 +17,8 @@ use super::background::{self, Background};
 use super::services::{self, Services};
 use super::settings::{BackgroundFill, ImageFit, Settings};
 use crate::session::SessionEvent;
-use crate::warps::service::{Command as WarpCommand, ProfileChoice, Summary, Update as WarpUpdate};
+use crate::warps::service::{Command as WarpCommand, NO_ACCOUNT, ProfileChoice, Summary, Update as WarpUpdate};
+use crate::warps::stats::{Correction, Outcome, POOL_START, Place};
 use crate::warps::{Pool, item};
 use crate::websocket::ServerError;
 
@@ -111,6 +112,19 @@ pub struct Warps {
     pub link_edit: TextEdit,
     /// A backup with several profiles waiting for the user to pick one
     pub choose: Option<ProfilePick>,
+    /// The account picked on the warp screen, in place of the one logged in
+    pub viewing: Option<u32>,
+    /// The warp screen's account switcher is open
+    pub switcher_open: bool,
+    /// The UID being typed to add an account without logging in, while that sheet is open
+    pub adding_uid: Option<TextEdit>,
+    /// The account imports go into, as typed. Filled in with the account shown, see
+    /// [`Ui::refill_import_uid`]
+    pub import_uid: TextEdit,
+    /// The account [`Warps::import_uid`] was last filled in with
+    pub import_uid_for: Option<u32>,
+    /// A correction to the pity being made, while its sheet is open
+    pub editing: Option<Editing>,
     /// The featured 5 star picked on each pool's running banners
     pub featured: HashMap<Pool, u32>,
     /// What each account owns, from its login this run
@@ -324,7 +338,81 @@ impl Default for Warps {
             art_pools: Vec::new(),
             link_edit: TextEdit::new(""),
             choose: None,
+            viewing: None,
+            switcher_open: false,
+            adding_uid: None,
+            import_uid: TextEdit::new(""),
+            import_uid_for: None,
+            editing: None,
         }
+    }
+}
+
+/// A correction to the pity being made in its sheet
+pub struct Editing {
+    pub pool: Pool,
+    /// The row of the pull it's pinned to, or [`POOL_START`]
+    pub anchor: i64,
+    pub place: Place,
+    /// What the sheet says it's for, e.g. the item's name
+    pub subject: String,
+    /// The pull's star rating, at a pull: which counter its pity is, and whether it has a 50/50
+    pub rarity: u8,
+    /// Its warp has 50/50s
+    pub rate_up: bool,
+    /// The correction there already, if any
+    pub existing: Option<Correction>,
+    /// What the pulls work out to now: the pity (5 star, 4 star) and the guarantee or outcome
+    pub shown: (u32, u32, Option<bool>, Outcome),
+    pub pity5: TextEdit,
+    pub pity4: TextEdit,
+    pub guarantee5: Option<bool>,
+    pub outcome: Option<Outcome>,
+}
+
+impl Editing {
+    /// The correction the sheet's fields make. A field left as the pulls work it out isn't kept,
+    /// unless it was corrected already
+    pub fn correction(&self) -> Result<Correction, String> {
+        let (pity5, pity4, guarantee5, _) = self.shown;
+        let existing = self.existing.clone().unwrap_or_default();
+        let field = |edit: &TextEdit, shown: u32, was: Option<u32>, most: u32| -> Result<Option<u32>, String> {
+            let text = edit.text.trim();
+            if text.is_empty() {
+                return Ok(None);
+            }
+            let value: u32 = text.parse().map_err(|_| format!("{text} isn't a number"))?;
+            if value == 0 || value > most {
+                return Err(format!("A pity is from 1 to {most}"));
+            }
+            Ok((value != shown || was.is_some()).then_some(value))
+        };
+        let hard = self.pool.hard_pity();
+        let mut correction = Correction::default();
+        match self.place {
+            Place::At => {
+                // A pull's pity is its own counter's: the 4 star one for a 4 star
+                if self.rarity == 4 {
+                    correction.pity4 = field(&self.pity5, pity4, existing.pity4, 10)?;
+                } else {
+                    correction.pity5 = field(&self.pity5, pity5, existing.pity5, hard)?;
+                }
+                correction.outcome = self.outcome;
+            }
+            Place::After => {
+                // After a pull, the counters count the pulls since: 0 straight after a 5 star
+                let field0 = |edit: &TextEdit, shown: u32, was: Option<u32>, most: u32| -> Result<Option<u32>, String> {
+                    if edit.text.trim() == "0" {
+                        return Ok((shown != 0 || was.is_some()).then_some(0));
+                    }
+                    field(edit, shown, was, most)
+                };
+                correction.pity5 = field0(&self.pity5, pity5, existing.pity5, hard - 1)?;
+                correction.pity4 = field0(&self.pity4, pity4, existing.pity4, 9)?;
+                correction.guarantee5 = self.guarantee5.filter(|&g| Some(g) != guarantee5 || existing.guarantee5.is_some());
+            }
+        }
+        Ok(correction)
     }
 }
 
@@ -611,8 +699,10 @@ impl Ui {
             Some(account) => account.inventory = None,
             None => self.accounts.push(Account { uid, inventory: None }),
         }
-        // Whoever logged in last is who the user is looking at in the game
+        // Whoever logged in last is who the user is looking at in the game, on the warp screen too
+        self.warps.viewing = None;
         self.select(uid);
+        self.refill_import_uid();
     }
 
     /// True when that changed anything
@@ -635,13 +725,177 @@ impl Ui {
 
     // Warps
 
-    /// The account the warp tracker shows: the selected one, or the one with the latest warps
+    /// The account the warp tracker shows: the one picked on the warp screen, the selected one, or
+    /// the one with the latest warps
     pub fn warps_uid(&self) -> Option<u32> {
-        self.selected.or_else(|| self.warps.accounts.first().copied())
+        self.warps
+            .viewing
+            .or(self.selected)
+            .or_else(|| self.warps.accounts.first().copied())
     }
 
+    /// What the warp tracker shows. Without an account, the running banners with no warps
     pub fn warps_summary(&self) -> Option<&Summary> {
-        self.warps.summaries.get(&self.warps_uid()?)
+        self.warps.summaries.get(&self.warps_uid().unwrap_or(NO_ACCOUNT))
+    }
+
+    /// The accounts the warp screen can switch between: those with warps kept, those logged in
+    /// this run, and one added by hand
+    pub fn warp_accounts(&self) -> Vec<u32> {
+        let mut uids = self.warps.accounts.clone();
+        for uid in self.accounts.iter().map(|a| a.uid).chain(self.warps.viewing) {
+            if !uids.contains(&uid) {
+                uids.push(uid);
+            }
+        }
+        uids
+    }
+
+    /// Shows `uid`'s warps on the warp screen
+    pub fn view_warps_of(&mut self, uid: u32) {
+        self.warps.viewing = Some(uid);
+        self.warps.switcher_open = false;
+        if !self.warps.summaries.contains_key(&uid) {
+            self.warp_command(WarpCommand::Show(uid));
+        }
+        self.refill_import_uid();
+        self.preload_warp_art();
+    }
+
+    pub fn start_adding_uid(&mut self) {
+        self.warps.switcher_open = false;
+        self.warps.adding_uid = Some(TextEdit::new(""));
+    }
+
+    /// Adds the account typed into the sheet, and shows it
+    pub fn add_uid(&mut self) {
+        let Some(uid) = self.warps.adding_uid.as_ref().and_then(|edit| parse_uid(&edit.text)) else {
+            return;
+        };
+        self.warps.adding_uid = None;
+        self.view_warps_of(uid);
+    }
+
+    /// The account imports go into, as typed
+    pub fn import_target(&self) -> Option<u32> {
+        parse_uid(&self.warps.import_uid.text)
+    }
+
+    /// Fills the import's UID in with the account shown, unless the user typed another
+    pub fn refill_import_uid(&mut self) {
+        let shown = self.warps_uid();
+        let text = self.warps.import_uid.text.trim().to_string();
+        let untouched = text.is_empty() || Some(text.as_str()) == self.warps.import_uid_for.map(|uid| uid.to_string()).as_deref();
+        if untouched && shown != self.warps.import_uid_for {
+            self.warps.import_uid.replace_text(shown.map_or(String::new(), |uid| uid.to_string()));
+            self.warps.import_uid_for = shown;
+        }
+    }
+
+    /// Opens the sheet that corrects the pity at the pull in `row`, or how its 50/50 went
+    pub fn edit_pull(&mut self, pool: Pool, row: i64) {
+        let Some(stats) = self.warps_summary().and_then(|summary| summary.pool(pool)) else {
+            return;
+        };
+        // A 5 star older than the latest pulls is among the 5 stars
+        let found = stats
+            .recent
+            .iter()
+            .find(|r| r.pull.row == Some(row))
+            .map(|r| (r.pull.item_id, r.pull.rarity, r.pity, r.outcome, r.correction.clone()))
+            .or_else(|| {
+                let five = stats.fives.iter().find(|f| f.row == Some(row))?;
+                Some((five.item_id, 5, five.pity, five.outcome, five.correction.clone()))
+            });
+        let Some((item_id, rarity, pity, outcome, existing)) = found else {
+            return;
+        };
+        let name = self.warps_summary().map_or_else(String::new, |summary| summary.name(item_id).to_string());
+        let (pity5, pity4) = if rarity == 4 { (0, pity) } else { (pity, 0) };
+        self.warps.editing = Some(Editing {
+            pool,
+            anchor: row,
+            place: Place::At,
+            subject: name,
+            rarity,
+            rate_up: pool.has_rate_up() && matches!(rarity, 4 | 5),
+            outcome: existing.as_ref().and_then(|c| c.outcome),
+            existing,
+            shown: (pity5, pity4, None, outcome),
+            pity5: TextEdit::new(pity.to_string()),
+            pity4: TextEdit::new(""),
+            guarantee5: None,
+        });
+    }
+
+    /// Opens the sheet that sets the pity now: after the latest pull, or before the first when
+    /// `carried_in`, for what came before the history
+    pub fn edit_counters(&mut self, pool: Pool, carried_in: bool) {
+        let Some(stats) = self.warps_summary().and_then(|summary| summary.pool(pool)) else {
+            return;
+        };
+        let latest = stats.recent.first().and_then(|r| r.pull.row);
+        let (anchor, subject) = match latest {
+            Some(row) if !carried_in => (row, "Pity now".to_string()),
+            _ => (POOL_START, "Before the first pull".to_string()),
+        };
+        let existing = match anchor {
+            POOL_START => stats.carried_in.clone(),
+            _ => stats.recent.first().and_then(|r| r.set_after.clone()),
+        };
+        let shown = if anchor == POOL_START {
+            let carried = existing.clone().unwrap_or_default();
+            (carried.pity5.unwrap_or(0), carried.pity4.unwrap_or(0), carried.guarantee5, Outcome::None)
+        } else {
+            (stats.pity5, stats.pity4, stats.guarantee5, Outcome::None)
+        };
+        self.warps.editing = Some(Editing {
+            pool,
+            anchor,
+            place: Place::After,
+            subject,
+            rarity: 0,
+            rate_up: pool.has_rate_up(),
+            guarantee5: existing.as_ref().and_then(|c| c.guarantee5).or(shown.2),
+            existing,
+            pity5: TextEdit::new(shown.0.to_string()),
+            pity4: TextEdit::new(shown.1.to_string()),
+            shown,
+            outcome: None,
+        });
+    }
+
+    /// Keeps the correction the sheet makes
+    pub fn save_correction(&mut self) {
+        let (Some(editing), Some(uid)) = (&self.warps.editing, self.warps_uid()) else {
+            return;
+        };
+        let Ok(correction) = editing.correction() else {
+            return;
+        };
+        let (pool, anchor, place) = (editing.pool, editing.anchor, editing.place);
+        self.warps.editing = None;
+        self.correct(uid, pool, anchor, place, correction);
+    }
+
+    /// Removes a correction: the one the sheet is for, or `at`'s
+    pub fn remove_correction(&mut self, at: Option<(Pool, i64, Place)>) {
+        let Some(uid) = self.warps_uid() else { return };
+        let target = at.or_else(|| self.warps.editing.as_ref().map(|e| (e.pool, e.anchor, e.place)));
+        self.warps.editing = None;
+        if let Some((pool, anchor, place)) = target {
+            self.correct(uid, pool, anchor, place, Correction::default());
+        }
+    }
+
+    fn correct(&mut self, uid: u32, pool: Pool, anchor: i64, place: Place, correction: Correction) {
+        self.warp_command(WarpCommand::Correct {
+            uid,
+            pool,
+            anchor,
+            place,
+            correction,
+        });
     }
 
     /// What the account the warp tracker shows has to warp with, when it logged in this run
@@ -809,13 +1063,18 @@ impl Ui {
             WarpUpdate::Unavailable(error) => self.warps.unavailable = Some(error),
             WarpUpdate::Accounts(accounts) => {
                 self.warps.accounts = accounts;
-                if let Some(uid) = self.warps_uid()
-                    && !self.warps.summaries.contains_key(&uid)
-                {
+                let uid = self.warps_uid().unwrap_or(NO_ACCOUNT);
+                if !self.warps.summaries.contains_key(&uid) {
                     self.warp_command(WarpCommand::Show(uid));
                 }
+                self.refill_import_uid();
             }
             WarpUpdate::Summary(summary) => {
+                // An account found without one shown (from a link, or the game's cache) is shown
+                if self.warps_uid().is_none() && summary.uid != NO_ACCOUNT {
+                    self.warps.viewing = Some(summary.uid);
+                    self.refill_import_uid();
+                }
                 // A pool the account never pulled on drops out of the tabs
                 if summary.uid == self.warps_uid().unwrap_or(summary.uid) && summary.pool(self.warps.pool).is_none() {
                     self.warps.pool = Pool::Character;
@@ -824,7 +1083,7 @@ impl Ui {
                 self.preload_warp_art();
             }
             WarpUpdate::Busy { job, what } => self.warp_busy(job, what),
-            WarpUpdate::Notice { title, detail, tone } => self.notify(title, detail, tone.is_error(), None, tx),
+            WarpUpdate::Notice(notice) => self.notify(notice.title().to_string(), notice.detail(), notice.tone().is_error(), None, tx),
             WarpUpdate::ChooseProfile { path, uid, profiles } => {
                 self.warps.choose = Some(ProfilePick { path, uid, profiles });
                 // The pick is on the warp screen's import and export page, under where backups are imported
@@ -853,7 +1112,7 @@ impl Ui {
         self.warp_command_busy(WarpCommand::UseLink(link), "Checking the link…");
     }
 
-    /// Asks for a Star Rail Station backup, then imports it into the account the tracker shows
+    /// Asks for a Star Rail Station backup, then imports it into the account typed in to import into
     pub fn import_srs(&mut self, tx: &mut Tx) {
         let options = |_| {
             FileDialogOptions {
@@ -864,6 +1123,7 @@ impl Ui {
         };
         self.warp_file(tx, Dialog::Open, options, |s, path, uid| {
             s.warps.choose = None;
+            s.view_warps_of(uid);
             s.warp_command(WarpCommand::ImportSrs { path, uid, profile: None });
         });
     }
@@ -887,8 +1147,8 @@ impl Ui {
         });
     }
 
-    /// Asks for a CSV of warps, as the export writes them, then imports it into the account the
-    /// tracker shows
+    /// Asks for a CSV of warps, as the export writes them, then imports it into the account typed
+    /// in to import into
     pub fn import_warps_csv(&mut self, tx: &mut Tx) {
         let options = |_| {
             FileDialogOptions {
@@ -898,12 +1158,14 @@ impl Ui {
             .filter("CSV files", &["csv"])
         };
         self.warp_file(tx, Dialog::Open, options, |s, path, uid| {
+            s.view_warps_of(uid);
             s.warp_command(WarpCommand::ImportCsv { path, uid });
         });
     }
 
-    /// Asks for a file for the account the tracker shows, in the dialog `options` makes for it,
-    /// then hands `then` the path picked and the account
+    /// Asks for a file, in the dialog `options` makes for the account, then hands `then` the path
+    /// picked and the account: for an import the one typed in to import into, for an export the
+    /// one the tracker shows
     fn warp_file(
         &mut self,
         tx: &mut Tx,
@@ -911,7 +1173,11 @@ impl Ui {
         options: impl FnOnce(u32) -> FileDialogOptions,
         then: impl FnOnce(&mut Ui, PathBuf, u32) + 'static,
     ) {
-        let Some(uid) = self.warps_uid() else {
+        let uid = match dialog {
+            Dialog::Open => self.import_target(),
+            Dialog::Save => self.warps_uid(),
+        };
+        let Some(uid) = uid else {
             return;
         };
         let options = options(uid);
@@ -1259,6 +1525,12 @@ impl Ui {
 }
 
 /// The warp the warp screen opens on: the one pulled on last. `None` with no pulls
+/// A UID as typed: 9 or 10 digits
+pub fn parse_uid(text: &str) -> Option<u32> {
+    let text = text.trim();
+    (matches!(text.len(), 9 | 10) && text.bytes().all(|b| b.is_ascii_digit())).then(|| text.parse().ok()).flatten()
+}
+
 fn opening_pool(summary: &Summary) -> Option<Pool> {
     summary
         .pools

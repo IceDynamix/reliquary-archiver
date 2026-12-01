@@ -120,6 +120,13 @@ pub static CHEVRON: Icon = Icon {
     body: stroked!(r#"<polyline points="9 6 15 12 9 18"/>"#),
 };
 
+/// Changes something by hand: a pencil
+pub static EDIT: Icon = Icon {
+    name: "ra-edit",
+    view: 24.0,
+    body: stroked!(r#"<path d="M15.5 5.5l3 3L8.5 18.5H5.5v-3z"/><line x1="13.5" y1="7.5" x2="16.5" y2="10.5"/>"#),
+};
+
 /// Back to the default: an arrow turning back on itself
 pub static RESET: Icon = Icon {
     name: "ra-reset",
