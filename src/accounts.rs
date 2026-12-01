@@ -1,75 +1,76 @@
 use std::collections::HashMap;
-use std::sync::Arc;
 
-use futures::lock::Mutex;
-use reliquary_archiver::export::fribbels::{OptimizerEvent, OptimizerExporter};
-use tokio::sync::broadcast;
-#[cfg(feature = "stream")]
-use tokio::task::JoinHandle;
-use tracing::info;
-#[cfg(feature = "stream")]
-use tracing::warn;
+use reliquary::network::command::GameCommand;
+use reliquary_archiver::export::fribbels::{CaptureEvent, OptimizerExporter};
+use tracing::{info, warn};
 
-// Not every build has a subscriber that looks at the uid of lifecycle events
-#[allow(dead_code)]
+/// What the capture learned about an account
 #[derive(Debug, Clone)]
-pub enum AccountEvent {
-    Discovered { uid: u32 },
-    Reconnected { uid: u32 },
-    ExporterEvent { uid: u32, event: OptimizerEvent },
+pub struct Captured {
+    pub uid: u32,
+    pub event: CaptureEvent,
+    /// The account's export was already complete, so the event changes what was exported rather
+    /// than making it up
+    pub live: bool,
 }
 
-/// Manages multiple account exporters, one per conversation.
-/// Maps conv_id -> exporter and uid -> conv_id for account tracking.
+/// The exporters of the accounts the capture sees, one per conversation.
+///
+/// Each exporter knows the uid of the account it belongs to, this keeps which conversation each
+/// account is on now.
 pub struct MultiAccountManager {
     /// All exporters indexed by conversation ID
-    exporters: HashMap<u32, Arc<Mutex<OptimizerExporter>>>,
+    exporters: HashMap<u32, OptimizerExporter>,
 
-    /// Track which conversation belongs to which account UID
+    /// The conversation each account logged in on last
     uid_to_conv: HashMap<u32, u32>,
 
-    /// Unified event channel for all account lifecycle and exporter events
-    event_tx: broadcast::Sender<AccountEvent>,
-
-    /// Task handles for exporter event forwarding (internal management)
-    #[cfg(feature = "stream")]
-    subscription_tasks: HashMap<u32, JoinHandle<()>>,
+    /// The account that logged in most recently
+    latest_uid: Option<u32>,
 }
 
 impl MultiAccountManager {
     pub fn new() -> Self {
-        let (event_tx, _) = broadcast::channel(100);
         Self {
             exporters: HashMap::new(),
             uid_to_conv: HashMap::new(),
-            event_tx,
-            #[cfg(feature = "stream")]
-            subscription_tasks: HashMap::new(),
+            latest_uid: None,
         }
     }
 
-    /// Subscribe to all account events (discoveries, reconnections, exporter events)
-    #[cfg(feature = "stream")]
-    pub fn subscribe(&self) -> broadcast::Receiver<AccountEvent> {
-        self.event_tx.subscribe()
+    /// Hands a command to the exporter of its conversation, and returns what it learned about the
+    /// account. Until the conversation's account is known there's no account to tell it of
+    pub fn read_command(&mut self, conv_id: u32, command: GameCommand) -> Vec<Captured> {
+        let exporter = self.exporters.entry(conv_id).or_default();
+        let was_initialized = exporter.is_initialized();
+        let events = exporter.read_command(command);
+        let uid = exporter.uid();
+
+        let Some(uid) = uid else {
+            if events.iter().any(|event| matches!(event, CaptureEvent::Pulled(_))) {
+                warn!("a warp was made before the account was known, it can't be kept");
+            }
+            return Vec::new();
+        };
+        let logged_in = events.iter().any(|event| matches!(event, CaptureEvent::LoggedIn));
+        if logged_in {
+            self.latest_uid = Some(uid);
+            self.register_uid(conv_id, uid);
+        }
+
+        // A login starts the export over
+        let live = was_initialized && !logged_in;
+        events.into_iter().map(|event| Captured { uid, event, live }).collect()
     }
 
-    /// Get or create an exporter for a conversation ID
-    pub fn get_or_create_exporter(&mut self, conv_id: u32) -> Arc<Mutex<OptimizerExporter>> {
-        self.exporters
-            .entry(conv_id)
-            .or_insert_with(|| Arc::new(Mutex::new(OptimizerExporter::new())))
-            .clone()
-    }
-
-    /// Register a UID for a conversation. If the UID was previously associated
-    /// with a different conversation, delete the old exporter and emit reconnection event.
-    pub fn register_uid(&mut self, conv_id: u32, uid: u32) {
-        let event = match self.uid_to_conv.insert(uid, conv_id) {
-            // Same conv_id, same UID - no-op
-            Some(old_conv_id) if old_conv_id == conv_id => return,
+    /// Notes the conversation an account logged in on. An exporter it had on another conversation
+    /// is dropped, and so is the account another conversation's exporter had before
+    fn register_uid(&mut self, conv_id: u32, uid: u32) {
+        // Another account that logged in on this conversation before has been replaced by this one
+        self.uid_to_conv.retain(|&other, &mut conv| other == uid || conv != conv_id);
+        match self.uid_to_conv.insert(uid, conv_id) {
+            Some(old_conv_id) if old_conv_id == conv_id => {}
             Some(old_conv_id) => {
-                // Same UID reconnecting on a different conversation - delete old exporter
                 info!(
                     uid,
                     old_conv = old_conv_id,
@@ -77,73 +78,60 @@ impl MultiAccountManager {
                     "account reconnected, replacing old exporter"
                 );
                 self.exporters.remove(&old_conv_id);
-                AccountEvent::Reconnected { uid }
             }
-            None => {
-                info!(uid, conv_id, "new account discovered");
-                AccountEvent::Discovered { uid }
-            }
+            None => info!(uid, conv_id, "new account discovered"),
+        }
+    }
+
+    /// The exporter of an account
+    pub fn account_exporter(&self, uid: u32) -> Option<&OptimizerExporter> {
+        self.exporters.get(self.uid_to_conv.get(&uid)?)
+    }
+
+    /// The exporter of the account that logged in most recently
+    pub fn latest_exporter(&self) -> Option<&OptimizerExporter> {
+        self.account_exporter(self.latest_uid?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use protobuf::Message;
+    use reliquary::network::command::command_id;
+    use reliquary::network::command::proto::DoGachaScRsp::DoGachaScRsp;
+    use reliquary::network::command::proto::PlayerGetTokenScRsp::PlayerGetTokenScRsp;
+
+    use super::*;
+
+    fn command(command_id: u16, proto: &impl Message) -> GameCommand {
+        let proto_data = proto.write_to_bytes().unwrap();
+        GameCommand {
+            command_id,
+            header_len: 0,
+            data_len: proto_data.len() as u32,
+            proto_header: Vec::new(),
+            proto_data,
+        }
+    }
+
+    #[test]
+    fn what_the_exporter_learns_comes_with_its_account() {
+        let mut manager = MultiAccountManager::new();
+        let pull = || command(command_id::DoGachaScRsp, &DoGachaScRsp::default());
+
+        // Nothing is known of an account before its login
+        assert!(manager.read_command(1, pull()).is_empty());
+
+        let token = PlayerGetTokenScRsp {
+            uid: 602857786,
+            ..Default::default()
         };
+        let captured = manager.read_command(1, command(command_id::PlayerGetTokenScRsp, &token));
+        assert!(matches!(captured.as_slice(), [Captured { uid: 602857786, event: CaptureEvent::LoggedIn, live: false }]));
+        assert!(manager.account_exporter(602857786).is_some());
 
-        #[cfg(feature = "stream")]
-        if let Some(exporter) = self.get_account_exporter(uid) {
-            self.spawn_exporter_subscription(uid, exporter);
-        }
-
-        self.event_tx.send(event).ok();
-    }
-
-    /// Get the exporter for a specific UID
-    pub fn get_account_exporter(&self, uid: u32) -> Option<Arc<Mutex<OptimizerExporter>>> {
-        self.uid_to_conv.get(&uid).and_then(|conv_id| self.exporters.get(conv_id)).cloned()
-    }
-
-    /// Get the exporter of any one account, for when the caller doesn't care which
-    #[cfg(feature = "gui")]
-    pub fn get_first_account_exporter(&self) -> Option<Arc<Mutex<OptimizerExporter>>> {
-        self.uid_to_conv.values().find_map(|conv_id| self.exporters.get(conv_id)).cloned()
-    }
-
-    /// Spawn a task to forward events from an exporter's channel to the manager's unified event channel
-    #[cfg(feature = "stream")]
-    fn spawn_exporter_subscription(&mut self, uid: u32, exporter: Arc<Mutex<OptimizerExporter>>) {
-        use reliquary_archiver::export::Exporter;
-        use tokio::sync::broadcast::error::RecvError;
-
-        let event_tx = self.event_tx.clone();
-
-        let task = tokio::spawn(async move {
-            let (initial_event, mut rx) = exporter.lock().await.subscribe();
-
-            // Send initial event if available
-            if let Some(event) = initial_event {
-                event_tx.send(AccountEvent::ExporterEvent { uid, event }).ok();
-            }
-
-            // Forward all subsequent events
-            loop {
-                match rx.recv().await {
-                    Ok(event) => {
-                        if event_tx.send(AccountEvent::ExporterEvent { uid, event }).is_err() {
-                            warn!(uid, "manager event channel closed");
-                            break;
-                        }
-                    }
-                    // Missing a few updates is recoverable for subscribers, losing the subscription is not
-                    Err(RecvError::Lagged(skipped)) => {
-                        warn!(uid, skipped, "exporter subscription lagged, some events were dropped");
-                    }
-                    Err(RecvError::Closed) => {
-                        warn!(uid, "exporter subscription closed");
-                        break;
-                    }
-                }
-            }
-        });
-
-        // Store task handle (abort old one if exists)
-        if let Some(old_task) = self.subscription_tasks.insert(uid, task) {
-            old_task.abort();
-        }
+        // The same account on another connection leaves the old one behind
+        manager.read_command(2, command(command_id::PlayerGetTokenScRsp, &token));
+        assert_eq!(manager.exporters.len(), 1);
     }
 }

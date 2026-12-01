@@ -5,6 +5,7 @@
 //! [kel-z's HSR-Scanner]: https://github.com/kel-z/HSR-Scanner
 
 mod converters;
+mod events;
 mod exporter;
 mod handlers;
 mod models;
@@ -12,5 +13,6 @@ mod models;
 mod tests;
 mod utils;
 
+pub use events::{CaptureEvent, OptimizerEvent, Pull, PulledItem};
 pub use exporter::OptimizerExporter;
 pub use models::*;
