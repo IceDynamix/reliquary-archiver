@@ -29,8 +29,8 @@ pub struct Services {
     settings_file: SettingsFile,
     /// Updates were turned off from the command line
     no_update: bool,
-    /// Kept for as long as the app runs, dropping it removes the icon
-    _tray: Option<rune::Tray>,
+    /// The system tray icon
+    pub(super) tray: Option<super::AppTray>,
 }
 
 /// What [`Services::start`] starts from, besides the window
@@ -41,8 +41,8 @@ pub struct Start {
     pub settings_file: SettingsFile,
     /// The port the WebSocket server opens first
     pub ws_port: u16,
-    /// The system tray icon, kept for as long as the app runs
-    pub tray: Option<rune::Tray>,
+    /// The system tray icon
+    pub tray: Option<super::AppTray>,
     /// Capturing needs administrator rights the app doesn't have, so it won't start
     pub needs_admin: bool,
     /// Updates were turned off from the command line
@@ -107,7 +107,7 @@ impl Services {
             port_tx,
             settings_file,
             no_update: no_update || std::env::var("NO_SELF_UPDATE").is_ok_and(|v| v == "1"),
-            _tray: tray,
+            tray,
         }
     }
 
