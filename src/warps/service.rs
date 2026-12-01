@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
 use reliquary_archiver::export::database::get_database;
+use reliquary_archiver::export::fribbels::CaptureEvent;
 use tokio::runtime::Handle;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
@@ -26,7 +27,8 @@ use super::reconcile::{LiveKey, group_live, group_requests};
 use super::srs::{self, Profile};
 use super::stats::{PoolStats, RecentPull, pool_stats, recorded_outcomes};
 use super::store::{AccountState, KeyOrigin, Store, StoredKey};
-use super::{Pool, Pull, Sources, WarpEvent, csv, hour_of, shift};
+use super::{Pool, Pull, Sources, csv, hour_of, shift};
+use crate::accounts::Captured;
 
 /// The game's history is filled in an hour at a time, the hour a pull's id names: its pulls show
 /// up once that hour is over and the batch that publishes it ran. This is how long after the hour
@@ -67,7 +69,8 @@ fn next_look(pulled: Timestamp, now: Timestamp) -> Timestamp {
 }
 
 pub enum Command {
-    Event(WarpEvent),
+    /// What the capture learned about an account. Its warps, the authkey and the banners are kept
+    Capture(Captured),
     /// Fetch the account's history now
     Sync(u32),
     /// Look for an authkey in the game's web cache
@@ -365,34 +368,29 @@ impl Worker {
 
     async fn handle_command(&mut self, command: Command) {
         match command {
-            Command::Event(WarpEvent::Pulled(request)) => {
-                let db = get_database();
-                match self.store.record_live(&request, |item| db.warp_item_rarity(item).unwrap_or(3)) {
+            Command::Capture(Captured { uid, event, .. }) => match event {
+                CaptureEvent::Pulled(request) => match self.store.record_live(uid, &request) {
                     Ok(true) => {
-                        info!(
-                            uid = request.uid,
-                            gacha_id = request.gacha_id,
-                            pulls = request.items.len(),
-                            "kept a warp"
-                        );
-                        self.schedule(request.uid);
+                        info!(uid, gacha_id = request.gacha_id, pulls = request.items.len(), "kept a warp");
+                        self.schedule(uid);
                         self.report_accounts();
-                        self.show(request.uid);
+                        self.show(uid);
                     }
                     Ok(false) => {}
                     Err(e) => error!(%e, "couldn't keep a warp"),
+                },
+                CaptureEvent::WarpAuthkey(authkey) => {
+                    info!(uid, "the game handed out a warp history authkey");
+                    let key = HistoryKey::for_account(uid, authkey.0);
+                    self.use_key(uid, &key, KeyOrigin::Capture).await;
                 }
-            }
-            Command::Event(WarpEvent::Authkey { uid, authkey }) => {
-                info!(uid, "the game handed out a warp history authkey");
-                let key = HistoryKey::for_account(uid, authkey);
-                self.use_key(uid, &key, KeyOrigin::Capture).await;
-            }
-            Command::Event(WarpEvent::Banners { banners }) => {
-                if let Err(e) = self.store.save_banners(&banners) {
-                    warn!(%e, "couldn't keep the banners");
+                CaptureEvent::Banners(banners) => {
+                    if let Err(e) = self.store.save_banners(&banners) {
+                        warn!(%e, "couldn't keep the banners");
+                    }
                 }
-            }
+                _ => {}
+            },
             Command::Sync(uid) => self.sync(uid, SyncKind::Asked).await,
             Command::FindCachedKey => match blocking(super::authkey::from_game_cache).await {
                 Ok(key) => self.adopt_key(key, KeyOrigin::Cache).await,
@@ -1002,7 +1000,7 @@ mod tests {
     }
 
     use super::*;
-    use crate::warps::LiveRequest;
+    use reliquary_archiver::export::fribbels;
     use crate::warps::stats::{Featured, RateUps};
 
     #[tokio::test]
@@ -1174,14 +1172,20 @@ mod tests {
         const UID: u32 = 801234567;
         let mut store = Store::open_in_memory().unwrap();
         for (gacha_id, items) in [(1001, vec![20000]), (2142, vec![20000, 20001])] {
-            let request = LiveRequest {
-                uid: UID,
+            let request = fribbels::Pull {
                 gacha_id,
                 request_no: None,
-                items,
                 captured_at: crate::warps::from_second(1_700_000_000),
+                banner: None,
+                items: items
+                    .into_iter()
+                    .map(|item_id| fribbels::PulledItem {
+                        item_id,
+                        rarity: Some(3),
+                    })
+                    .collect(),
             };
-            store.record_live(&request, |_| 3).unwrap();
+            store.record_live(UID, &request).unwrap();
         }
         let summary = summary(&store, UID, crate::warps::from_second(1_700_000_100)).unwrap();
         assert_eq!((summary.total, summary.requests), (3, 2));
