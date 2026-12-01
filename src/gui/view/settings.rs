@@ -1,13 +1,14 @@
 //! The settings sheet. Every change applies and saves at once, except the port, which is only
 //! saved once the server could open it.
 
-use rune::{Color, Cx, Drag, El, ScrollSpec, Tx, col, el, row, text};
+use rune::{Color, Cx, Drag, El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{ControlSize, SegmentedControl, Switch, TextInput};
 
 use super::parts::{Pill, Sheet, TileLook, kicker, pill, sheet, submit_on_enter, tile};
 use crate::gui::background::Grab;
 use crate::gui::background::preview::Stage;
-use crate::gui::settings::{Accent, Anchor, BackgroundFill, ImageFit, ThemeMode};
+use crate::gui::icons;
+use crate::gui::settings::{Accent, Anchor, BackgroundFill, ImageFit, Settings, ThemeMode};
 use crate::gui::state::{Panel, Ui, Update};
 use crate::gui::theme::{self, Theme};
 
@@ -355,14 +356,17 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
     let fit = FITS.iter().position(|(fit, _)| *fit == s.settings.image_fit);
     let opacity = s.settings.background_opacity;
     let zoom = s.settings.background_zoom;
+    let defaults = Settings::default();
     let zoom = slider_row(
         "zoom",
         "Zoom",
         zoom_along(zoom),
         percent(zoom),
+        (zoom != defaults.background_zoom).then(|| percent(defaults.background_zoom)),
         |s, along| s.set_background_zoom(zoom_at(along)),
         // A step is a tenth of the image's fit
         |s, delta| s.set_background_zoom(s.settings.background_zoom + delta * 0.1),
+        |s| s.set_background_zoom(Settings::default().background_zoom),
         t,
     );
     let opacity = slider_row(
@@ -370,8 +374,10 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
         "Opacity",
         opacity,
         percent(opacity),
+        (opacity != defaults.background_opacity).then(|| percent(defaults.background_opacity)),
         |s, along| s.set_background_opacity(along),
         |s, delta| s.set_background_opacity(s.settings.background_opacity + delta * 0.05),
+        |s| s.set_background_opacity(Settings::default().background_opacity),
         t,
     );
     // Side by side when there's room for both
@@ -398,25 +404,63 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
             t,
         ))
         .child(sliders)
+        .child(toggle(
+            "background-vignette",
+            "Fade top and bottom",
+            Some("Darkens the image behind the header and footer so they stay readable."),
+            s.settings.background_vignette,
+            |s| s.settings_mut(|settings| settings.background_vignette = !settings.background_vignette),
+            t,
+        ))
         .children(fill_picker(s, room, t))
 }
 
-/// A setting's name, its [`slider`], and its value
+/// A setting's name, its [`slider`], its value, and a button back to the default (`default`, in
+/// words) when it's been changed
+#[allow(clippy::too_many_arguments)]
 fn slider_row(
     key: &str,
     name: &str,
     along: f32,
     value: String,
+    default: Option<String>,
     set: impl Fn(&mut Ui, f32) + 'static,
     step: impl Fn(&mut Ui, f32) + 'static,
+    reset: impl Fn(&mut Ui) + 'static,
     t: &Theme,
 ) -> El {
+    // The button's room is kept when it's hidden, so the slider doesn't jump
+    const RESET: f32 = 24.0;
+    let reset = match default {
+        Some(default) => {
+            let name = format!("Reset {} to {default}", name.to_lowercase());
+            el().key(format!("{key}-reset"))
+                .role("button")
+                .label(&name)
+                .help(&name)
+                .focusable(true)
+                .size(RESET, RESET)
+                .radius(RESET / 2.0)
+                .center()
+                .hover(t.text.alpha(0.08))
+                .cursor(rune::Cursor::Pointer)
+                .on_press(reset)
+                .child(icon(&icons::RESET, 14.0).color(t.muted))
+        }
+        None => el().size(RESET, RESET),
+    };
     row()
         .gap(12.0)
         .center_y()
         .child(text(name).font(theme::BODY).color(t.text).w(64.0))
         .child(slider(key, &format!("Background {}", name.to_lowercase()), along, set, step, t).grow(1.0))
-        .child(text(value).key(format!("{key}-value")).font(theme::LABEL).color(t.muted).w(44.0))
+        .child(
+            row()
+                .gap(2.0)
+                .center_y()
+                .child(text(value).key(format!("{key}-value")).font(theme::LABEL).color(t.muted).w(44.0))
+                .child(reset),
+        )
 }
 
 fn percent(share: f32) -> String {
