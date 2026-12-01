@@ -3,6 +3,7 @@ use reliquary::network::command::proto::AvatarPathData::AvatarPathData;
 use reliquary::network::command::proto::ConfirmRelicBoxScRsp::ConfirmRelicBoxScRsp;
 use reliquary::network::command::proto::DoGachaScRsp::DoGachaScRsp;
 use reliquary::network::command::proto::Equipment::Equipment as ProtoLightCone;
+use reliquary::network::command::proto::GetAuthkeyScRsp::GetAuthkeyScRsp;
 use reliquary::network::command::proto::GetAvatarDataScRsp::GetAvatarDataScRsp;
 use reliquary::network::command::proto::GetBagScRsp::GetBagScRsp;
 use reliquary::network::command::proto::GetGachaInfoScRsp::GetGachaInfoScRsp;
@@ -17,7 +18,7 @@ use reliquary::network::command::proto::SetAvatarEnhancedIdScRsp::SetAvatarEnhan
 use tracing::{debug, info, warn};
 
 use super::OptimizerExporter;
-use crate::export::gacha::banner_rate_up;
+use crate::export::gacha::{Authkey, Banner, WARP_HISTORY_APP};
 use crate::export::database::Database;
 use crate::export::fribbels::converters::*;
 use crate::export::fribbels::events::{CaptureEvent, Pull, PulledItem};
@@ -233,25 +234,40 @@ impl OptimizerExporter {
         Some(CaptureEvent::CharactersChanged(vec![character.clone()]))
     }
 
-    pub(super) fn handle_gacha_info(&mut self, gacha_info: GetGachaInfoScRsp) {
-        for banner in gacha_info.gacha_info_list {
-            let rate_up_item_list = banner_rate_up(&banner);
+    /// The banners that are up, sent when the warp screen opens
+    pub(super) fn handle_gacha_info(&mut self, gacha_info: GetGachaInfoScRsp) -> CaptureEvent {
+        let banners: Vec<Banner> = gacha_info.gacha_info_list.iter().map(Banner::from_proto).collect();
+        for banner in &banners {
             let banner_type = match banner.gacha_id {
                 STANDARD_BANNER => BannerType::Standard,
-                _ if rate_up_item_list.iter().any(|&item_id| self.database.is_light_cone(item_id)) => BannerType::LightCone,
+                _ if banner.rate_up.iter().any(|&item_id| self.database.is_light_cone(item_id)) => BannerType::LightCone,
                 _ => BannerType::Character,
             };
 
             self.banners.insert(banner.gacha_id, BannerInfo {
-                rate_up_item_list,
+                rate_up_item_list: banner.rate_up.clone(),
                 banner_type,
             });
         }
+        CaptureEvent::Banners(banners)
+    }
+
+    /// The authkey the game asks for when its warp history page opens. It asks for others, for its
+    /// surveys at login for one, which aren't the warp history's
+    pub(super) fn handle_authkey(&mut self, response: GetAuthkeyScRsp) -> Option<CaptureEvent> {
+        if response.retcode != 0 || response.auth_appid != WARP_HISTORY_APP || response.authkey.is_empty() {
+            return None;
+        }
+        Some(CaptureEvent::WarpAuthkey(Authkey(response.authkey)))
     }
 
     /// The pull, with what's known of its banner and items. The optimizer only gets a pity from it
     /// with all of that known
-    pub(super) fn handle_gacha(&mut self, gacha: DoGachaScRsp) -> CaptureEvent {
+    pub(super) fn handle_gacha(&mut self, gacha: DoGachaScRsp) -> Option<CaptureEvent> {
+        // A refused request pulled nothing
+        if gacha.retcode != 0 || gacha.gacha_item_list.is_empty() {
+            return None;
+        }
         let banner = self.banners.get(&gacha.gacha_id).cloned();
         if banner.is_none() {
             warn!(gacha_id = gacha.gacha_id, "gacha info not found, the optimizer won't get this pull's pity");
@@ -268,11 +284,15 @@ impl OptimizerExporter {
                 PulledItem { item_id, rarity }
             })
             .collect();
-        CaptureEvent::Pulled(Pull {
+        Some(CaptureEvent::Pulled(Pull {
             gacha_id: gacha.gacha_id,
+            // The response carries the counter the account's next warp request will send, one more
+            // than this request's
+            request_no: gacha.next_gacha_random.checked_sub(1),
+            captured_at: jiff::Timestamp::now(),
             banner,
             items,
-        })
+        }))
     }
 
     /// The response lists every relic the event has given so far
