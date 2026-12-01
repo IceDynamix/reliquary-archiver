@@ -10,13 +10,15 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use jiff::{SignedDuration, Timestamp};
+use reliquary_archiver::export::fribbels;
+use reliquary_archiver::export::gacha::Banner;
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use super::api::HistoryKey;
 use super::reconcile::{self, LiveRow};
 use super::stats::{Featured, RateUps};
-use super::{BannerInfo, LiveRequest, Pool, Pull, Sources, from_second};
+use super::{Pool, Pull, Sources, from_second};
 
 /// Where the database lives
 pub fn default_path() -> Option<PathBuf> {
@@ -247,15 +249,16 @@ impl Store {
         rows.filter_map(Result::transpose).collect()
     }
 
-    /// Keeps a request the capture saw. Seeing the same request again changes nothing.
-    /// `rarity` gives an item's star rating
-    pub fn record_live(&mut self, request: &LiveRequest, rarity: impl Fn(u32) -> u8) -> rusqlite::Result<bool> {
+    /// Keeps a warp request the capture saw the account `uid` make. Seeing the same request again
+    /// changes nothing. An item the game data doesn't know is kept as a 3 star until the history
+    /// gives its rarity
+    pub fn record_live(&mut self, uid: u32, request: &fribbels::Pull) -> rusqlite::Result<bool> {
         let Some(pool) = Pool::from_gacha_id(request.gacha_id) else {
             return Ok(false);
         };
         let tx = self.conn.transaction()?;
         let time = request.captured_at.as_second();
-        let first_item = request.items.first().copied().unwrap_or_default();
+        let first_item = request.items.first().map_or(0, |item| item.item_id);
 
         // The counter only ever goes up. A request at or below it that isn't one already kept means
         // the counter can't be trusted: it's kept without it, rather than taken for a kept one
@@ -264,21 +267,21 @@ impl Store {
             let again: bool = tx.query_row(
                 "SELECT EXISTS (SELECT 1 FROM pulls WHERE uid = ?1 AND request_no = ?2 AND batch_index = 0
                  AND gacha_id = ?3 AND item_id = ?4 AND ABS(time - ?5) < ?6)",
-                params![request.uid, n, request.gacha_id, first_item, time, SAME_REQUEST_WITHIN.as_secs()],
+                params![uid, n, request.gacha_id, first_item, time, SAME_REQUEST_WITHIN.as_secs()],
                 |row| row.get(0),
             )?;
             if again {
                 return Ok(false);
             }
             let counter: Option<u32> = tx
-                .query_row("SELECT request_counter FROM accounts WHERE uid = ?1", [request.uid], |row| {
+                .query_row("SELECT request_counter FROM accounts WHERE uid = ?1", [uid], |row| {
                     row.get(0)
                 })
                 .optional()?
                 .flatten();
             if counter.is_some_and(|counter| n <= counter) {
                 tracing::warn!(
-                    uid = request.uid,
+                    uid = uid,
                     n,
                     ?counter,
                     "the warp request counter went back, keeping the request without it"
@@ -292,7 +295,7 @@ impl Store {
             let seen: bool = tx.query_row(
                 "SELECT EXISTS (SELECT 1 FROM pulls
                  WHERE uid = ?1 AND gacha_id = ?2 AND time = ?3 AND request_no IS NULL AND sources & ?4 != 0)",
-                params![request.uid, request.gacha_id, time, Sources::LIVE.bits()],
+                params![uid, request.gacha_id, time, Sources::LIVE.bits()],
                 |row| row.get(0),
             )?;
             if seen {
@@ -303,19 +306,19 @@ impl Store {
             tx.execute(
                 "INSERT INTO accounts (uid, request_counter) VALUES (?1, ?2)
                  ON CONFLICT (uid) DO UPDATE SET request_counter = ?2",
-                params![request.uid, n],
+                params![uid, n],
             )?;
         }
-        for (index, &item) in request.items.iter().enumerate() {
+        for (index, item) in request.items.iter().enumerate() {
             tx.execute(
                 "INSERT INTO pulls (uid, pool, gacha_id, item_id, rarity, time, request_no, batch_index, sources)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
-                    request.uid,
+                    uid,
                     pool.gacha_type(),
                     request.gacha_id,
-                    item,
-                    rarity(item),
+                    item.item_id,
+                    item.rarity.unwrap_or(3),
                     time,
                     request_no,
                     index as u8,
@@ -457,7 +460,7 @@ impl Store {
     }
 
     /// Keeps what banners feature. A banner's list from the game replaces one pieced together
-    pub fn save_banners(&mut self, banners: &[BannerInfo]) -> rusqlite::Result<()> {
+    pub fn save_banners(&mut self, banners: &[Banner]) -> rusqlite::Result<()> {
         let tx = self.conn.transaction()?;
         for banner in banners {
             tx.execute(
@@ -500,14 +503,14 @@ impl Store {
     }
 
     /// Banners the game described that are running at `now`
-    pub fn running_banners(&self, now: Timestamp) -> rusqlite::Result<Vec<BannerInfo>> {
+    pub fn running_banners(&self, now: Timestamp) -> rusqlite::Result<Vec<Banner>> {
         let mut statement = self.conn.prepare(
             "SELECT gacha_id, rate_up, begin, end FROM banners
              WHERE begin IS NOT NULL AND begin <= ?1 AND (end = 0 OR end > ?1) ORDER BY gacha_id",
         )?;
         statement
             .query_map([now.as_second()], |row| {
-                Ok(BannerInfo {
+                Ok(Banner {
                     gacha_id: row.get(0)?,
                     rate_up: serde_json::from_str(&row.get::<_, String>(1)?).unwrap_or_default(),
                     begin: from_second(row.get(2)?),
@@ -605,23 +608,30 @@ mod tests {
         }
     }
 
-    fn live(request_no: u32, gacha_id: u32, items: Vec<u32>, time: i64) -> LiveRequest {
-        LiveRequest {
-            uid: UID,
+    /// A request the capture saw, of 3 stars
+    fn live(request_no: u32, gacha_id: u32, items: Vec<u32>, time: i64) -> fribbels::Pull {
+        fribbels::Pull {
             gacha_id,
             request_no: Some(request_no),
-            items,
             captured_at: from_second(time),
+            banner: None,
+            items: items
+                .into_iter()
+                .map(|item_id| fribbels::PulledItem {
+                    item_id,
+                    rarity: Some(3),
+                })
+                .collect(),
         }
     }
 
     #[test]
     fn live_pulls_get_their_ids_when_the_history_catches_up() {
         let mut store = Store::open_in_memory().unwrap();
-        assert!(store.record_live(&live(1576, 2142, vec![20011], 1000), |_| 3).unwrap());
-        assert!(store.record_live(&live(1577, 1001, vec![20000], 1010), |_| 3).unwrap());
+        assert!(store.record_live(UID, &live(1576, 2142, vec![20011], 1000)).unwrap());
+        assert!(store.record_live(UID, &live(1577, 1001, vec![20000], 1010)).unwrap());
         // Seeing a request twice keeps it once
-        assert!(!store.record_live(&live(1577, 1001, vec![20000], 1010), |_| 3).unwrap());
+        assert!(!store.record_live(UID, &live(1577, 1001, vec![20000], 1010)).unwrap());
         assert_eq!(store.unconfirmed(UID).unwrap(), 2);
 
         let merged = store
@@ -655,24 +665,24 @@ mod tests {
     #[test]
     fn a_counter_that_goes_back_is_not_taken_for_a_kept_request() {
         let mut store = Store::open_in_memory().unwrap();
-        assert!(store.record_live(&live(1576, 2142, vec![20011], 1000), |_| 3).unwrap());
+        assert!(store.record_live(UID, &live(1576, 2142, vec![20011], 1000)).unwrap());
         // The same number on another banner, much later: the counter started over
         assert!(
             store
-                .record_live(&live(1576, 1001, vec![20000], 1000 + 2 * SAME_REQUEST_WITHIN.as_secs()), |_| 3)
+                .record_live(UID, &live(1576, 1001, vec![20000], 1000 + 2 * SAME_REQUEST_WITHIN.as_secs()))
                 .unwrap()
         );
         // And lower than the last one
         assert!(
             store
-                .record_live(&live(12, 1001, vec![20001], 1000 + 3 * SAME_REQUEST_WITHIN.as_secs()), |_| 3)
+                .record_live(UID, &live(12, 1001, vec![20001], 1000 + 3 * SAME_REQUEST_WITHIN.as_secs()))
                 .unwrap()
         );
         assert_eq!(store.unconfirmed(UID).unwrap(), 3);
         // The counter stays where it was
         assert_eq!(store.account(UID).unwrap().request_counter, Some(1576));
         // The first request again is still kept once
-        assert!(!store.record_live(&live(1576, 2142, vec![20011], 1005), |_| 3).unwrap());
+        assert!(!store.record_live(UID, &live(1576, 2142, vec![20011], 1005)).unwrap());
     }
 
     #[test]
@@ -692,9 +702,9 @@ mod tests {
     #[test]
     fn live_pulls_the_history_never_recognized_are_dropped() {
         let mut store = Store::open_in_memory().unwrap();
-        store.record_live(&live(1, 1001, vec![20000], 1000), |_| 3).unwrap();
-        store.record_live(&live(2, 2142, vec![20011], 1000), |_| 3).unwrap();
-        store.record_live(&live(3, 1001, vec![20001], 9000), |_| 3).unwrap();
+        store.record_live(UID, &live(1, 1001, vec![20000], 1000)).unwrap();
+        store.record_live(UID, &live(2, 2142, vec![20011], 1000)).unwrap();
+        store.record_live(UID, &live(3, 1001, vec![20001], 9000)).unwrap();
         // Only the pools synced, and only what's older than the history
         assert_eq!(store.drop_stale_live(UID, &[Pool::Standard], from_second(5000)).unwrap(), 1);
         assert_eq!(store.unconfirmed(UID).unwrap(), 2);
@@ -743,7 +753,7 @@ mod tests {
         });
         store.add_rate_ups(&from_backup).unwrap();
         store
-            .save_banners(&[BannerInfo {
+            .save_banners(&[Banner {
                 gacha_id: 2142,
                 begin: from_second(1),
                 end: Some(from_second(2)),
@@ -759,12 +769,12 @@ mod tests {
     #[test]
     fn a_request_without_a_counter_is_kept_once() {
         let mut store = Store::open_in_memory().unwrap();
-        let request = LiveRequest {
+        let request = fribbels::Pull {
             request_no: None,
             ..live(0, 1001, vec![20000, 20001], 1010)
         };
-        assert!(store.record_live(&request, |_| 3).unwrap());
-        assert!(!store.record_live(&request, |_| 3).unwrap());
+        assert!(store.record_live(UID, &request).unwrap());
+        assert!(!store.record_live(UID, &request).unwrap());
         assert_eq!(store.unconfirmed(UID).unwrap(), 2);
     }
 
@@ -794,7 +804,7 @@ mod tests {
                  BEGIN SELECT RAISE(ABORT, 'refused'); END",
             )
             .unwrap();
-        let banner = |gacha_id| BannerInfo {
+        let banner = |gacha_id| Banner {
             gacha_id,
             begin: from_second(1),
             end: Some(from_second(2)),
@@ -815,12 +825,12 @@ mod tests {
     #[test]
     fn live_requests_without_a_counter_on_different_banners_in_one_second_stay_apart() {
         let mut store = Store::open_in_memory().unwrap();
-        let unnumbered = |gacha_id, item| LiveRequest {
+        let unnumbered = |gacha_id, item| fribbels::Pull {
             request_no: None,
             ..live(0, gacha_id, vec![item], 1000)
         };
-        assert!(store.record_live(&unnumbered(1001, 20000), |_| 3).unwrap());
-        assert!(store.record_live(&unnumbered(2142, 20000), |_| 3).unwrap());
+        assert!(store.record_live(UID, &unnumbered(1001, 20000)).unwrap());
+        assert!(store.record_live(UID, &unnumbered(2142, 20000)).unwrap());
         let merged = store
             .merge_history(
                 UID,

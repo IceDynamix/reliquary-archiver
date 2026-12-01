@@ -149,6 +149,11 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
         for event in session.handle_packet(packet).await {
             match event {
                 SessionEvent::Capture(captured) => {
+                    #[cfg(feature = "warps")]
+                    if let Some(warps) = &warps {
+                        warps.send(WarpCommand::Capture(captured.clone()));
+                    }
+
                     #[cfg(feature = "stream")]
                     if let Some((selected, captures)) = &stream {
                         if matches!(captured.event, CaptureEvent::LoggedIn) {
@@ -170,12 +175,6 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
                         "This game version is not supported yet. It usually takes a few days for Reliquary Archiver to get updated for new versions. Please try again at a later point."
                     );
                     break 'recv;
-                }
-                #[cfg(feature = "warps")]
-                SessionEvent::Warp(event) => {
-                    if let Some(warps) = &warps {
-                        warps.send(WarpCommand::Event(event));
-                    }
                 }
                 _ => {}
             }
