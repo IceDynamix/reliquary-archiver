@@ -77,7 +77,7 @@ fn pull(item_ids: &[u32]) -> DoGachaScRsp {
 /// An exporter that knows a banner featuring `rate_up`
 fn exporter_with_banner(rate_up: &[u32]) -> OptimizerExporter {
     let mut exporter = OptimizerExporter::new();
-    exporter.handle_gacha_info(GetGachaInfoScRsp {
+    let _ = exporter.handle_gacha_info(GetGachaInfoScRsp {
         gacha_info_list: vec![GachaInfo {
             gacha_id: CHARACTER_BANNER,
             prize_item_list: rate_up.to_vec(),
@@ -218,7 +218,7 @@ fn player_sync_updates_and_deletes_relics() {
 fn gacha_pity_follows_the_pulled_rarities() {
     let mut exporter = exporter_with_banner(&[HIMEKO]);
 
-    let Some(OptimizerEvent::GachaResult(result)) = sent(exporter.handle_gacha(pull(&[ARROWS, ARROWS, MARCH_7TH, ARROWS]))) else {
+    let Some(OptimizerEvent::GachaResult(result)) = sent(exporter.handle_gacha(pull(&[ARROWS, ARROWS, MARCH_7TH, ARROWS])).unwrap()) else {
         panic!("expected a gacha result");
     };
 
@@ -231,7 +231,7 @@ fn gacha_pity_follows_the_pulled_rarities() {
         set_guarantee: true
     }));
 
-    let Some(OptimizerEvent::GachaResult(result)) = sent(exporter.handle_gacha(pull(&[HIMEKO]))) else {
+    let Some(OptimizerEvent::GachaResult(result)) = sent(exporter.handle_gacha(pull(&[HIMEKO])).unwrap()) else {
         panic!("expected a gacha result");
     };
     assert!(matches!(result.pity_5, PityUpdate::ResetPity {
@@ -244,7 +244,7 @@ fn gacha_pity_follows_the_pulled_rarities() {
 fn a_featured_4_star_sets_no_guarantee() {
     let mut exporter = exporter_with_banner(&[ASTA, HIMEKO]);
 
-    let Some(OptimizerEvent::GachaResult(result)) = sent(exporter.handle_gacha(pull(&[ARROWS, ASTA]))) else {
+    let Some(OptimizerEvent::GachaResult(result)) = sent(exporter.handle_gacha(pull(&[ARROWS, ASTA])).unwrap()) else {
         panic!("expected a gacha result");
     };
     assert!(matches!(result.pity_4, PityUpdate::ResetPity {
@@ -256,7 +256,7 @@ fn a_featured_4_star_sets_no_guarantee() {
 #[test]
 fn a_pull_with_an_unknown_item_is_kept_but_sends_no_pity() {
     let mut exporter = exporter_with_banner(&[HIMEKO]);
-    let event = exporter.handle_gacha(pull(&[ARROWS, 999_999]));
+    let event = exporter.handle_gacha(pull(&[ARROWS, 999_999])).unwrap();
     assert!(matches!(&event, CaptureEvent::Pulled(pull) if pull.items.len() == 2 && pull.items[1].rarity.is_none()));
     assert!(sent(event).is_none());
 }
@@ -264,7 +264,7 @@ fn a_pull_with_an_unknown_item_is_kept_but_sends_no_pity() {
 #[test]
 fn a_pull_on_an_unknown_banner_is_kept_but_sends_no_pity() {
     let mut exporter = OptimizerExporter::new();
-    let event = exporter.handle_gacha(pull(&[ARROWS]));
+    let event = exporter.handle_gacha(pull(&[ARROWS])).unwrap();
     assert!(matches!(&event, CaptureEvent::Pulled(pull) if pull.banner.is_none()));
     assert!(sent(event).is_none());
 }
@@ -272,7 +272,7 @@ fn a_pull_on_an_unknown_banner_is_kept_but_sends_no_pity() {
 #[test]
 fn light_cone_banner_is_recognized_by_its_items() {
     let mut exporter = OptimizerExporter::new();
-    exporter.handle_gacha_info(GetGachaInfoScRsp {
+    let _ = exporter.handle_gacha_info(GetGachaInfoScRsp {
         gacha_info_list: vec![GachaInfo {
             gacha_id: CHARACTER_BANNER,
             prize_item_list: vec![ARROWS],
@@ -309,7 +309,7 @@ fn relic_recon_list_replaces_what_was_known() {
 #[test]
 fn banner_without_prizes_does_not_panic() {
     let mut exporter = OptimizerExporter::new();
-    exporter.handle_gacha_info(GetGachaInfoScRsp {
+    let _ = exporter.handle_gacha_info(GetGachaInfoScRsp {
         gacha_info_list: vec![GachaInfo {
             gacha_id: CHARACTER_BANNER,
             ..Default::default()
@@ -317,4 +317,65 @@ fn banner_without_prizes_does_not_panic() {
         ..Default::default()
     });
     assert!(matches!(exporter.banners[&CHARACTER_BANNER].banner_type, BannerType::Character));
+}
+
+#[test]
+fn a_pull_carries_its_request_counter() {
+    let mut exporter = OptimizerExporter::new();
+    let mut gacha = pull(&[ARROWS, HIMEKO]);
+    gacha.next_gacha_random = 1577;
+    let Some(CaptureEvent::Pulled(pull)) = exporter.handle_gacha(gacha) else {
+        panic!("expected a pull");
+    };
+    assert_eq!((pull.gacha_id, pull.request_no), (CHARACTER_BANNER, Some(1576)));
+    assert_eq!(pull.items.iter().map(|item| item.item_id).collect::<Vec<_>>(), [ARROWS, HIMEKO]);
+
+    // A refused request pulled nothing
+    assert!(exporter.handle_gacha(pull_with_retcode(1)).is_none());
+}
+
+fn pull_with_retcode(retcode: u32) -> DoGachaScRsp {
+    DoGachaScRsp {
+        retcode,
+        ..pull(&[ARROWS])
+    }
+}
+
+#[test]
+fn only_the_warp_history_authkey_is_read() {
+    use reliquary::network::command::proto::GetAuthkeyScRsp::GetAuthkeyScRsp;
+
+    let mut exporter = OptimizerExporter::new();
+    let authkey = |auth_appid: &str| GetAuthkeyScRsp {
+        auth_appid: auth_appid.into(),
+        authkey: "key".into(),
+        ..Default::default()
+    };
+    assert!(matches!(
+        exporter.handle_authkey(authkey(crate::export::gacha::WARP_HISTORY_APP)),
+        Some(CaptureEvent::WarpAuthkey(key)) if key.0 == "key"
+    ));
+    // The game asks for one for its surveys at login too
+    assert!(exporter.handle_authkey(authkey("webview_survey")).is_none());
+}
+
+#[test]
+fn banners_are_read_with_their_rate_ups() {
+    let mut exporter = OptimizerExporter::new();
+    let CaptureEvent::Banners(banners) = exporter.handle_gacha_info(GetGachaInfoScRsp {
+        gacha_info_list: vec![GachaInfo {
+            gacha_id: 2142,
+            begin_time: 1794349800,
+            end_time: 1797969600,
+            prize_item_list: vec![1511, 1009, 1110, 1207],
+            ..Default::default()
+        }],
+        ..Default::default()
+    }) else {
+        panic!("expected the banners");
+    };
+    assert_eq!(banners.len(), 1);
+    assert_eq!(banners[0].rate_up, [1009, 1110, 1207, 1511]);
+    // The exporter keeps them for its own gacha results
+    assert_eq!(exporter.banners()[&2142].rate_up_item_list, [1009, 1110, 1207, 1511]);
 }

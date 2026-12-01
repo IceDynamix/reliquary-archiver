@@ -10,6 +10,7 @@ use serde::Serialize;
 use serde_with::{DisplayFromStr, serde_as};
 
 use super::models::*;
+use crate::export::gacha::{Authkey, Banner};
 
 /// Writes [`CaptureEvent`], [`OptimizerEvent`] and [`OptimizerEvent::project`] from a table of
 /// facts, one per line, each ending in `;`:
@@ -107,12 +108,20 @@ capture_events! {
     /// Light cones gone, by unique id
     LightConesDeleted(Vec<u32>) => DeleteLightCones #[serde_as(as = "&Vec<DisplayFromStr>")];
     RelicBox(RelicBoxEvent) => RelicBox;
+    /// The banners that are up, sent when the warp screen opens
+    Banners(Vec<Banner>) => internal;
+    /// The authkey the warp history opens with: never sent to clients, it reads the account's history
+    WarpAuthkey(Authkey) => internal;
 }
 
 /// One warp request: a single pull or a ten-pull
 #[derive(Debug, Clone)]
 pub struct Pull {
     pub gacha_id: u32,
+    /// The account's warp request counter, sent with the request
+    pub request_no: Option<u32>,
+    /// When the capture saw it, on this computer's clock
+    pub captured_at: jiff::Timestamp,
     /// What the banner features and what kind it is, when the capture saw the banner
     pub banner: Option<BannerInfo>,
     /// What was pulled, in the order the game listed it
@@ -166,6 +175,8 @@ mod tests {
     fn the_wire_format_stays_the_same() {
         let pull = Pull {
             gacha_id: 2142,
+            request_no: Some(1576),
+            captured_at: jiff::Timestamp::UNIX_EPOCH,
             banner: Some(BannerInfo {
                 rate_up_item_list: vec![1511],
                 banner_type: BannerType::Character,
@@ -235,9 +246,17 @@ mod tests {
     }
 
     #[test]
+    fn what_the_warp_tracker_reads_stays_off_the_wire() {
+        assert!(OptimizerEvent::project(&CaptureEvent::WarpAuthkey(Authkey("key".into()))).is_none());
+        assert!(OptimizerEvent::project(&CaptureEvent::Banners(Vec::new())).is_none());
+    }
+
+    #[test]
     fn a_pull_without_the_banner_or_a_rarity_sends_no_pity() {
         let pull = |banner: bool, rarity| Pull {
             gacha_id: 2142,
+            request_no: None,
+            captured_at: jiff::Timestamp::UNIX_EPOCH,
             banner: banner.then(|| BannerInfo {
                 rate_up_item_list: vec![1511],
                 banner_type: BannerType::Character,
