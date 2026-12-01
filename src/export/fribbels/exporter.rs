@@ -183,13 +183,15 @@ impl OptimizerExporter {
             }
             command_id::GetGachaInfoScRsp => {
                 debug!("detected gacha info packet");
-                if let Some(cmd) = parse(&command, "gacha info data") {
-                    self.handle_gacha_info(cmd);
-                }
+                events.extend(parse(&command, "gacha info data").map(|cmd| self.handle_gacha_info(cmd)));
             }
             command_id::DoGachaScRsp => {
                 debug!("detected gacha packet");
-                events.extend(parse(&command, "gacha data").map(|cmd| self.handle_gacha(cmd)));
+                events.extend(parse(&command, "gacha data").and_then(|cmd| self.handle_gacha(cmd)));
+            }
+            command_id::GetAuthkeyScRsp => {
+                debug!("detected authkey packet");
+                events.extend(parse(&command, "authkey data").and_then(|cmd| self.handle_authkey(cmd)));
             }
             command_id::PlayerSyncScNotify => {
                 debug!("detected player sync packet");
