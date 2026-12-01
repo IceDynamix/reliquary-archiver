@@ -160,19 +160,27 @@ impl Client {
     async fn page_once(&self, pool: Pool, end_id: i64, size: u32) -> Result<Vec<Pull>, ApiError> {
         let endpoint = if pool.is_collab() { "getLdGachaLog" } else { "getGachaLog" };
         let url = format!("https://{}/common/hkrpg_gacha_record/api/{endpoint}", self.key.host());
+        let gacha_type = pool.gacha_type().to_string();
         let response = self
             .http
             .get(&url)
+            // As the game's own page on PC asks, in its order, without what describes the machine
+            // (os_system, device_model) or the game build. authkey_ver and sign_type are the page's
+            // whatever the authkey response said
             .query(&[
-                // These two are what the game's page asks with, whatever the authkey response said
+                ("win_direction", "landscape"),
                 ("authkey_ver", "1"),
                 ("sign_type", "2"),
+                ("auth_appid", "webview_gacha"),
+                ("win_mode", "fullscreen"),
+                ("default_gacha_type", &gacha_type),
                 ("lang", "en"),
-                ("game_biz", self.key.game_biz()),
+                ("plat_type", "pc"),
                 ("authkey", &self.key.authkey),
-                ("gacha_type", &pool.gacha_type().to_string()),
+                ("game_biz", self.key.game_biz()),
                 ("page", "1"),
                 ("size", &size.to_string()),
+                ("gacha_type", &gacha_type),
                 ("end_id", &end_id.to_string()),
             ])
             .send()
