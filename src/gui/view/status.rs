@@ -179,17 +179,10 @@ fn problem(s: &Ui, t: &Theme) -> Option<Headline> {
 
 fn ready(s: &Ui, t: &Theme, uid: u32, inventory: Inventory) -> El {
     // An interrupted capture still has the data from before, but the user has to relog to catch up
-    let stalled = s.capture.stalled;
-    let (kicker_text, kicker_tint) = if stalled {
-        ("Capture interrupted", t.warn)
+    let (kicker_text, kicker_tint, title, note, note_color) = if s.capture.stalled {
+        ("Capture interrupted", t.warn, "Missing recent changes", "Relog to catch up on recent changes.", t.text)
     } else {
-        ("Recorded", t.good)
-    };
-    let title = if stalled { "Missing recent changes" } else { "Archive ready" };
-    let (note, note_color) = if stalled {
-        ("Relog to catch up on recent changes.", t.text)
-    } else {
-        ("Updates live as you play.", t.faint)
+        ("Recorded", t.good, "Archive ready", "Updates live as you play.", t.faint)
     };
 
     let count = |key: &'static str, count: usize, label: &'static str| {

@@ -101,8 +101,9 @@ struct Args {
     #[arg(long, hide = true, num_args = 0.., allow_hyphen_values = true)]
     ui: Option<Vec<String>>,
 
-    /// Open the GUI with a second window that puts it into any state, capturing nothing
-    #[cfg(feature = "gui")]
+    /// Open the GUI with a second window that puts it into any state, capturing nothing. Only in
+    /// debug builds
+    #[cfg(all(feature = "gui", debug_assertions))]
     #[arg(long, hide = true)]
     test_controller: bool,
 }
@@ -226,6 +227,7 @@ async fn run(args: Args) {
             needs_admin: needs_admin(),
             no_update: args.no_update,
             ui_args: args.ui.clone().unwrap_or_default(),
+            #[cfg(debug_assertions)]
             test_controller: args.test_controller,
         });
 

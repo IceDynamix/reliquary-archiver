@@ -113,6 +113,13 @@ pub static CHEVRON: Icon = Icon {
     body: stroked!(r#"<polyline points="9 6 15 12 9 18"/>"#),
 };
 
+/// Back to the default: an arrow turning back on itself
+pub static RESET: Icon = Icon {
+    name: "ra-reset",
+    view: 24.0,
+    body: stroked!(r#"<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><polyline points="4.5 4.5 4.5 8.5 8.5 8.5"/>"#),
+};
+
 /// Dismisses
 pub static CLOSE: Icon = Icon {
     name: "ra-close",

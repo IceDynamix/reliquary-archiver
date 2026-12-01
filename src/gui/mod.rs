@@ -36,10 +36,13 @@ use crate::session::SessionEvent;
 use crate::websocket::{PortCommand, start_dynamic_websocket_server};
 
 mod background;
+// The test controller and the scenes are for working on the window, release builds leave them out
+#[cfg(debug_assertions)]
 mod controller;
 mod icons;
 #[cfg(windows)]
 mod run_on_start;
+#[cfg(any(debug_assertions, test))]
 mod scenes;
 mod services;
 mod settings;
@@ -76,6 +79,7 @@ pub struct Options {
     /// Flags for Rune's own tooling, such as `--snap` for headless snapshots
     pub ui_args: Vec<String>,
     /// Open the test controller instead of capturing (see [`controller`])
+    #[cfg(debug_assertions)]
     pub test_controller: bool,
 }
 
@@ -83,7 +87,10 @@ pub struct Options {
 pub fn run(tap: Tap, options: Options) {
     let spec = AppSpec {
         min_size: Some((420.0, 620.0)),
-        scenes: scenes::SCENES,
+        scenes: cfg_select! {
+            debug_assertions => scenes::SCENES,
+            _ => &[],
+        },
         poll: Some(|s: &mut Ui, _, tx| {
             let expired = s.expire(Instant::now());
             let background = s.background.ready(&s.settings.background_image);
@@ -113,6 +120,7 @@ pub fn run(tap: Tap, options: Options) {
     let mut app = App::new(spec).args(options.ui_args.clone()).keep_running();
     let handle = app.handle();
 
+    #[cfg(debug_assertions)]
     if options.test_controller {
         let mut app = app.init(controller::mock_ui).on_close(|_, tx| tx.quit()).on_window(set_window_icon);
         app.window(controller::window(handle));
@@ -163,6 +171,7 @@ pub fn run(tap: Tap, options: Options) {
         }
         let mut ui = Ui::new(settings.clone());
         ui.needs_admin = options.needs_admin;
+        std::thread::spawn(crate::dirs::prune_cache);
 
         let tray = tray(handle.clone());
         if start_in_tray && tray.is_none() {
@@ -329,7 +338,14 @@ async fn forward_logs(app: AppHandle<Ui>) {
     }
 }
 
-/// The tray icon, which brings the window back after it was closed to the tray
+/// Whether the window is open and not minimized. Only answers on the UI thread
+fn window_in_view() -> bool {
+    WINDOW
+        .with_borrow(|window| window.as_ref().and_then(|window| window.placement()))
+        .is_some_and(|placement| !placement.minimized)
+}
+
+/// The tray icon, which brings the window back after it was closed to the tray, and hides it
 fn tray(app: AppHandle<Ui>) -> Option<Tray> {
     let spec = TraySpec::new("reliquary-archiver", TITLE, tray_icon()?).tooltip(TITLE).menu(vec![
         TrayItem::action("show", "Show window"),
@@ -338,7 +354,20 @@ fn tray(app: AppHandle<Ui>) -> Option<Tray> {
     ]);
 
     let tray = Tray::new(spec, move |event| match event {
-        TrayEvent::Activate { token: Some(token) } => app.activate(token),
+        // A click on the icon hides the window when it's in view, and brings it back otherwise
+        TrayEvent::Activate { token } => {
+            let handle = app.clone();
+            app.update(move |s, _| {
+                if window_in_view() {
+                    remember_frame(s);
+                    handle.hide();
+                } else if let Some(token) = token {
+                    handle.activate(token);
+                } else {
+                    handle.open();
+                }
+            });
+        }
         TrayEvent::Menu(id) if id == "quit" => app.quit(),
         _ => app.open(),
     });
