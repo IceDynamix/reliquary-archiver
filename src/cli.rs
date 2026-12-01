@@ -202,9 +202,10 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
 fn log_warp_update(update: Update) {
     match update {
         Update::Unavailable(why) => warn!("not keeping warps: {why}"),
-        Update::Notice { title, detail, tone } => {
-            let detail = detail.map(|detail| format!(": {detail}")).unwrap_or_default();
-            match tone {
+        Update::Notice(notice) => {
+            let title = notice.title();
+            let detail = notice.detail().map(|detail| format!(": {detail}")).unwrap_or_default();
+            match notice.tone() {
                 Tone::Info => info!("{title}{detail}"),
                 Tone::Error => warn!("{title}{detail}"),
             }

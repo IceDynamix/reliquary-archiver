@@ -152,7 +152,9 @@ pub fn read(text: &str, rarity: impl Fn(u32) -> Option<u8>) -> Result<CsvImport,
     Ok(read)
 }
 
-/// A time as RFC 3339, as `YYYY-MM-DD HH:MM:SS` in UTC, or as Unix seconds. Kept to the second
+/// Reads a time, kept to the second. This app writes ISO 8601 / RFC 3339 (`2025-06-14T21:21:34Z`),
+/// which is tried first; other tools' files may have `YYYY-MM-DD HH:MM:SS`, taken as UTC, or Unix
+/// seconds
 fn parse_time(text: &str) -> Option<jiff::Timestamp> {
     let time = if let Ok(time) = text.parse::<jiff::Timestamp>() {
         time

@@ -63,12 +63,10 @@ pub fn data_dir() -> Option<PathBuf> {
     if let Some(dir) = DATA_DIR.get() {
         return Some(dir.clone());
     }
-    let base = if cfg!(windows) {
-        local_app_data()
-    } else if cfg!(target_os = "macos") {
-        home(&["Library", "Application Support"])
-    } else {
-        xdg("XDG_DATA_HOME", &[".local", "share"])
+    let base = cfg_select! {
+        windows => local_app_data(),
+        target_os = "macos" => home(&["Library", "Application Support"]),
+        _ => xdg("XDG_DATA_HOME", &[".local", "share"]),
     };
     absolute(base).map(|path| path.join(APP))
 }

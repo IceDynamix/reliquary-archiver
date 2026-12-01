@@ -21,6 +21,7 @@ use tokio::time::Instant;
 use tracing::{error, info, warn};
 
 use super::api::{self, ApiError, Client, HistoryKey};
+pub use super::notice::{Notice, Tone};
 use super::reconcile::{LiveKey, group_live, group_requests};
 use super::srs::{self, Profile};
 use super::stats::{PoolStats, RecentPull, pool_stats, recorded_outcomes};
@@ -40,8 +41,6 @@ const LATE_FOR: SignedDuration = SignedDuration::from_hours(3);
 const STALE_AFTER: SignedDuration = SignedDuration::from_secs(3600 + PUBLISH_DELAY.as_secs() + LATE_FOR.as_secs());
 /// How long to wait after a sync failed before trying again
 const RETRY_AFTER_FAILURE: Duration = Duration::from_secs(10 * 60);
-/// Where a new authkey comes from, for the notices about an old one
-const NEW_KEY_HINT: &str = "Open Warp → View Details in the game for a new one";
 /// Authkeys stop working after about a day, there's no use asking with an older one
 const KEY_LIFETIME: SignedDuration = SignedDuration::from_hours(24);
 
@@ -109,30 +108,13 @@ pub enum Update {
         job: Job,
         what: Option<String>,
     },
-    Notice {
-        title: String,
-        detail: Option<String>,
-        tone: Tone,
-    },
+    Notice(Notice),
     /// The backup has several profiles and none clearly is the account
     ChooseProfile {
         path: PathBuf,
         uid: u32,
         profiles: Vec<ProfileChoice>,
     },
-}
-
-/// Whether a notice says something went wrong
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tone {
-    Info,
-    Error,
-}
-
-impl Tone {
-    pub fn is_error(self) -> bool {
-        self == Tone::Error
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -414,15 +396,11 @@ impl Worker {
             Command::Sync(uid) => self.sync(uid, SyncKind::Asked).await,
             Command::FindCachedKey => match blocking(super::authkey::from_game_cache).await {
                 Ok(key) => self.adopt_key(key, KeyOrigin::Cache).await,
-                Err(e) => self.notice("No authkey found", Some(e), Tone::Error),
+                Err(e) => self.notice(Notice::NoCachedKey(e)),
             },
             Command::UseLink(link) => match super::authkey::from_url(&link) {
                 Some(key) => self.adopt_key(key, KeyOrigin::Link).await,
-                None => self.notice(
-                    "That isn't a warp history link",
-                    Some("It needs to have an authkey in it".into()),
-                    Tone::Error,
-                ),
+                None => self.notice(Notice::NotAHistoryLink),
             },
             Command::ImportSrs { path, uid, profile } => self.import_srs(path, uid, profile).await,
             Command::ExportCsv { path, uid } => self.export_csv(path, uid).await,
@@ -438,9 +416,9 @@ impl Worker {
         self.busy(None);
         match result {
             Ok(Some(uid)) => self.use_key(uid, &key, origin).await,
-            Ok(None) => self.notice("No warps on this account", None, Tone::Info),
-            Err(ApiError::Expired) => self.notice("That authkey has expired", Some(NEW_KEY_HINT.into()), Tone::Error),
-            Err(e) => self.notice("The authkey didn't work", Some(e.to_string()), Tone::Error),
+            Ok(None) => self.notice(Notice::NoWarps),
+            Err(ApiError::Expired) => self.notice(Notice::KeyExpired),
+            Err(e) => self.notice(Notice::KeyFailed(e)),
         }
     }
 
@@ -492,11 +470,7 @@ impl Worker {
             Ok(Some(key)) => key,
             _ => {
                 if !quiet {
-                    self.notice(
-                        "No authkey to sync with",
-                        Some("Open Warp → View Details in the game while the archiver runs".into()),
-                        Tone::Error,
-                    );
+                    self.notice(Notice::NoKeyToSync);
                 }
                 return;
             }
@@ -526,8 +500,7 @@ impl Worker {
         if let Some(other) = fetched.iter().find(|pull| pull.uid != uid) {
             warn!(uid, other = other.uid, "the authkey is another account's");
             self.forget_key(uid);
-            let detail = format!("It belongs to UID {}", other.uid);
-            self.notice("That authkey belongs to another account", Some(detail), Tone::Error);
+            self.notice(Notice::KeyOfAnotherAccount { other: other.uid });
             self.report_accounts();
             self.show(uid);
             return;
@@ -558,25 +531,20 @@ impl Worker {
         match error {
             ApiError::Expired => {
                 self.forget_key(uid);
-                self.notice("The authkey has expired", Some(NEW_KEY_HINT.into()), Tone::Error);
+                self.notice(Notice::KeyExpired);
             }
             ApiError::Rejected(_) => {
                 self.forget_key(uid);
-                self.notice("The authkey was refused", Some(error.to_string()), Tone::Error);
+                self.notice(Notice::KeyRefused(error));
             }
             _ => {
                 // Slowed down or offline: the key still works, try again in a while
                 if full {
                     self.full_pending.insert(uid);
                 }
-                let retry = self.retry_later(uid);
+                let retrying = self.retry_later(uid);
                 if !quiet {
-                    let detail = if retry {
-                        format!("{error}. What synced so far is kept, the rest is tried again in a few minutes.")
-                    } else {
-                        error.to_string()
-                    };
-                    self.notice("Couldn't sync warps", Some(detail), Tone::Error);
+                    self.notice(Notice::SyncFailed { error, retrying });
                 }
             }
         }
@@ -600,27 +568,16 @@ impl Worker {
             Ok(merged) => {
                 info!(uid, added = merged.added, confirmed = merged.confirmed, waiting, "synced warps");
                 if !quiet || merged.added + merged.confirmed > 0 {
-                    let mut parts = Vec::new();
-                    if merged.added > 0 {
-                        parts.push(format!("{} new pulls", merged.added));
-                    }
-                    if merged.confirmed > 0 {
-                        parts.push(format!("{} live pulls confirmed", merged.confirmed));
-                    }
-                    if waiting > 0 {
-                        parts.push(format!("{waiting} still waiting for the history"));
-                    }
-                    let detail = if parts.is_empty() {
-                        "Already up to date".to_string()
-                    } else {
-                        parts.join(", ")
-                    };
-                    self.notice("Warps synced", Some(detail), Tone::Info);
+                    self.notice(Notice::Synced {
+                        added: merged.added,
+                        confirmed: merged.confirmed,
+                        waiting,
+                    });
                 }
             }
             Err(e) => {
                 error!(%e, "couldn't keep the synced warps");
-                self.notice("Couldn't keep the synced warps", Some(e.to_string()), Tone::Error);
+                self.notice(Notice::KeepFailed(e.to_string()));
             }
         }
         self.report_accounts();
@@ -651,8 +608,8 @@ impl Worker {
         self.busy(None);
         let profiles = match profiles {
             Ok(profiles) if !profiles.is_empty() => profiles,
-            Ok(_) => return self.notice("The backup has no warps in it", None, Tone::Error),
-            Err(e) => return self.notice("Couldn't import that file", Some(e), Tone::Error),
+            Ok(_) => return self.notice(Notice::BackupEmpty),
+            Err(error) => return self.notice(Notice::Unreadable { path: None, error }),
         };
 
         let chosen: Option<&Profile> = match &profile {
@@ -680,8 +637,7 @@ impl Worker {
             return;
         };
         if !chosen.fits(uid) {
-            let detail = format!("Pull IDs don't match UID {uid}");
-            return self.notice("That profile is another account's", Some(detail), Tone::Error);
+            return self.notice(Notice::ProfileOfAnotherAccount { uid });
         }
 
         let merged = self.store.merge_history(uid, &chosen.pulls, Sources::SRS);
@@ -691,16 +647,18 @@ impl Worker {
         match merged {
             Ok(merged) => {
                 let known = chosen.pulls.len() - merged.added - merged.confirmed;
-                let detail = format!("{} new pulls, {known} already kept", merged.added + merged.confirmed);
                 info!(
                     uid,
                     profile = chosen.key,
                     added = merged.added,
                     "imported a Star Rail Station backup"
                 );
-                self.notice("Imported from Star Rail Station", Some(detail), Tone::Info);
+                self.notice(Notice::SrsImported {
+                    new: merged.added + merged.confirmed,
+                    known,
+                });
             }
-            Err(e) => self.notice("Couldn't import the backup", Some(e.to_string()), Tone::Error),
+            Err(e) => self.notice(Notice::SrsImportFailed(e.to_string())),
         }
         self.report_accounts();
         self.show(uid);
@@ -709,7 +667,7 @@ impl Worker {
     async fn export_csv(&mut self, path: PathBuf, uid: u32) {
         let mut pulls = match self.store.pulls(uid) {
             Ok(pulls) => pulls,
-            Err(e) => return self.notice("Couldn't read the warps to export", Some(e.to_string()), Tone::Error),
+            Err(e) => return self.notice(Notice::ExportUnreadable(e.to_string())),
         };
         pulls.sort_by_key(Pull::sort_key);
         let db = get_database();
@@ -727,10 +685,9 @@ impl Worker {
         match written {
             Ok(()) => {
                 info!(uid, pulls = pulls.len(), "exported the warps as CSV");
-                let detail = format!("{} pulls to {}", pulls.len(), path.display());
-                self.notice("Exported the warp history", Some(detail), Tone::Info);
+                self.notice(Notice::Exported { pulls: pulls.len(), path });
             }
-            Err(e) => self.notice("Couldn't write the CSV", Some(format!("{}: {e}", path.display())), Tone::Error),
+            Err(e) => self.notice(Notice::ExportFailed { path, error: e.to_string() }),
         }
     }
 
@@ -741,26 +698,25 @@ impl Worker {
         };
         let text = match text {
             Ok(text) => text,
-            Err(e) => return self.notice("Couldn't import that file", Some(format!("{}: {e}", path.display())), Tone::Error),
+            Err(e) => {
+                return self.notice(Notice::Unreadable {
+                    path: Some(path),
+                    error: e.to_string(),
+                });
+            }
         };
         let db = get_database();
         let read = match csv::read(&text, |item| db.warp_item_rarity(item)) {
             Ok(read) => read,
-            Err(e) => {
-                return self.notice(
-                    "Couldn't import that file",
-                    Some(format!("It isn't a warp history: {e}")),
-                    Tone::Error,
-                );
-            }
+            Err(e) => return self.notice(Notice::NotAHistory(e.to_string())),
         };
         if read.pulls.is_empty() {
-            return self.notice("The file has no warps with ids in it", None, Tone::Error);
+            return self.notice(Notice::NoPullsWithIds);
         }
         // Ids end in the account's last two digits, a file of another account's pulls is turned away
         if let Some(pull) = read.pulls.iter().find(|p| !super::Uid(uid).owns(p.id.unwrap_or_default())) {
-            let detail = format!("Pull {} doesn't match UID {uid}", pull.id.unwrap_or_default());
-            return self.notice("Those are another account's warps", Some(detail), Tone::Error);
+            let pull = pull.id.unwrap_or_default();
+            return self.notice(Notice::PullsOfAnotherAccount { pull, uid });
         }
         let merged = self.store.merge_history(uid, &read.pulls, Sources::CSV);
         if let Err(e) = self.store.add_rate_ups(&read.rate_ups) {
@@ -769,17 +725,14 @@ impl Worker {
         match merged {
             Ok(merged) => {
                 let known = read.pulls.len() - merged.added - merged.confirmed;
-                let mut detail = format!("{} new pulls, {known} already kept", merged.added + merged.confirmed);
-                if read.without_id > 0 {
-                    detail.push_str(&format!(
-                        ", {} without an id skipped (the game's history fills those in)",
-                        read.without_id
-                    ));
-                }
                 info!(uid, added = merged.added, "imported warps from a CSV");
-                self.notice("Imported the warp history", Some(detail), Tone::Info);
+                self.notice(Notice::CsvImported {
+                    new: merged.added + merged.confirmed,
+                    known,
+                    without_id: read.without_id,
+                });
             }
-            Err(e) => self.notice("Couldn't import the CSV", Some(e.to_string()), Tone::Error),
+            Err(e) => self.notice(Notice::CsvImportFailed(e.to_string())),
         }
         self.report_accounts();
         self.show(uid);
@@ -802,12 +755,8 @@ impl Worker {
         (self.report)(Update::Busy { job: self.job, what });
     }
 
-    fn notice(&self, title: &str, detail: Option<String>, tone: Tone) {
-        (self.report)(Update::Notice {
-            title: title.into(),
-            detail,
-            tone,
-        });
+    fn notice(&self, notice: Notice) {
+        (self.report)(Update::Notice(notice));
     }
 }
 
@@ -1083,11 +1032,11 @@ mod tests {
             Worker::new(
                 Store::open_in_memory().unwrap(),
                 Arc::new(move |update| {
-                    if let Update::Notice { title, detail, tone } = update {
+                    if let Update::Notice(notice) = update {
                         heard
                             .lock()
                             .unwrap()
-                            .push((format!("{title}: {}", detail.unwrap_or_default()), tone.is_error()));
+                            .push((format!("{}: {}", notice.title(), notice.detail().unwrap_or_default()), notice.tone().is_error()));
                     }
                 }),
             )
