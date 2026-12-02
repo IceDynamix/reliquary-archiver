@@ -214,10 +214,11 @@ pub const SCENES: &[Scene] = &[
         s.screen = Screen::Warps;
         s.warps.page = WarpPage::ImportExport;
     }),
-    // Adding an account by its UID, without logging in
-    ("warps-add-uid", |s| {
-        warp_screen(s, WarpPage::Banner);
-        s.warps.adding_uid = Some(rune::TextEdit::new("80123"));
+    // Picking the account to import into, from those known
+    ("warps-import-uid", |s| {
+        warp_screen(s, WarpPage::ImportExport);
+        s.warps.accounts.push(802345678);
+        s.warps.import_list = Some(Some(1));
     }),
     // Correcting the pity of the latest 5 star, and setting the pity now
     ("warp-correct", |s| {

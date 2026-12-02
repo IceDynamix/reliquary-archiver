@@ -288,7 +288,7 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
                 .gap(24.0)
                 .child(header(s, None, Color::WHITE, t, layer))
                 .child(
-                    history::empty(s, summary, cx, t)
+                    history::empty(s, summary, cx, t, layer)
                         .max_w(640.0)
                         .scroll(rune::ScrollSpec { stick_bottom: false }),
                 ),
@@ -368,7 +368,7 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
                 [
                     banner,
                     history::page(s, &view, pages_width, pager_height - PAGE_HEADROOM, cx, t),
-                    history::import_export_page(s, &view, cx, t),
+                    history::import_export_page(s, &view, cx, t, layer),
                 ],
                 pager_height,
                 shift,
@@ -409,7 +409,7 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
         let history = history::page(s, &view, width - 32.0, pager_height - PAGE_HEADROOM, cx, t)
             .px(16.0)
             .pt(4.0);
-        let import_export = history::import_export_page(s, &view, cx, t).px(16.0).pt(4.0);
+        let import_export = history::import_export_page(s, &view, cx, t, layer).px(16.0).pt(4.0);
         col()
             .key("warp-content-narrow")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
@@ -669,7 +669,7 @@ fn header(s: &Ui, selected: Option<Pool>, accent: Color, t: &Theme, layer: &mut 
     if let (Some(pool), Some(funds)) = (selected, s.warp_funds()) {
         bar = bar.child(budget_chip(s, Budget::of(funds, pool), t));
     }
-    bar.child(edits::account_switcher(s, t, layer))
+    bar.children(edits::account_switcher(s, t, layer))
         .child(status_chip(s, t))
         .children(selected.map(|_| {
             let (words, glyph) = match s.warps.page {
