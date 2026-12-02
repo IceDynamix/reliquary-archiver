@@ -8,6 +8,7 @@ use raxis::widgets::text::{ParagraphAlignment, Text, TextAlignment};
 use raxis::{HookManager, column, row, w_id};
 use tracing::info;
 
+use crate::rgui::i18n::Language;
 use crate::rgui::kit::modal::modal_backdrop;
 use crate::rgui::theme::{
     BORDER_COLOR, BORDER_RADIUS, CARD_BACKGROUND, PAD_LG, PAD_MD, SPACE_LG, SPACE_MD, SPACE_SM, SUCCESS_COLOR, TEXT_COLOR, TEXT_MUTED,
@@ -135,6 +136,7 @@ pub fn check_for_updates_task() -> Task<UpdateMessage> {
 /// Render the update modal
 pub fn update_modal<M: Clone + Send + 'static>(
     update_state: Option<&UpdateState>,
+    lang: Language,
     hook: &mut HookManager<M>,
     map: impl Fn(UpdateMessage) -> M + Clone + 'static,
 ) -> Element<M> {
@@ -155,9 +157,9 @@ pub fn update_modal<M: Clone + Send + 'static>(
 
     // Header with icon
     let (header_icon, header_text) = if is_updating {
-        ("⏳", "Updating...")
+        ("⏳", lang.t("update.updating"))
     } else {
-        ("🎉", "Update Available!")
+        ("🎉", lang.t("update.available"))
     };
 
     let header_section = column![
@@ -177,7 +179,7 @@ pub fn update_modal<M: Clone + Send + 'static>(
 
     // Version info (only show when not updating)
     let version_info = if is_updating {
-        Text::new("Please wait while the update is being installed...")
+        Text::new(lang.t("update.wait"))
             .with_font_size(14.0)
             .with_color(TEXT_MUTED)
             .with_paragraph_alignment(ParagraphAlignment::Center)
@@ -187,7 +189,7 @@ pub fn update_modal<M: Clone + Send + 'static>(
     } else {
         column![
             row![
-                Text::new("Current version:")
+                Text::new(lang.t("update.current"))
                     .with_font_size(14.0)
                     .with_color(TEXT_MUTED)
                     .as_element(),
@@ -199,7 +201,7 @@ pub fn update_modal<M: Clone + Send + 'static>(
             ]
             .with_width(Sizing::grow()),
             row![
-                Text::new("New version:").with_font_size(14.0).with_color(TEXT_MUTED).as_element(),
+                Text::new(lang.t("update.new")).with_font_size(14.0).with_color(TEXT_MUTED).as_element(),
                 spacer(),
                 Text::new(latest_version.clone())
                     .with_font_size(14.0)
@@ -224,7 +226,7 @@ pub fn update_modal<M: Clone + Send + 'static>(
             })
             .as_element(
                 w_id!(),
-                Text::new("Update Now")
+                Text::new(lang.t("update.now"))
                     .with_font_size(14.0)
                     .with_color(Color::WHITE)
                     .with_paragraph_alignment(ParagraphAlignment::Center)
@@ -245,7 +247,7 @@ pub fn update_modal<M: Clone + Send + 'static>(
             })
             .as_element(
                 w_id!(),
-                Text::new("Later")
+                Text::new(lang.t("update.later"))
                     .with_font_size(14.0)
                     .with_color(TEXT_MUTED)
                     .with_paragraph_alignment(ParagraphAlignment::Center)

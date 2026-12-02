@@ -28,6 +28,7 @@ use raxis::widgets::{Widget, widget};
 use raxis::{HookManager, w_id};
 
 use crate::logging;
+use crate::rgui::i18n::Language;
 use crate::rgui::kit::format_byte_size;
 use crate::rgui::messages::RootMessage;
 use crate::rgui::theme::{
@@ -110,7 +111,7 @@ impl<Message, E: Fn(&raxis::widgets::Event, &mut raxis::Shell<Message>) -> Optio
 /// Uses viewport-based rendering to efficiently display thousands of log lines
 /// without performance degradation. Only visible lines are rendered, with
 /// spacer elements for scrolling.
-pub fn log_view(hook: &mut HookManager<RootMessage>) -> Element<RootMessage> {
+pub fn log_view(lang: Language, hook: &mut HookManager<RootMessage>) -> Element<RootMessage> {
     let container_id = w_id!();
 
     let mut state = hook.instance(container_id);
@@ -264,7 +265,7 @@ pub fn log_view(hook: &mut HookManager<RootMessage>) -> Element<RootMessage> {
                                     })
                                     .as_element(
                                         combine_id(w_id!(), i % visible_items),
-                                        Text::new(format!("Show more ({})", format_byte_size(lines[i].len())))
+                                        Text::new(lang.t("log.show_more").replace("{}", &format_byte_size(lines[i].len())))
                                             .with_font_size(8.0)
                                             .with_color(TEXT_ON_LIGHT_COLOR)
                                             .with_assisted_id(combine_id(w_id!(), i % visible_items)),

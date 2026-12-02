@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::watch;
 
+use crate::rgui::i18n::Language;
 use crate::rgui::run_on_start::registry_matches_settings;
 
 /// Background image scaling mode.
@@ -57,6 +58,8 @@ pub struct Settings {
     pub start_minimized: bool,
     /// Port for the WebSocket server (0 = auto-assign)
     pub ws_port: u16,
+    /// Language the GUI is displayed in
+    pub language: Language,
 }
 
 impl Default for Settings {
@@ -72,6 +75,7 @@ impl Default for Settings {
             run_on_start: false,
             start_minimized: false,
             ws_port: 23313,
+            language: Language::default(),
         }
     }
 }

@@ -39,7 +39,7 @@ pub fn handle_export_message(state: &mut RootState, message: ExportMessage) -> O
             state.store.json_export = Some(FileContainer {
                 name: Local::now().format("archive_output-%Y-%m-%dT%H-%M-%S.json").to_string(),
                 content: serde_json::to_string_pretty(&export).unwrap(),
-                ext: FileExtensions::of("JSON files", &["json"]),
+                ext: FileExtensions::of(state.store.settings.language.t("filetype.json"), &["json"]),
             });
             state.store.export_out_of_date = false;
             None

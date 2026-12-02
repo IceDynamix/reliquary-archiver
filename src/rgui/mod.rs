@@ -46,6 +46,7 @@ use crate::{Args, logging};
 // Module declarations
 pub mod components;
 pub mod handlers;
+pub mod i18n;
 pub mod kit;
 pub mod messages;
 pub mod run_on_start;
@@ -217,20 +218,23 @@ pub fn run(tap: Tap) -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         })),
-        TrayEvent::RightClick => Some(task::get_window_mode().then(|mode| {
-            use raxis::runtime::task::WindowMode;
-            task::show_context_menu(
-                vec![
-                    if mode == WindowMode::Hidden {
-                        ContextMenuItem::new(RootMessage::Window(WindowMessage::ContextMenuShow), "Show Window")
-                    } else {
-                        ContextMenuItem::new(RootMessage::Window(WindowMessage::ContextMenuMinimize), "Minimize to Tray")
-                    },
-                    ContextMenuItem::separator(),
-                    ContextMenuItem::new(RootMessage::Window(WindowMessage::ContextMenuQuit), "Quit"),
-                ],
-                RootMessage::Window(WindowMessage::ContextMenuCancelled),
-            )
+        TrayEvent::RightClick => Some(task::get_window_mode().then({
+            let lang = state.store.settings.language;
+            move |mode| {
+                use raxis::runtime::task::WindowMode;
+                task::show_context_menu(
+                    vec![
+                        if mode == WindowMode::Hidden {
+                            ContextMenuItem::new(RootMessage::Window(WindowMessage::ContextMenuShow), lang.t("tray.show"))
+                        } else {
+                            ContextMenuItem::new(RootMessage::Window(WindowMessage::ContextMenuMinimize), lang.t("tray.minimize"))
+                        },
+                        ContextMenuItem::separator(),
+                        ContextMenuItem::new(RootMessage::Window(WindowMessage::ContextMenuQuit), lang.t("tray.quit")),
+                    ],
+                    RootMessage::Window(WindowMessage::ContextMenuCancelled),
+                )
+            }
         })),
     })
     .with_syscommand_handler(|state, command| match command {

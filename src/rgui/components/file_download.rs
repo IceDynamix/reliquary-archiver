@@ -17,6 +17,7 @@ use raxis::widgets::text::{ParagraphAlignment, Text, TextAlignment};
 use raxis::widgets::widget;
 use raxis::{HookManager, svg, svg_path, w_id};
 
+use crate::rgui::i18n::Language;
 use crate::rgui::kit::format_byte_size;
 use crate::rgui::kit::tooltip::warning_tooltip;
 use crate::rgui::scopefns::Also;
@@ -52,6 +53,7 @@ fn download_arrow_icon<M>(stroke: Color) -> Element<M> {
 pub fn download_view<PMsg: Send + Clone + std::fmt::Debug + 'static>(
     file: Option<&FileContainer>,
     out_of_date: bool,
+    lang: Language,
     hook: &mut HookManager<PMsg>,
 ) -> Element<PMsg> {
     let download_button = Button::new()
@@ -90,7 +92,7 @@ pub fn download_view<PMsg: Send + Clone + std::fmt::Debug + 'static>(
     // Create tooltip-wrapped button elements
     let download_button = warning_tooltip(
         download_button,
-        "Export is out of date. Please refresh.".to_string(),
+        lang.t("download.outdated").to_string(),
         out_of_date,
         hook,
     );
@@ -114,7 +116,7 @@ pub fn download_view<PMsg: Send + Clone + std::fmt::Debug + 'static>(
         .with_child_gap(SPACE_SM)
         .with_axis_align_content(Alignment::Center)
     } else {
-        Text::new("Export not ready")
+        Text::new(lang.t("download.not_ready"))
             .with_font_size(14.0)
             .with_color(TEXT_MUTED)
             .with_text_alignment(TextAlignment::Center)

@@ -19,6 +19,7 @@ use crate::rgui::theme::{BORDER_COLOR, BORDER_RADIUS, PAD_LG, PAD_MD, PRIMARY_CO
 /// Renders the waiting screen with instructions and the capture file upload.
 pub fn view(store: &Store, hook: &mut HookManager<RootMessage>) -> Element<RootMessage> {
     let text_shadow_enabled = store.settings.text_shadow_enabled;
+    let lang = store.settings.language;
 
     let upload_button = Button::new()
         .with_bg_color(PRIMARY_COLOR)
@@ -26,10 +27,10 @@ pub fn view(store: &Store, hook: &mut HookManager<RootMessage>) -> Element<RootM
         .with_click_handler(move |_, shell| {
             // Open file picker for capture files
             shell.dispatch_task(
-                Task::future(async {
+                Task::future(async move {
                     rfd::AsyncFileDialog::new()
-                        .add_filter("Packet Capture", Replay::file_extensions().as_slice())
-                        .set_title("Select packet capture file")
+                        .add_filter(lang.t("capture.filter"), Replay::file_extensions().as_slice())
+                        .set_title(lang.t("capture.dialog"))
                         .pick_file()
                         .await
                 })
@@ -38,7 +39,7 @@ pub fn view(store: &Store, hook: &mut HookManager<RootMessage>) -> Element<RootM
         })
         .as_element(
             w_id!(),
-            Text::new("Upload capture")
+            Text::new(lang.t("upload.capture"))
                 .with_font_size(16.0)
                 .with_paragraph_alignment(ParagraphAlignment::Center)
                 .with_color(raxis::layout::model::Color::WHITE)
@@ -51,7 +52,7 @@ pub fn view(store: &Store, hook: &mut HookManager<RootMessage>) -> Element<RootM
         .with_height(Sizing::grow())
         .with_snap(true);
 
-    let download_section = download_view(store.json_export.as_ref(), store.export_out_of_date, hook);
+    let download_section = download_view(store.json_export.as_ref(), store.export_out_of_date, lang, hook);
 
     let upload_bar = row![upload_button, download_section]
         .with_child_gap(SPACE_MD)
@@ -59,13 +60,13 @@ pub fn view(store: &Store, hook: &mut HookManager<RootMessage>) -> Element<RootM
 
     column![
         maybe_text_shadow(
-            Text::new("Waiting for login...")
+            Text::new(lang.t("waiting.title"))
                 .with_font_size(24.0)
                 .with_paragraph_alignment(ParagraphAlignment::Center),
             text_shadow_enabled
         ),
         maybe_text_shadow(
-            Text::new("Please log into the game. If you are already in-game, you must log out and log back in.")
+            Text::new(lang.t("waiting.instructions"))
                 .with_font_size(16.0)
                 .with_color(TEXT_MUTED)
                 .with_paragraph_alignment(ParagraphAlignment::Center),
@@ -78,7 +79,7 @@ pub fn view(store: &Store, hook: &mut HookManager<RootMessage>) -> Element<RootM
             .as_element(w_id!())
             .with_padding(BoxAmount::vertical(PAD_LG)),
         maybe_text_shadow(
-            Text::new("Alternatively, if you have a packet capture file, you can upload it.")
+            Text::new(lang.t("waiting.alternative"))
                 .with_font_size(16.0)
                 .with_color(TEXT_MUTED)
                 .with_paragraph_alignment(ParagraphAlignment::Center),

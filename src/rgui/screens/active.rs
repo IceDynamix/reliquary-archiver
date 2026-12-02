@@ -79,7 +79,7 @@ fn account_selector(store: &Store, text_shadow_enabled: bool) -> Option<Element<
     Some(
         column![
             maybe_text_shadow(
-                Text::new("Account:").with_font_size(14.0).with_color(TEXT_MUTED),
+                Text::new(store.settings.language.t("account")).with_font_size(14.0).with_color(TEXT_MUTED),
                 text_shadow_enabled
             ),
             row(account_buttons)
@@ -94,10 +94,12 @@ fn account_selector(store: &Store, text_shadow_enabled: bool) -> Option<Element<
 
 /// Replaces the "Connected!" heading when the capture missed data and can't decode anything more.
 /// Whatever was captured before the stall stays available below it.
-fn stalled_notice(text_shadow_enabled: bool) -> Vec<Element<RootMessage>> {
+fn stalled_notice(store: &Store) -> Vec<Element<RootMessage>> {
+    let text_shadow_enabled = store.settings.text_shadow_enabled;
+    let lang = store.settings.language;
     vec![
         maybe_text_shadow(
-            Text::new("Capture interrupted")
+            Text::new(lang.t("stalled.title"))
                 .with_font_size(24.0)
                 .with_color(DANGER_COLOR)
                 .with_paragraph_alignment(ParagraphAlignment::Center),
@@ -106,7 +108,7 @@ fn stalled_notice(text_shadow_enabled: bool) -> Vec<Element<RootMessage>> {
         .as_element()
         .with_padding(BoxAmount::all(PAD_MD)),
         maybe_text_shadow(
-            Text::new("Some game data was missed, so the rest of this login can't be read. Log out to the title screen and log back in to capture again.")
+            Text::new(lang.t("stalled.body"))
                 .with_font_size(16.0)
                 .with_color(TEXT_MUTED)
                 .with_paragraph_alignment(ParagraphAlignment::Center),
@@ -120,6 +122,7 @@ fn stalled_notice(text_shadow_enabled: bool) -> Vec<Element<RootMessage>> {
 /// Renders the active screen with stats and export controls.
 pub fn view(store: &Store, hook: &mut HookManager<RootMessage>) -> Element<RootMessage> {
     let text_shadow_enabled = store.settings.text_shadow_enabled;
+    let lang = store.settings.language;
 
     // Check if exporter is outdated (decryption key missing and no characters exported)
     if store.connection_stats.decryption_key_missing > 0 && store.export_stats.characters == 0 {
@@ -130,7 +133,7 @@ pub fn view(store: &Store, hook: &mut HookManager<RootMessage>) -> Element<RootM
             .with_bg_color(PRIMARY_COLOR)
             .as_element(
                 w_id!(),
-                Text::new("Check for updates")
+                Text::new(lang.t("check.updates"))
                     .with_color(Color::WHITE)
                     .with_font_size(14.0)
                     .with_font_weight(FontWeight::Medium)
@@ -144,28 +147,28 @@ pub fn view(store: &Store, hook: &mut HookManager<RootMessage>) -> Element<RootM
 
         return column![
             maybe_text_shadow(
-                Text::new("Unsupported Game Version")
+                Text::new(lang.t("unsupported.title"))
                     .with_font_size(24.0)
                     .with_color(TEXT_COLOR)
                     .with_paragraph_alignment(ParagraphAlignment::Center),
                 text_shadow_enabled,
             ),
             maybe_text_shadow(
-                Text::new("This version of Reliquary Archiver is not yet compatible with the latest game version.")
+                Text::new(lang.t("unsupported.body1"))
                     .with_font_size(16.0)
                     .with_color(TEXT_COLOR)
                     .with_paragraph_alignment(ParagraphAlignment::Center),
                 text_shadow_enabled,
             ),
             maybe_text_shadow(
-                Text::new("Every new game version requires an update, which may not be available yet.")
+                Text::new(lang.t("unsupported.body2"))
                     .with_font_size(16.0)
                     .with_color(TEXT_COLOR)
                     .with_paragraph_alignment(ParagraphAlignment::Center),
                 text_shadow_enabled,
             ),
             maybe_text_shadow(
-                Text::new("Please check Discord and/or the Optimizer website for status updates.")
+                Text::new(lang.t("unsupported.body3"))
                     .with_font_size(16.0)
                     .with_color(TEXT_COLOR)
                     .with_paragraph_alignment(ParagraphAlignment::Center),
@@ -180,10 +183,10 @@ pub fn view(store: &Store, hook: &mut HookManager<RootMessage>) -> Element<RootM
     }
 
     let stats_display = row![
-        stat_line("Relics", store.export_stats.relics, text_shadow_enabled),
-        stat_line("Characters", store.export_stats.characters, text_shadow_enabled),
-        stat_line("Light Cones", store.export_stats.light_cones, text_shadow_enabled),
-        stat_line("Materials", store.export_stats.materials, text_shadow_enabled),
+        stat_line(lang.t("stat.relics"), store.export_stats.relics, text_shadow_enabled),
+        stat_line(lang.t("stat.characters"), store.export_stats.characters, text_shadow_enabled),
+        stat_line(lang.t("stat.light_cones"), store.export_stats.light_cones, text_shadow_enabled),
+        stat_line(lang.t("stat.materials"), store.export_stats.materials, text_shadow_enabled),
     ]
     .with_width(Sizing::grow())
     .with_child_gap(SPACE_LG);
@@ -199,7 +202,7 @@ pub fn view(store: &Store, hook: &mut HookManager<RootMessage>) -> Element<RootM
         .with_backdrop_filter(BackdropFilter::blur(10.0))
         .with_snap(true);
 
-    let download_section = download_view(store.json_export.as_ref(), store.export_out_of_date, hook).with_drop_shadow(SHADOW_SM);
+    let download_section = download_view(store.json_export.as_ref(), store.export_out_of_date, lang, hook).with_drop_shadow(SHADOW_SM);
 
     let action_bar = row![refresh_button, download_section]
         .with_child_gap(SPACE_LG)
@@ -208,11 +211,11 @@ pub fn view(store: &Store, hook: &mut HookManager<RootMessage>) -> Element<RootM
 
     {
         let mut elements = if store.connection_stats.capture_stalled {
-            stalled_notice(text_shadow_enabled)
+            stalled_notice(store)
         } else {
             vec![
                 maybe_text_shadow(
-                    Text::new("Connected!")
+                    Text::new(lang.t("connected"))
                         .with_font_size(24.0)
                         .with_color(TEXT_COLOR)
                         .with_paragraph_alignment(ParagraphAlignment::Center),

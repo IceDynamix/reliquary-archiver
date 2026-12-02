@@ -38,9 +38,10 @@ use crate::rgui::theme::{
 /// - Optional background image
 pub fn view(state: &RootState, hook: &mut HookManager<RootMessage>) -> Element<RootMessage> {
     let text_shadow_enabled = state.store.settings.text_shadow_enabled;
+    let lang = state.store.settings.language;
 
     let help_text = maybe_text_shadow(
-        Text::new("have questions or issues?")
+        Text::new(lang.t("help"))
             .with_font_size(16.0)
             .italic()
             .with_color(TEXT_MUTED),
@@ -70,20 +71,17 @@ pub fn view(state: &RootState, hook: &mut HookManager<RootMessage>) -> Element<R
     .with_width(Sizing::grow());
 
     let ws_status_text = match &state.store.connection_stats.ws_status {
-        WebSocketStatus::Pending => "starting server...".to_string(),
+        WebSocketStatus::Pending => lang.t("ws.starting").to_string(),
         WebSocketStatus::Running { port, client_count } => {
             if *client_count > 0 {
-                format!(
-                    "ws://localhost:{}/ws ({} client{})",
-                    port,
-                    client_count,
-                    if *client_count == 1 { "" } else { "s" }
-                )
+                lang.t(if *client_count == 1 { "ws.clients.one" } else { "ws.clients.many" })
+                    .replacen("{}", &port.to_string(), 1)
+                    .replacen("{}", &client_count.to_string(), 1)
             } else {
-                format!("ws://localhost:{}/ws (no clients)", port)
+                lang.t("ws.clients.none").replace("{}", &port.to_string())
             }
         }
-        WebSocketStatus::Failed { error } => format!("failed to start server: {}", error),
+        WebSocketStatus::Failed { error } => lang.t("ws.failed").replace("{}", &error.to_string()),
     };
 
     let ws_status = maybe_text_shadow(
@@ -107,12 +105,11 @@ pub fn view(state: &RootState, hook: &mut HookManager<RootMessage>) -> Element<R
     };
 
     let connection_status_text = if state.store.connection_stats.connected {
-        format!(
-            "connected, {}/{} pkts/cmds received",
-            state.store.connection_stats.packets_received, state.store.connection_stats.commands_received
-        )
+        lang.t("conn.connected")
+            .replacen("{}", &state.store.connection_stats.packets_received.to_string(), 1)
+            .replacen("{}", &state.store.connection_stats.commands_received.to_string(), 1)
     } else {
-        "disconnected".to_string()
+        lang.t("conn.disconnected").to_string()
     };
 
     let connection_status = maybe_text_shadow(
@@ -129,9 +126,9 @@ pub fn view(state: &RootState, hook: &mut HookManager<RootMessage>) -> Element<R
     let level_group = togglegroup(
         w_id!(),
         vec![
-            ToggleOption::new(LevelFilter::INFO, "Info"),
-            ToggleOption::new(LevelFilter::DEBUG, "Debug"),
-            ToggleOption::new(LevelFilter::TRACE, "Trace"),
+            ToggleOption::new(LevelFilter::INFO, lang.t("log.info")),
+            ToggleOption::new(LevelFilter::DEBUG, lang.t("log.debug")),
+            ToggleOption::new(LevelFilter::TRACE, lang.t("log.trace")),
         ],
         &state.store.log_level,
         |value| Some(RootMessage::Log(LogMessage::LevelChanged(value))),
@@ -147,18 +144,18 @@ pub fn view(state: &RootState, hook: &mut HookManager<RootMessage>) -> Element<R
                 .with_border(1.0, BORDER_COLOR)
                 .with_border_radius(BORDER_RADIUS_SM)
                 .with_click_handler(|_, shell| shell.publish(RootMessage::Log(LogMessage::Export)))
-                .as_element(w_id!(), Text::new("Export").with_color(TEXT_COLOR).with_font_size(10.0))
+                .as_element(w_id!(), Text::new(lang.t("export")).with_color(TEXT_COLOR).with_font_size(10.0))
                 .with_padding(PAD_SM)
         ]
         .with_width(Sizing::grow())
         .with_padding(BoxAmount::bottom(PAD_SM)),
-        log_view(hook),
+        log_view(lang, hook),
         row![
             ws_status,
             if matches!(state.store.update_state, Some(UpdateState::Checking)) {
                 container(
                     maybe_text_shadow(
-                        Text::new("Checking for updates...")
+                        Text::new(lang.t("update.checking"))
                             .with_font_size(12.0)
                             .with_color(TEXT_MUTED)
                             .with_text_alignment(TextAlignment::Center),
@@ -203,7 +200,7 @@ pub fn view(state: &RootState, hook: &mut HookManager<RootMessage>) -> Element<R
                 ..Default::default()
             }),
         settings_modal(state, hook),
-        update_modal(state.store.update_state.as_ref(), hook, RootMessage::Update,)
+        update_modal(state.store.update_state.as_ref(), lang, hook, RootMessage::Update,)
     ]
     .with_id(w_id!())
     .with_color(TEXT_COLOR)

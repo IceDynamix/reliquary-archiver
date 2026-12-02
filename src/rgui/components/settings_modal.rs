@@ -26,6 +26,7 @@ use raxis::{HookManager, column, row, use_animation, w_id};
 use tracing::info;
 
 use crate::rgui::components::update::UpdateMessage;
+use crate::rgui::i18n::Language;
 use crate::rgui::kit::icons::x_icon;
 use crate::rgui::kit::modal::{ModalConfig, ModalPosition, modal_backdrop};
 use crate::rgui::kit::togglegroup::{ToggleGroupConfig, ToggleOption, togglegroup};
@@ -46,6 +47,7 @@ struct WebsocketConfigState {
 
 /// Renders the WebSocket port configuration section.
 fn websocket_settings_section(state: &RootState, hook: &mut HookManager<RootMessage>) -> Element<RootMessage> {
+    let lang = state.store.settings.language;
     let mut instance = hook.instance(w_id!());
     let config_state: Rc<RefCell<WebsocketConfigState>> = instance.use_state(|| WebsocketConfigState {
         port_input: state.store.settings.ws_port,
@@ -108,9 +110,9 @@ fn websocket_settings_section(state: &RootState, hook: &mut HookManager<RootMess
         .with_cross_align_content(Alignment::Center),
         Text::new("/ws").as_element().with_padding(BoxAmount::new(2.0, 0.0, 0.0, 2.0)),
     ];
-    let header: Element<RootMessage> = Text::new("Configure Websocket port").with_font_size(14.0).as_element();
+    let header: Element<RootMessage> = Text::new(lang.t("settings.port.label")).with_font_size(14.0).as_element();
 
-    let explainer_text = Text::new("Setting port to 0 will make windows assign you a port of its choosing.")
+    let explainer_text = Text::new(lang.t("settings.port.explain"))
         .with_font_size(12.0)
         .with_color(TEXT_MUTED)
         .as_element()
@@ -134,7 +136,7 @@ fn websocket_settings_section(state: &RootState, hook: &mut HookManager<RootMess
         .with_bg_color(PRIMARY_COLOR)
         .as_element(
             w_id!(),
-            Text::new("Restart server")
+            Text::new(lang.t("settings.port.restart"))
                 .with_color(Color::WHITE)
                 .with_font_size(16.0)
                 .with_font_weight(FontWeight::Medium)
@@ -205,6 +207,7 @@ struct SettingsModalState {
 /// The modal slides in from the right side of the screen with a
 /// semi-transparent backdrop.
 pub fn settings_modal(state: &RootState, hook: &mut HookManager<RootMessage>) -> Element<RootMessage> {
+    let lang = state.store.settings.language;
     let mut instance = hook.instance(w_id!());
 
     let modal_state = instance.use_state(|| SettingsModalState {
@@ -228,7 +231,7 @@ pub fn settings_modal(state: &RootState, hook: &mut HookManager<RootMessage>) ->
         .as_element(w_id!(), x_icon());
 
     let header_section = row![
-        Text::new("Settings").with_font_size(20.0).with_color(TEXT_COLOR).as_element(),
+        Text::new(lang.t("settings.title")).with_font_size(20.0).with_color(TEXT_COLOR).as_element(),
         spacer(),
         close_button
     ]
@@ -239,10 +242,10 @@ pub fn settings_modal(state: &RootState, hook: &mut HookManager<RootMessage>) ->
         .with_bg_color(PRIMARY_COLOR)
         .with_border_radius(BORDER_RADIUS_SM)
         .with_click_handler(move |_, shell| {
-            shell.dispatch_task(Task::future(async {
+            shell.dispatch_task(Task::future(async move {
                 let file = rfd::AsyncFileDialog::new()
-                    .add_filter("Image files", &["jpg", "jpeg", "png", "bmp", "gif", "webp"])
-                    .set_title("Select background image")
+                    .add_filter(lang.t("settings.image.filter"), &["jpg", "jpeg", "png", "bmp", "gif", "webp"])
+                    .set_title(lang.t("settings.image.dialog"))
                     .pick_file()
                     .await;
                 RootMessage::Settings(SettingsMessage::BackgroundImageSelected(file.map(|f| f.path().to_path_buf())))
@@ -250,7 +253,7 @@ pub fn settings_modal(state: &RootState, hook: &mut HookManager<RootMessage>) ->
         })
         .as_element(
             w_id!(),
-            Text::new("Select Image")
+            Text::new(lang.t("settings.image.select"))
                 .with_font_size(12.0)
                 .with_color(Color::WHITE)
                 .as_element()
@@ -271,7 +274,7 @@ pub fn settings_modal(state: &RootState, hook: &mut HookManager<RootMessage>) ->
         );
 
     let mut bg_image_row = row![
-        Text::new("Background Image")
+        Text::new(lang.t("settings.image.label"))
             .with_font_size(14.0)
             .with_color(TEXT_COLOR)
             .as_element(),
@@ -289,14 +292,16 @@ pub fn settings_modal(state: &RootState, hook: &mut HookManager<RootMessage>) ->
 
     let bg_image_section = column![
         bg_image_row,
-        Text::new(format!(
-            "Current: {}",
-            if state.store.settings.background_image.is_empty() {
-                "None"
-            } else {
-                state.store.settings.background_image.as_str()
-            }
-        ))
+        Text::new(
+            lang.t("settings.image.current").replace(
+                "{}",
+                if state.store.settings.background_image.is_empty() {
+                    lang.t("settings.image.none")
+                } else {
+                    state.store.settings.background_image.as_str()
+                },
+            ),
+        )
         .with_font_size(12.0)
         .with_color(TEXT_MUTED)
         .as_element(),
@@ -308,11 +313,11 @@ pub fn settings_modal(state: &RootState, hook: &mut HookManager<RootMessage>) ->
     let mut fit_mode_toggles = togglegroup(
         w_id!(),
         vec![
-            ToggleOption::new(ImageFit::Fill, "Fill"),
-            ToggleOption::new(ImageFit::Contain, "Contain"),
-            ToggleOption::new(ImageFit::Cover, "Cover"),
-            ToggleOption::new(ImageFit::ScaleDown, "Scale Down"),
-            ToggleOption::new(ImageFit::None, "None"),
+            ToggleOption::new(ImageFit::Fill, lang.t("settings.fit.fill")),
+            ToggleOption::new(ImageFit::Contain, lang.t("settings.fit.contain")),
+            ToggleOption::new(ImageFit::Cover, lang.t("settings.fit.cover")),
+            ToggleOption::new(ImageFit::ScaleDown, lang.t("settings.fit.scaledown")),
+            ToggleOption::new(ImageFit::None, lang.t("settings.fit.none")),
         ],
         &state.store.settings.image_fit,
         |fit| Some(RootMessage::Settings(SettingsMessage::ImageFitChanged(fit))),
@@ -327,7 +332,7 @@ pub fn settings_modal(state: &RootState, hook: &mut HookManager<RootMessage>) ->
         .collect();
 
     let fit_mode_section = column![
-        Text::new("Image Fit Mode").with_font_size(14.0).with_color(TEXT_COLOR).as_element(),
+        Text::new(lang.t("settings.fit.label")).with_font_size(14.0).with_color(TEXT_COLOR).as_element(),
         fit_mode_toggles,
     ]
     .with_child_gap(SPACE_SM)
@@ -353,7 +358,7 @@ pub fn settings_modal(state: &RootState, hook: &mut HookManager<RootMessage>) ->
 
     let opacity_section = column![
         row![
-            Text::new("Background Opacity")
+            Text::new(lang.t("settings.opacity.label"))
                 .with_font_size(14.0)
                 .with_color(TEXT_COLOR)
                 .as_element(),
@@ -373,8 +378,8 @@ pub fn settings_modal(state: &RootState, hook: &mut HookManager<RootMessage>) ->
 
     let text_shadow_section = toggle_row(
         w_id!(),
-        "Text Shadow",
-        "Add a text-shadow to text for better readability",
+        lang.t("settings.text_shadow"),
+        lang.t("settings.text_shadow.desc"),
         state.store.settings.text_shadow_enabled,
         SettingsMessage::TextShadowToggled,
     );
@@ -386,7 +391,7 @@ pub fn settings_modal(state: &RootState, hook: &mut HookManager<RootMessage>) ->
         .with_bg_color(PRIMARY_COLOR)
         .as_element(
             w_id!(),
-            Text::new("Check for updates")
+            Text::new(lang.t("check.updates"))
                 .with_color(Color::WHITE)
                 .with_font_size(14.0)
                 .with_font_weight(FontWeight::Medium)
@@ -400,49 +405,76 @@ pub fn settings_modal(state: &RootState, hook: &mut HookManager<RootMessage>) ->
 
     let update_unprompted_section = toggle_row(
         w_id!(),
-        "Update Automatically",
-        "When an update is available, update automatically without waiting for confirmation",
+        lang.t("settings.update_auto"),
+        lang.t("settings.update_auto.desc"),
         state.store.settings.always_update,
         SettingsMessage::AlwaysUpdateToggled,
     );
 
     let minimize_on_close_section = toggle_row(
         w_id!(),
-        "Minimize to Tray on Close",
-        "Hide to system tray instead of closing when clicking the X button",
+        lang.t("settings.tray_close"),
+        lang.t("settings.tray_close.desc"),
         state.store.settings.minimize_to_tray_on_close,
         SettingsMessage::MinimizeToTrayOnCloseToggled,
     );
 
     let minimize_on_minimize_section = toggle_row(
         w_id!(),
-        "Minimize to Tray on Minimize",
-        "Hide to system tray instead of taskbar when minimizing",
+        lang.t("settings.tray_minimize"),
+        lang.t("settings.tray_minimize.desc"),
         state.store.settings.minimize_to_tray_on_minimize,
         SettingsMessage::MinimizeToTrayOnMinimizeToggled,
     );
 
     let run_on_start_section = toggle_row(
         w_id!(),
-        "Run on startup",
-        "Run automatically when your computer starts",
+        lang.t("settings.run_on_start"),
+        lang.t("settings.run_on_start.desc"),
         state.store.settings.run_on_start,
         SettingsMessage::RunOnStartToggled,
     );
 
     let start_minimized_section = toggle_row(
         w_id!(),
-        "Start minimized",
-        "The app will launch already minimized to the taskbar/system tray",
+        lang.t("settings.start_minimized"),
+        lang.t("settings.start_minimized.desc"),
         state.store.settings.start_minimized,
         SettingsMessage::StartMinimizedToggled,
     );
+
+    let mut language_toggles = togglegroup(
+        w_id!(),
+        vec![
+            ToggleOption::new(Language::Chinese, "中文"),
+            ToggleOption::new(Language::English, "English"),
+        ],
+        &lang,
+        |language| Some(RootMessage::Settings(SettingsMessage::LanguageChanged(language))),
+        None,
+    )
+    .with_width(Sizing::grow());
+
+    language_toggles.children = language_toggles
+        .children
+        .into_iter()
+        .map(|mut child| child.with_width(Sizing::grow()))
+        .collect();
+
+    let language_section = column![
+        Text::new(lang.t("settings.language.label")).with_font_size(14.0).with_color(TEXT_COLOR).as_element(),
+        language_toggles,
+    ]
+    .with_child_gap(SPACE_SM)
+    .with_width(Sizing::grow());
 
     let graphics_settings_content = column![bg_image_section, fit_mode_section, opacity_section, text_shadow_section];
 
     let update_settings_content = column![update_unprompted_section, update_check_button];
 
     let misc_settings_content = column![
+        language_section,
+        horizontal_rule(w_id!()),
         websocket_settings_section(state, hook),
         horizontal_rule(w_id!()),
         minimize_on_close_section,
@@ -456,9 +488,9 @@ pub fn settings_modal(state: &RootState, hook: &mut HookManager<RootMessage>) ->
     let mut panel_toggles = togglegroup(
         w_id!(),
         vec![
-            ToggleOption::new(SettingsModalPanel::Graphics, "Graphics"),
-            ToggleOption::new(SettingsModalPanel::Update, "Update"),
-            ToggleOption::new(SettingsModalPanel::Misc, "Misc"),
+            ToggleOption::new(SettingsModalPanel::Graphics, lang.t("settings.panel.graphics")),
+            ToggleOption::new(SettingsModalPanel::Update, lang.t("settings.panel.update")),
+            ToggleOption::new(SettingsModalPanel::Misc, lang.t("settings.panel.misc")),
         ],
         &modal_state_clone.borrow().active_panel,
         move |e| {
@@ -580,6 +612,10 @@ pub fn handle_settings_message(state: &mut RootState, message: SettingsMessage) 
 
         SettingsMessage::StartMinimizedToggled(enabled) => {
             state.store.settings.start_minimized = enabled;
+        }
+
+        SettingsMessage::LanguageChanged(language) => {
+            state.store.settings.language = language;
         }
     }
 }
