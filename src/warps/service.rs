@@ -124,6 +124,8 @@ pub enum Update {
         what: Option<String>,
     },
     Notice(Notice),
+    /// Warps were imported into the account, after its [`Update::Summary`]
+    Imported(u32),
     /// The backup has several profiles and none clearly is the account
     ChooseProfile {
         path: PathBuf,
@@ -681,6 +683,7 @@ impl Worker {
                 Err(e) => warn!(%e, "couldn't keep the pity the backup gives for pulls typed in by hand"),
             }
         }
+        let imported = merged.is_ok();
         match merged {
             Ok(merged) => {
                 let known = chosen.pulls.len() - merged.added - merged.confirmed;
@@ -699,6 +702,9 @@ impl Worker {
         }
         self.report_accounts();
         self.show(uid);
+        if imported {
+            (self.report)(Update::Imported(uid));
+        }
     }
 
     async fn export_csv(&mut self, path: PathBuf, uid: u32) {
@@ -760,6 +766,7 @@ impl Worker {
             return self.notice(Notice::PullsOfAnotherAccount { pull, uid });
         }
         let merged = self.store.merge_history(uid, &read.pulls, Sources::CSV);
+        let imported = merged.is_ok();
         if let Err(e) = self.store.add_rate_ups(&read.rate_ups) {
             warn!(%e, "couldn't keep what the CSV tells about banners");
         }
@@ -777,6 +784,9 @@ impl Worker {
         }
         self.report_accounts();
         self.show(uid);
+        if imported {
+            (self.report)(Update::Imported(uid));
+        }
     }
 
     fn show(&self, uid: u32) {

@@ -116,13 +116,13 @@ pub struct Warps {
     pub viewing: Option<u32>,
     /// The warp screen's account switcher is open
     pub switcher_open: bool,
-    /// The UID being typed to add an account without logging in, while that sheet is open
-    pub adding_uid: Option<TextEdit>,
-    /// The account imports go into, as typed. Filled in with the account shown, see
+    /// The account imports go into, as typed or picked. Filled in with the account shown, see
     /// [`Ui::refill_import_uid`]
     pub import_uid: TextEdit,
     /// The account [`Warps::import_uid`] was last filled in with
     pub import_uid_for: Option<u32>,
+    /// The list of accounts under the import's UID, while it's open: the one highlighted in it
+    pub import_list: Option<Option<usize>>,
     /// A correction to the pity being made, while its sheet is open
     pub editing: Option<Editing>,
     /// The featured 5 star picked on each pool's running banners
@@ -340,9 +340,9 @@ impl Default for Warps {
             choose: None,
             viewing: None,
             switcher_open: false,
-            adding_uid: None,
             import_uid: TextEdit::new(""),
             import_uid_for: None,
+            import_list: None,
             editing: None,
         }
     }
@@ -739,11 +739,11 @@ impl Ui {
         self.warps.summaries.get(&self.warps_uid().unwrap_or(NO_ACCOUNT))
     }
 
-    /// The accounts the warp screen can switch between: those with warps kept, those logged in
-    /// this run, and one added by hand
+    /// The accounts the warp screen can switch between and import into: those with warps kept, and
+    /// those logged in this run
     pub fn warp_accounts(&self) -> Vec<u32> {
         let mut uids = self.warps.accounts.clone();
-        for uid in self.accounts.iter().map(|a| a.uid).chain(self.warps.viewing) {
+        for uid in self.accounts.iter().map(|a| a.uid) {
             if !uids.contains(&uid) {
                 uids.push(uid);
             }
@@ -762,20 +762,6 @@ impl Ui {
         self.preload_warp_art();
     }
 
-    pub fn start_adding_uid(&mut self) {
-        self.warps.switcher_open = false;
-        self.warps.adding_uid = Some(TextEdit::new(""));
-    }
-
-    /// Adds the account typed into the sheet, and shows it
-    pub fn add_uid(&mut self) {
-        let Some(uid) = self.warps.adding_uid.as_ref().and_then(|edit| parse_uid(&edit.text)) else {
-            return;
-        };
-        self.warps.adding_uid = None;
-        self.view_warps_of(uid);
-    }
-
     /// The account imports go into, as typed
     pub fn import_target(&self) -> Option<u32> {
         parse_uid(&self.warps.import_uid.text)
@@ -785,11 +771,60 @@ impl Ui {
     pub fn refill_import_uid(&mut self) {
         let shown = self.warps_uid();
         let text = self.warps.import_uid.text.trim().to_string();
-        let untouched = text.is_empty() || Some(text.as_str()) == self.warps.import_uid_for.map(|uid| uid.to_string()).as_deref();
+        let typed = parse_uid(&text);
+        // The account typed in is shown now (it was imported into): the field follows it again
+        if typed.is_some() && typed == shown {
+            self.warps.import_uid_for = shown;
+            return;
+        }
+        let untouched = text.is_empty() || typed.is_some_and(|uid| Some(uid) == self.warps.import_uid_for);
         if untouched && shown != self.warps.import_uid_for {
             self.warps.import_uid.replace_text(shown.map_or(String::new(), |uid| uid.to_string()));
             self.warps.import_uid_for = shown;
         }
+    }
+
+    /// The chevron of the import's UID: closes the list of accounts under it, with the field
+    /// still focused, or focuses the field with it open
+    pub fn toggle_import_list(&mut self) {
+        match self.warps.import_list {
+            Some(_) => self.warps.import_list = None,
+            None => {
+                self.warps.import_list = Some(None);
+                self.warps.import_uid.focused = true;
+            }
+        }
+    }
+
+    /// Fills the import's UID in with an account from its list
+    pub fn pick_import_uid(&mut self, uid: u32) {
+        self.warps.import_uid.replace_text(uid.to_string());
+        self.warps.import_list = None;
+    }
+
+    /// The keys of the import's UID field: the arrows move through the list of accounts under it,
+    /// Enter picks the one highlighted, and Escape closes it. True when the key was used
+    pub fn import_uid_key(&mut self, key: &rune::Key) -> bool {
+        let count = self.warp_accounts().len();
+        match (key, self.warps.import_list) {
+            (rune::Key::Down, None) if count > 0 => self.warps.import_list = Some(Some(0)),
+            (rune::Key::Down | rune::Key::Up, Some(active)) if count > 0 => {
+                let next = match (key, active) {
+                    (rune::Key::Down, Some(i)) => (i + 1) % count,
+                    (rune::Key::Down, None) => 0,
+                    (_, Some(i)) => (i + count - 1) % count,
+                    (_, None) => count - 1,
+                };
+                self.warps.import_list = Some(Some(next));
+            }
+            (rune::Key::Enter, Some(Some(i))) => match self.warp_accounts().get(i) {
+                Some(&uid) => self.pick_import_uid(uid),
+                None => return false,
+            },
+            (rune::Key::Escape, Some(_)) => self.warps.import_list = None,
+            _ => return false,
+        }
+        true
     }
 
     /// Opens the sheet that corrects the pity at the pull in `row`, or how its 50/50 went
@@ -1082,6 +1117,8 @@ impl Ui {
                 self.warps.summaries.insert(summary.uid, *summary);
                 self.preload_warp_art();
             }
+            // What was imported is shown, whichever account was before
+            WarpUpdate::Imported(uid) => self.view_warps_of(uid),
             WarpUpdate::Busy { job, what } => self.warp_busy(job, what),
             WarpUpdate::Notice(notice) => self.notify(notice.title().to_string(), notice.detail(), notice.tone().is_error(), None, tx),
             WarpUpdate::ChooseProfile { path, uid, profiles } => {
@@ -1123,7 +1160,6 @@ impl Ui {
         };
         self.warp_file(tx, Dialog::Open, options, |s, path, uid| {
             s.warps.choose = None;
-            s.view_warps_of(uid);
             s.warp_command(WarpCommand::ImportSrs { path, uid, profile: None });
         });
     }
@@ -1158,7 +1194,6 @@ impl Ui {
             .filter("CSV files", &["csv"])
         };
         self.warp_file(tx, Dialog::Open, options, |s, path, uid| {
-            s.view_warps_of(uid);
             s.warp_command(WarpCommand::ImportCsv { path, uid });
         });
     }
@@ -1970,6 +2005,34 @@ mod tests {
         assert_eq!(ui.sync, LiveSync::Failed(expected.into()));
         ui.sync_failed(ServerError::Other("permission denied".into()));
         assert_eq!(ui.sync, LiveSync::Failed("permission denied".into()));
+    }
+
+    #[test]
+    fn imports_go_into_the_account_shown_or_one_typed_or_picked() {
+        let mut ui = ui();
+        ui.warps.accounts = vec![600000001, 600000002, 700000003];
+        ui.view_warps_of(600000001);
+        assert_eq!(ui.import_target(), Some(600000001));
+
+        // The arrows go through every account, whatever is typed, and Enter picks one
+        assert!(ui.import_uid_key(&rune::Key::Down));
+        assert!(ui.import_uid_key(&rune::Key::Down));
+        assert!(ui.import_uid_key(&rune::Key::Enter));
+        assert_eq!(ui.import_target(), Some(600000002));
+        assert_eq!(ui.warps.import_list, None);
+        assert!(ui.import_uid_key(&rune::Key::Down));
+        assert!(ui.import_uid_key(&rune::Key::Up));
+        assert!(ui.import_uid_key(&rune::Key::Enter));
+        assert_eq!(ui.import_target(), Some(700000003));
+
+        // A UID no account has yet can be typed in
+        ui.warps.import_uid.replace_text("800000004");
+        assert_eq!(ui.import_target(), Some(800000004));
+
+        // Imported into, it's shown, and the field follows the account shown again
+        ui.view_warps_of(800000004);
+        ui.view_warps_of(700000003);
+        assert_eq!(ui.import_target(), Some(700000003));
     }
 
     #[test]
