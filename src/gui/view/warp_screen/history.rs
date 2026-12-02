@@ -8,7 +8,7 @@
 //! page over them.
 
 use rune::{Color, Cx, El, Icon, SurfaceFit, Tx, col, el, row, text};
-use rune_kit::{ScrollBar, ScrollBarStyle, TextInput};
+use rune_kit::{IconButton, IconButtonVariant, PopupItem, PopupList, ScrollBar, ScrollBarStyle, TextInput};
 
 use super::{COUNT, GAP, View, figure, label, outcome_color, outcome_suffix, rise, scrolling};
 use crate::gui::art::Art;
@@ -72,10 +72,84 @@ pub(super) fn page(s: &Ui, view: &View, width: f32, room: f32, cx: &Cx<Ui>, t: &
         .child(rise(body, 0.08))
 }
 
+/// The UID imports go into: typed, or picked from the accounts known in the list under it
+fn import_uid_field(s: &Ui, t: &Theme, layer: &mut Vec<El>) -> El {
+    let accounts = s.warp_accounts();
+    let open = s.warps.import_list.is_some() && !accounts.is_empty();
+    let highlighted = s.warps.import_list.flatten().and_then(|i| accounts.get(i));
+    let mut field = TextInput::new(&s.warps.import_uid)
+        .label("Import into UID")
+        .placeholder("UID")
+        .auto_complete(rune::AutoComplete::List)
+        .active_descendant(highlighted.map(|uid| format!("import-uid-list-option-{uid}")))
+        .on_edit(|s: &mut Ui| &mut s.warps.import_uid)
+        .on_key(|s: &mut Ui, ev: &rune::KeyEvent, _| s.import_uid_key(&ev.key))
+        // Clicked or tabbed into, the field shows the accounts it can take, and leaving it puts
+        // them away. The list has no close of its own: that lays a scrim over the window, the
+        // field under it too, which then can't be typed or selected in
+        .on_focus_change(|s: &mut Ui, focused, _| match focused {
+            true => _ = s.warps.import_list.get_or_insert(None),
+            false => s.warps.import_list = None,
+        });
+    if !accounts.is_empty() {
+        let chevron = if open { t.kit.glyph.chevron_up } else { t.kit.glyph.chevron_down };
+        field = field.trailing(
+            IconButton::new(chevron)
+                .variant(IconButtonVariant::Ghost)
+                .label("Accounts")
+                .on_press(|s: &mut Ui| s.toggle_import_list())
+                .build(&t.kit)
+                // Open, the button would take a pressed fill, the chevron already says so
+                .expanded(open)
+                .key("import-uid-accounts")
+                // The field keeps focus, so a press doesn't close the list as the field is left
+                .preserve_focus_on_press(true)
+                // As far from the field's right edge as from its top and bottom
+                .mr(-(FIELD_PADDING_X - FIELD_INSET)),
+        );
+    }
+
+    if open {
+        let current = s.import_target();
+        PopupList::new("import-uid-list", "import-uid")
+            .side(rune::Side::Bottom)
+            .label("Accounts")
+            .open(true)
+            .width(IMPORT_UID_W)
+            // The rows' text lines up with the field's
+            .padding(FIELD_PADDING_X - LIST_ROW_PADDING_X)
+            .items(accounts.iter().map(|uid| {
+                PopupItem::new(uid.to_string(), uid.to_string()).trailing(
+                    rune::icon(t.kit.glyph.check_small, 14.0)
+                        .color(t.kit.c.icon_base)
+                        .opacity(if current == Some(*uid) { 1.0 } else { 0.0 }),
+                )
+            }))
+            .active(s.warps.import_list.flatten())
+            .on_active(|s: &mut Ui, i| s.warps.import_list = Some(Some(i)))
+            .on_choose(|s: &mut Ui, chosen: &str, _| {
+                if let Ok(uid) = chosen.parse() {
+                    s.pick_import_uid(uid);
+                }
+            })
+            .build(&t.kit, layer);
+    }
+    field.build(&t.kit).key("import-uid").w(IMPORT_UID_W)
+}
+
+/// How wide the import's UID field is, and the list of accounts under it
+const IMPORT_UID_W: f32 = 170.0;
+/// rune_kit's text field: how far in its text starts, and how much taller it is than the regular
+/// icon button inside it, on each side
+const FIELD_PADDING_X: f32 = 8.0;
+const FIELD_INSET: f32 = 2.0;
+/// rune_kit's popup list rows: how far in their text starts
+const LIST_ROW_PADDING_X: f32 = 8.0;
+
 /// The page under the history: where it comes from, the game's history page and Star Rail Station
 /// backups, with what may be missing, and the pick of a backup's profile when one waits. It's the
 /// account's, the same whichever warp is picked
-pub(super) fn import_export_page(s: &Ui, view: &View, cx: &Cx<Ui>, t: &Theme) -> El {
+pub(super) fn import_export_page(s: &Ui, view: &View, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
     let heading = row()
         .gap(10.0)
         .w_full()
@@ -98,11 +172,11 @@ pub(super) fn import_export_page(s: &Ui, view: &View, cx: &Cx<Ui>, t: &Theme) ->
         .pb(PAGE_FOOT)
         .gap(HEADING_GAP)
         .child(rise(heading, 0.0))
-        .child(rise(import_export_card(s, view.summary, cx, t), 0.08))
+        .child(rise(import_export_card(s, view.summary, cx, t, layer), 0.08))
 }
 
 /// For an account with no warps kept yet: how the history fills in, and where from
-pub(super) fn empty(s: &Ui, summary: &Summary, cx: &Cx<Ui>, t: &Theme) -> El {
+pub(super) fn empty(s: &Ui, summary: &Summary, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
     col()
         .key("history-empty")
         .w_full()
@@ -121,17 +195,17 @@ pub(super) fn empty(s: &Ui, summary: &Summary, cx: &Cx<Ui>, t: &Theme) -> El {
                     .wrap(),
                 ),
         )
-        .child(import_export_card(s, summary, cx, t))
+        .child(import_export_card(s, summary, cx, t, layer))
 }
 
 /// The import and export card, with the pick of a backup's profile when one waits
-fn import_export_card(s: &Ui, summary: &Summary, cx: &Cx<Ui>, t: &Theme) -> El {
+fn import_export_card(s: &Ui, summary: &Summary, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
     // No tab: the page's heading already names it. The top pads out to match the bottom
     let mut card = ticket_on("history-import-export-card", &[], None, cx, t).w_full().pt(8.0);
     if let Some(pick) = &s.warps.choose {
         card = card.child(profile_picker(pick, t).px(22.0).pt(12.0));
     }
-    card.child(import_export(s, summary, t).px(22.0).pt(12.0).pb(20.0))
+    card.child(import_export(s, summary, t, layer).px(22.0).pt(12.0).pb(20.0))
 }
 
 /// A card on the page: a ticket with its name on a tab
@@ -493,7 +567,7 @@ fn own_scroll(key: &str, content: El, scroll: &rune::Live<[f32; 2]>, t: &Theme) 
 }
 
 /// Syncing the game's history, Star Rail Station backups, and CSV in and out
-fn import_export(s: &Ui, summary: &Summary, t: &Theme) -> El {
+fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> El {
     let now = jiff::Timestamp::now();
     let busy = s.warps.busy.is_some();
     let usable = summary.key.as_ref().is_some_and(|key| key.usable(now));
@@ -569,13 +643,7 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme) -> El {
 
     // Backups and CSV files don't say whose they are, the user does. The account shown to start with
     let target = s.import_target();
-    let uid_field = TextInput::new(&s.warps.import_uid)
-        .label("Import into UID")
-        .placeholder("UID")
-        .on_edit(|s: &mut Ui| &mut s.warps.import_uid)
-        .build(&t.kit)
-        .key("import-uid")
-        .w(150.0);
+    let uid_field = import_uid_field(s, t, layer);
     let uid_note = match target {
         Some(_) => "Backups and CSV files are imported into this account",
         None if s.warps.import_uid.text.trim().is_empty() => "The account to import backups and CSV files into",
