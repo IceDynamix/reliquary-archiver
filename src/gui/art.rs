@@ -68,17 +68,17 @@ pub enum Ticket {
 }
 
 impl Ticket {
-    /// The ticket a warp shows: the banner of the 5 star `picked` for it when that's running,
-    /// else its newest running banner's, or the standing warp's own
+    /// The ticket a warp shows: the banner of the 5 star `picked` for it when that's shown,
+    /// else its newest banner's, or the standing warp's own
     pub fn of(summary: &crate::warps::service::Summary, pool: crate::warps::Pool, picked: Option<u32>) -> Option<Ticket> {
         use crate::warps::Pool;
         match pool {
             Pool::Standard => Some(Ticket::Standard),
             Pool::Departure => Some(Ticket::Departure),
             _ => summary
-                .running(pool)
+                .banners_of(pool)
                 .find_map(|b| picked.filter(|item| b.fives.contains(item)))
-                .or_else(|| summary.running(pool).next()?.fives.first().copied())
+                .or_else(|| summary.banners_of(pool).next()?.fives.first().copied())
                 .map(Ticket::Banner),
         }
     }
