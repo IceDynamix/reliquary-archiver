@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use super::settings::{Accent, Anchor, BackgroundFill, ImageFit};
 use super::state::{Account, CaptureError, Funds, Inventory, LiveSync, Notice, Panel, ProfilePick, Roster, Screen, Ui, Update, WarpPage};
 use crate::warps::Pool;
-use crate::warps::service::{KeyState, ProfileChoice, RunningBanner, Summary};
+use crate::warps::service::{KeyState, ProfileChoice, PoolBanner, Summary};
 use crate::warps::stats::{Featured, RateUps, pool_stats};
 
 /// A name and what it changes in a fresh window
@@ -573,8 +573,8 @@ pub(super) fn empty_summary() -> Summary {
 }
 
 /// The banners of 4.7's first half, as the game describes them
-fn running_banners(now: i64) -> Vec<RunningBanner> {
-    let banner = |gacha_id, pool, five, fours: &[u32]| RunningBanner {
+fn running_banners(now: i64) -> Vec<PoolBanner> {
+    let banner = |gacha_id, pool, five, fours: &[u32]| PoolBanner {
         gacha_id,
         pool,
         fives: vec![five],
