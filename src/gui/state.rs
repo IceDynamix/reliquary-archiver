@@ -125,7 +125,7 @@ pub struct Warps {
     pub import_list: Option<Option<usize>>,
     /// A correction to the pity being made, while its sheet is open
     pub editing: Option<Editing>,
-    /// The featured 5 star picked on each pool's running banners
+    /// The featured 5 star picked on the banners each pool shows
     pub featured: HashMap<Pool, u32>,
     /// What each account owns, from its login this run
     pub rosters: HashMap<u32, Roster>,
@@ -734,7 +734,7 @@ impl Ui {
             .or_else(|| self.warps.accounts.first().copied())
     }
 
-    /// What the warp tracker shows. Without an account, the running banners with no warps
+    /// What the warp tracker shows. Without an account, the banners shown with no warps
     pub fn warps_summary(&self) -> Option<&Summary> {
         self.warps.summaries.get(&self.warps_uid().unwrap_or(NO_ACCOUNT))
     }
@@ -1580,11 +1580,11 @@ fn opening_pool(summary: &Summary) -> Option<Pool> {
 #[derive(Debug)]
 struct WarpArt {
     /// Everything of the warps in `held`, first of all the one the screen opens on: its ticket and
-    /// each of its running banners', and each of their art (the layers, or a portrait) and
+    /// each of its banners', and each of their art (the layers, or a portrait) and
     /// preview, since its pick switches between them. Then every warp's ticket, which the rail
     /// shows from the start, and the pass icons
     now: Vec<super::art::Art>,
-    /// Every other warp's own art and every other running banner's
+    /// Every other warp's own art, and that of the other banners shown
     later: Vec<super::art::Art>,
 }
 
@@ -1618,7 +1618,7 @@ fn warp_art(summary: &Summary, held: &[Pool], has: impl Fn(u32) -> (Vec<super::a
     // A warp's own: what its newest banner features, or its last 5 star
     let own = |pool: Pool| {
         summary
-            .running(pool)
+            .banners_of(pool)
             .next()
             .and_then(|banner| banner.fives.first().copied())
             .or_else(|| {
@@ -1631,7 +1631,7 @@ fn warp_art(summary: &Summary, held: &[Pool], has: impl Fn(u32) -> (Vec<super::a
                     .map(|five| five.item_id)
             })
     };
-    let running = |pool: Pool| summary.running(pool).flat_map(|banner| banner.fives.iter().copied());
+    let running = |pool: Pool| summary.banners_of(pool).flat_map(|banner| banner.fives.iter().copied());
 
     let mut now = Vec::new();
     for &pool in held {
@@ -1685,8 +1685,8 @@ mod tests {
     #[test]
     fn the_warp_it_opens_on_is_preloaded_first() {
         use super::super::art::{Art, Layer, Ticket};
-        use crate::warps::service::RunningBanner;
-        let banner = |pool, five| RunningBanner {
+        use crate::warps::service::PoolBanner;
+        let banner = |pool, five| PoolBanner {
             gacha_id: 0,
             pool,
             fives: vec![five],

@@ -35,7 +35,7 @@ use crate::gui::icons;
 use crate::gui::state::{Funds, PageScroll, Roster, Ui, WarpPage, snap_wheel, turn_page};
 use crate::gui::theme::{self, Theme};
 use crate::warps::odds::{self, Rates};
-use crate::warps::service::{RunningBanner, Summary};
+use crate::warps::service::{PoolBanner, Summary};
 use crate::warps::stats::{Highlight, Outcome, PoolStats};
 use crate::warps::{FOUR_STAR_PITY, Pool, item};
 
@@ -221,7 +221,7 @@ struct View<'a> {
     stats: &'a PoolStats,
     pool: Pool,
     /// The featured 5 star picked, and the banner it's on, when a banner with one is running
-    featured: Option<(u32, &'a RunningBanner)>,
+    featured: Option<(u32, &'a PoolBanner)>,
     /// What the art shows: the featured 5 star, or the last one pulled
     hero: Option<u32>,
     accent: Color,
@@ -295,7 +295,7 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
         );
     };
 
-    let running: Vec<&RunningBanner> = summary.running(pool).collect();
+    let running: Vec<&PoolBanner> = summary.banners_of(pool).collect();
     let picked = s.warps.featured.get(&pool).copied();
     let featured = picked
         .and_then(|item| running.iter().find(|b| b.fives.contains(&item)).map(|b| (item, *b)))
@@ -988,7 +988,7 @@ fn status_chip(s: &Ui, t: &Theme) -> El {
 
 /// The banner's ticket: what's featured and the pick between the running banners, the pity on its
 /// track, and past the tear what the warps in hand buy and how far towards copies
-fn banner_card(s: &Ui, view: &View, running: &[&RunningBanner], width: f32, cx: &Cx<Ui>, t: &Theme) -> El {
+fn banner_card(s: &Ui, view: &View, running: &[&PoolBanner], width: f32, cx: &Cx<Ui>, t: &Theme) -> El {
     let surface = view.featured.and_then(|(item, _)| card_surface(s, item, t));
     let card = lead_ticket_on("warp-card", &["warp-card-tear", "warp-card-tear-history"], surface, cx, t)
         .child(tab("warp-card-tab", banner_title(view.pool), view.accent, t))
@@ -1069,10 +1069,10 @@ fn card_surface(s: &Ui, item: u32, t: &Theme) -> Option<El> {
 }
 
 /// What's featured now and how long it runs, with a pick between a pool's running banners
-fn banner_line(s: &Ui, view: &View, running: &[&RunningBanner], t: &Theme) -> El {
+fn banner_line(s: &Ui, view: &View, running: &[&PoolBanner], t: &Theme) -> El {
     let mut line = col().key("banner-line").gap(10.0);
     let (words, left) = match view.featured {
-        Some((item, banner)) => (view.summary.name(item), banner.end.map(time_left)),
+        Some((item, banner)) => (view.summary.name(item), banner.end.map(ends)),
         None if view.pool.has_rate_up() => ("No rate-up banner seen yet".into(), None),
         None => match view.pool {
             Pool::Standard => ("Every standard 5-star".into(), None),
@@ -1571,8 +1571,12 @@ pub(super) fn live_badge(tint: Color) -> El {
 
 // ---- words and numbers -------------------------------------------------------------------------
 
-fn time_left(end: jiff::Timestamp) -> String {
-    let left = (end.as_second() - jiff::Timestamp::now().as_second()).max(0);
+/// How long a banner has left, or when it ended
+fn ends(end: jiff::Timestamp) -> String {
+    let left = end.as_second() - jiff::Timestamp::now().as_second();
+    if left <= 0 {
+        return format!("Ended {}", local(end, "%b %-d"));
+    }
     let (days, hours) = (left / 86400, left % 86400 / 3600);
     if days > 0 {
         format!("{days}d {hours}h left")

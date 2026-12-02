@@ -675,11 +675,11 @@ impl Store {
         tx.commit()
     }
 
-    /// Banners the game described that are running at `now`
-    pub fn running_banners(&self, now: Timestamp) -> rusqlite::Result<Vec<Banner>> {
+    /// Banners the game or the baked list described that began by `now`, ended or not
+    pub fn begun_banners(&self, now: Timestamp) -> rusqlite::Result<Vec<Banner>> {
         let mut statement = self.conn.prepare(
             "SELECT gacha_id, rate_up, begin, end FROM banners
-             WHERE begin IS NOT NULL AND begin <= ?1 AND (end = 0 OR end > ?1) ORDER BY gacha_id",
+             WHERE begin IS NOT NULL AND begin <= ?1 ORDER BY gacha_id",
         )?;
         statement
             .query_map([now.as_second()], |row| {
@@ -972,7 +972,7 @@ mod tests {
         assert_eq!(known[&2142].items, [1511].into());
         assert_eq!(known[&2005].items, [1006, 1002].into());
         assert_eq!(known[&2005].not, [1003].into());
-        assert_eq!(store.running_banners(from_second(1500)).unwrap().len(), 2);
+        assert_eq!(store.begun_banners(from_second(1500)).unwrap().len(), 2);
     }
 
     #[test]
