@@ -328,6 +328,7 @@ async fn refresh_inventory(app: &AppHandle<Ui>, manager: &Mutex<MultiAccountMana
             passes: material(item::PASS),
             special_passes: material(item::SPECIAL_PASS),
             undying_starlight: material(item::UNDYING_STARLIGHT),
+            oneiric_shards: exporter.gacha_funds().oneric_shards,
         },
     };
     let mut roster = state::Roster::default();
