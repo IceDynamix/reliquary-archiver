@@ -49,6 +49,8 @@ pub enum Notice {
     PullsOfAnotherAccount { pull: i64, uid: u32 },
     CsvImported { new: usize, known: usize, without_id: usize },
     CsvImportFailed(String),
+    /// A correction to the pity couldn't be kept
+    CorrectionFailed(String),
 }
 
 /// Whether a notice says something went wrong
@@ -102,6 +104,7 @@ impl Notice {
             Notice::PullsOfAnotherAccount { .. } => "Those are another account's warps",
             Notice::CsvImported { .. } => "Imported the warp history",
             Notice::CsvImportFailed(_) => "Couldn't import the CSV",
+            Notice::CorrectionFailed(_) => "Couldn't keep the change",
         }
     }
 
@@ -138,7 +141,8 @@ impl Notice {
             Notice::KeepFailed(error)
             | Notice::SrsImportFailed(error)
             | Notice::ExportUnreadable(error)
-            | Notice::CsvImportFailed(error) => error.clone(),
+            | Notice::CsvImportFailed(error)
+            | Notice::CorrectionFailed(error) => error.clone(),
             Notice::Unreadable { path: Some(path), error } | Notice::ExportFailed { path, error } => {
                 format!("{}: {error}", path.display())
             }

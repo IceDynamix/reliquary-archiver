@@ -11,7 +11,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::stats::RateUps;
+use super::stats::{Correction, Place, RateUps};
 use super::{Pool, Pull, Sources};
 
 /// A Star Rail Station profile and its pulls
@@ -25,6 +25,9 @@ pub struct Profile {
     pub rate_ups: RateUps,
     /// How all its pull ids end ([`super::id_suffix`]), if they agree
     pub uid_suffix: Option<i64>,
+    /// The pity the site gives where its user typed in pulls the history doesn't have, pinned to
+    /// pulls by their id ([`manual_corrections`])
+    pub corrections: Vec<(Pool, i64, Place, Correction)>,
 }
 
 impl Profile {
@@ -70,10 +73,12 @@ pub fn parse(text: &str) -> Result<Vec<Profile>, String> {
         };
         let mut pulls = Vec::new();
         let mut rate_ups = RateUps::new();
+        let mut corrections = Vec::new();
         for pool in Pool::ALL {
             let Some(items) = store.get(format!("items_{}", pool.gacha_type())).and_then(Value::as_array) else {
                 continue;
             };
+            corrections.extend(manual_corrections(items, pool));
             for item in items {
                 let Some((pull, result)) = to_pull(item, pool) else {
                     continue;
@@ -106,10 +111,69 @@ pub fn parse(text: &str) -> Result<Vec<Profile>, String> {
             pulls,
             rate_ups,
             uid_suffix,
+            corrections,
         });
     }
     profiles.sort_by(|a, b| a.key.cmp(&b.key));
     Ok(profiles)
+}
+
+/// The pity to pin where the site's user typed in pulls by hand, for those that are missing from
+/// the history: the 50/50 they lost before the history starts, or pulls older than the game keeps.
+///
+/// The site keeps such pulls as blank 3 stars without the game's id, slotted in among the real
+/// ones, and counts them as pulls. Those aren't kept here: each run of them becomes the pity the
+/// site gives the real pull after it, and a run after the last real pull the pity after that one.
+/// The site's 4 star counter runs on through blank 3 stars, past what the game allows, so it's
+/// only taken where it could be the game's
+fn manual_corrections(items: &[Value], pool: Pool) -> Vec<(Pool, i64, Place, Correction)> {
+    fn number(item: &Value, name: &str) -> Option<i64> {
+        item.get(name)?.as_i64()
+    }
+    let pity = |item: &Value| -> Option<Correction> {
+        let pity4 = number(item, "pity4").filter(|&p| (1..=10).contains(&p)).map(|p| p as u32);
+        Some(Correction {
+            pity5: Some(number(item, "pity5")?.try_into().ok()?),
+            pity4,
+            ..Default::default()
+        })
+    };
+    let manual = |item: &Value| item.get("manual").and_then(Value::as_bool) == Some(true);
+    if !items.iter().any(manual) {
+        return Vec::new();
+    }
+    // In the order they were made: the site's own count, else its sort key, which counts down
+    let mut ordered: Vec<&Value> = items.iter().collect();
+    if ordered.iter().all(|item| number(item, "pullNo").is_some()) {
+        ordered.sort_by_key(|item| number(item, "pullNo"));
+    } else {
+        ordered.sort_by_key(|item| std::cmp::Reverse(number(item, "sort")));
+    }
+
+    let mut corrections = Vec::new();
+    let mut typed_in: Option<&Value> = None;
+    let mut last_real: Option<i64> = None;
+    for item in ordered {
+        if manual(item) {
+            typed_in = Some(item);
+            continue;
+        }
+        let Some(id) = item.get("uid").and_then(Value::as_str).and_then(|id| id.parse::<i64>().ok()) else {
+            continue;
+        };
+        if typed_in.take().is_some()
+            && let Some(correction) = pity(item)
+        {
+            corrections.push((pool, id, Place::At, correction));
+        }
+        last_real = Some(id);
+    }
+    if let (Some(last), Some(id)) = (typed_in, last_real)
+        && let Some(correction) = pity(last)
+    {
+        corrections.push((pool, id, Place::After, correction));
+    }
+    corrections
 }
 
 fn to_pull(item: &Value, pool: Pool) -> Option<(Pull, i64)> {
@@ -133,6 +197,7 @@ fn to_pull(item: &Value, pool: Pool) -> Option<(Pull, i64)> {
         request_no: None,
         batch_index: 0,
         sources: Sources::SRS,
+        row: None,
     };
     Some((pull, number(item, "result").unwrap_or(0)))
 }
@@ -140,6 +205,44 @@ fn to_pull(item: &Value, pool: Pool) -> Option<(Pull, i64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pulls_typed_in_become_the_pity_of_the_pull_after_them() {
+        // As the site keeps them: newest first, blank 3 stars typed in between the first pull and
+        // a 5 star, so that it came at 6, and two more after the last real pull
+        let item = |no: i64, id: &str, manual: bool, rarity: i64, pity5: i64, pity4: i64| {
+            serde_json::json!({
+                "uid": id, "itemId": if manual { 0 } else { 1006 }, "timestamp": 1_700_000_000_000i64 + no,
+                "gachaId": 2005, "rarity": rarity, "manual": manual, "pity4": pity4, "pity5": pity5,
+                "pullNo": no, "result": 0, "sort": 1_000_000_000 - no,
+            })
+        };
+        let items = vec![
+            item(9, "102", true, 3, 2, 12),
+            item(8, "101", true, 3, 1, 11),
+            item(7, "1700000000000000201", false, 3, 1, 1),
+            item(6, "1700000000000000101", false, 5, 6, 6),
+            item(5, "104", true, 3, 5, 5),
+            item(4, "103", true, 3, 4, 4),
+            item(3, "102", true, 3, 3, 3),
+            item(2, "101", true, 3, 2, 2),
+            item(1, "1700000000000000001", false, 3, 1, 1),
+        ];
+        let corrections = manual_corrections(&items, Pool::Character);
+        assert_eq!(corrections, [
+            (Pool::Character, 1700000000000000101, Place::At, Correction {
+                pity5: Some(6),
+                pity4: Some(6),
+                ..Default::default()
+            }),
+            // The site's 4 star counter has run past 10 by then, which the game's can't
+            (Pool::Character, 1700000000000000201, Place::After, Correction {
+                pity5: Some(2),
+                ..Default::default()
+            }),
+        ]);
+        assert!(manual_corrections(&items[2..3], Pool::Character).is_empty());
+    }
 
     /// Reads a real backup, when `SRS_BACKUP` names one
     #[test]
@@ -193,7 +296,7 @@ mod agreement {
             let Some(theirs) = store["types"].get(t.to_string()) else {
                 continue;
             };
-            let ours = pool_stats(pool, &refs, &profile.rate_ups, true, |item| get_database().warp_item_rarity(item));
+            let ours = pool_stats(pool, &refs, &profile.rate_ups, &Default::default(), true, |item| get_database().warp_item_rarity(item));
             println!(
                 "{pool:?}: pity5 {} vs {}, pity4 {} vs {}, guarantee5 {:?} vs {}",
                 ours.pity5, theirs["pity5"], ours.pity4, theirs["pity4"], ours.guarantee5, theirs["guarantee5"]
