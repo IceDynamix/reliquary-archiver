@@ -116,6 +116,8 @@ pub struct Warps {
     pub viewing: Option<u32>,
     /// The warp screen's account switcher is open
     pub switcher_open: bool,
+    /// The warps popover is open
+    pub funds_open: bool,
     /// The account imports go into, as typed or picked. Filled in with the account shown, see
     /// [`Ui::refill_import_uid`]
     pub import_uid: TextEdit,
@@ -340,6 +342,7 @@ impl Default for Warps {
             choose: None,
             viewing: None,
             switcher_open: false,
+            funds_open: false,
             import_uid: TextEdit::new(""),
             import_uid_for: None,
             import_list: None,
@@ -452,6 +455,7 @@ pub struct Funds {
     /// Star Rail Special Passes, for event warps
     pub special_passes: u32,
     pub undying_starlight: u32,
+    pub oneiric_shards: u32,
 }
 
 /// What the window shows
@@ -965,6 +969,7 @@ impl Ui {
 
     pub fn close_warps(&mut self) {
         self.screen = Screen::Main;
+        self.warps.funds_open = false;
         // What it opens on next, which may not be the warp it showed
         self.preload_warp_art();
     }
@@ -1653,8 +1658,8 @@ fn warp_art(summary: &Summary, held: &[Pool], has: impl Fn(u32) -> (Vec<super::a
     for item in summary.banners.iter().flat_map(|banner| banner.fives.iter().copied()) {
         ticket(&mut now, Ticket::Banner(item));
     }
-    for pass in [item::PASS, item::SPECIAL_PASS] {
-        push(&mut now, Art::Item(pass));
+    for funds in [item::PASS, item::SPECIAL_PASS, item::STELLAR_JADE, item::ONEIRIC_SHARD, item::UNDYING_STARLIGHT] {
+        push(&mut now, Art::Item(funds));
     }
 
     let mut later = Vec::new();
@@ -1733,9 +1738,9 @@ mod tests {
         assert!(at(Art::Pattern(1511)) < at(Art::Layer(1511, Layer::Back)));
         // Nothing twice
         assert_eq!(order.iter().filter(|a| **a == Art::Preview(1511)).count(), 1);
-        // Held: the warp it opens on, every ticket and the passes. The light cone warp's art is
-        // only fetched ahead
-        assert_eq!(art.now[art.now.len() - 2..], [Art::Item(item::PASS), Art::Item(item::SPECIAL_PASS)]);
+        // Held: the warp it opens on, every ticket and what warps are bought with. The light cone
+        // warp's art is only fetched ahead
+        assert_eq!(art.now[art.now.len() - 5..art.now.len() - 3], [Art::Item(item::PASS), Art::Item(item::SPECIAL_PASS)]);
         assert!(art.now.contains(&Art::Ticket(Ticket::Banner(23053), true)));
         assert!(art.later.contains(&Art::Portrait(23053)) && !art.now.contains(&Art::Portrait(23053)));
 

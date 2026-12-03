@@ -212,6 +212,24 @@ pub struct Settings {
     pub ws_port: u16,
     /// Where the window was when it last closed, to open it there again
     pub window: Option<WindowFrame>,
+    /// Which currencies count towards warps
+    pub warp_funds: WarpFunds,
+}
+
+/// Which currencies count towards warps and the odds. All of them by default
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct WarpFunds {
+    pub passes: bool,
+    pub stellar_jade: bool,
+    pub oneiric_shards: bool,
+    pub undying_starlight: bool,
+}
+
+impl Default for WarpFunds {
+    fn default() -> Self {
+        Self { passes: true, stellar_jade: true, oneiric_shards: true, undying_starlight: true }
+    }
 }
 
 impl Default for Settings {
@@ -235,6 +253,7 @@ impl Default for Settings {
             start_minimized: false,
             ws_port: 23313,
             window: None,
+            warp_funds: WarpFunds::default(),
         }
     }
 }

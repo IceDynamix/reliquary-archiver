@@ -212,7 +212,7 @@ pub enum Pill {
 }
 
 /// How tall a pill is; its radius is half of it
-const PILL_HEIGHT: f32 = 34.0;
+pub const PILL_HEIGHT: f32 = 34.0;
 
 /// A rounded button, painted as `kind`. It's enabled and has no glyph unless told otherwise;
 /// [`PillButton::build`] makes it
