@@ -147,9 +147,14 @@ fn convolve(a: &[f64], b: &[f64]) -> Cost {
 }
 
 /// Warps from Stellar Jade and passes
-pub fn warps_in_hand(jade: u32, passes: u32) -> u32 {
-    passes + jade / 160
+pub fn warps_in_hand(jade: u32, passes: u32, starlight: u32) -> u32 {
+    passes + jade / JADE_PER_WARP + starlight / STARLIGHT_PER_WARP
 }
+
+/// Stellar Jade per warp. Oneiric Shards count as jade
+pub const JADE_PER_WARP: u32 = 160;
+/// Undying Starlight per pass
+pub const STARLIGHT_PER_WARP: u32 = 20;
 
 #[cfg(test)]
 mod tests {
@@ -175,10 +180,17 @@ mod tests {
     }
 
     #[test]
+    fn jade_and_starlight_count_whole_warps() {
+        assert_eq!(warps_in_hand(159, 0, 19), 0);
+        assert_eq!(warps_in_hand(319, 2, 39), 4);
+        assert_eq!(warps_in_hand(320, 0, 40), 4);
+    }
+
+    #[test]
     fn budgets_and_costs_match_hsr_optimizers_tests() {
         let rates = Rates::of(Pool::Character);
         // 8000 jade and 176 passes, pity 62, E0 to E2 without refunds: 51.8%, guaranteed 67.3%
-        let warps = warps_in_hand(8000, 176);
+        let warps = warps_in_hand(8000, 176, 0);
         close(within(&copies(&rates, 62, false, 3)[2], warps), 0.518, 0.002);
         close(within(&copies(&rates, 62, true, 3)[2], warps), 0.673, 0.002);
         // Guaranteed at pity 50, the first copy takes about 25, a fresh one about 90

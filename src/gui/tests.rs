@@ -118,6 +118,29 @@ fn every_scene_renders() {
 }
 
 #[test]
+fn the_warps_pill_opens_switches_that_change_the_count() {
+    let mut rt = runtime("warp-screen");
+    click(&mut rt, "warp-budget");
+    assert!(rt.state.warps.funds_open);
+
+    // All on by default
+    let counted = rt.state.settings.warp_funds;
+    assert!(counted.passes && counted.stellar_jade && counted.oneiric_shards && counted.undying_starlight);
+    click(&mut rt, "funds-passes/switch");
+    let counted = rt.state.settings.warp_funds;
+    assert!(!counted.passes && counted.stellar_jade && counted.oneiric_shards && counted.undying_starlight);
+    assert!(rt.state.warps.funds_open);
+
+    // (6,420 jade + 980 shards) / 160 = 46, 592 starlight / 20 = 29
+    rt.frame(1.0 / 60.0);
+    assert!(rt.accessibility_json().to_string().contains("75 warps"));
+
+    // Pressing the pill again hits the scrim, which closes it
+    click(&mut rt, "warp-funds-trigger");
+    assert!(!rt.state.warps.funds_open);
+}
+
+#[test]
 fn the_import_uid_shows_every_account_when_clicked_into_and_takes_the_one_picked() {
     let mut rt = runtime("warps-import-uid");
     rt.update(|s, _| s.warps.import_list = None);

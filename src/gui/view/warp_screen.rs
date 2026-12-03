@@ -27,11 +27,14 @@ pub use self::edits::dialogs;
 use self::framing::{MainLayer, art_transform};
 use super::format::{grouped, local, percent};
 use super::parts::{
-    Pill, check_medallion, chip, kicker, lead_ticket_on, medallion, perforation, pill, ring_button, rule, status_dot, tab, track_link,
+    PILL_HEIGHT, Pill, check_medallion, chip, kicker, lead_ticket_on, medallion, perforation, pill, ring_button, rule, status_dot, tab, track_link,
 };
 use super::warps::{SyncStatus, five_keys};
+use rune_kit::{ControlSize, Placement, Popover, Switch};
+
 use crate::gui::art::{Art, BannerArt, Layer, Ticket};
 use crate::gui::icons;
+use crate::gui::settings::WarpFunds;
 use crate::gui::state::{Funds, PageScroll, Roster, Ui, WarpPage, snap_wheel, turn_page};
 use crate::gui::theme::{self, Theme};
 use crate::warps::odds::{self, Rates};
@@ -234,19 +237,22 @@ struct View<'a> {
 #[derive(Clone, Copy)]
 struct Budget {
     warps: u32,
-    passes: u32,
-    jade: u32,
     special: bool,
 }
 
 impl Budget {
-    fn of(funds: Funds, pool: Pool) -> Budget {
+    /// Warps for `pool` from the `counted` parts of `funds`
+    fn of(funds: Funds, pool: Pool, counted: WarpFunds) -> Budget {
         let special = pool.pass() == item::SPECIAL_PASS;
+        let only = |on: bool, amount: u32| if on { amount } else { 0 };
         let passes = if special { funds.special_passes } else { funds.passes };
+        let jade = only(counted.stellar_jade, funds.stellar_jade) + only(counted.oneiric_shards, funds.oneiric_shards);
         Budget {
-            warps: odds::warps_in_hand(funds.stellar_jade, passes),
-            passes,
-            jade: funds.stellar_jade,
+            warps: odds::warps_in_hand(
+                jade,
+                only(counted.passes, passes),
+                only(counted.undying_starlight, funds.undying_starlight),
+            ),
             special,
         }
     }
@@ -310,7 +316,7 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
         featured,
         hero,
         accent,
-        budget: s.warp_funds().map(|funds| Budget::of(funds, pool)),
+        budget: s.warp_funds().map(|funds| Budget::of(funds, pool, s.settings.warp_funds)),
         roster: s.warp_roster(),
         art,
     };
@@ -654,8 +660,7 @@ fn scrims(width: f32, height: f32, fit: Fit, t: &Theme) -> El {
 
 // ---- the words ---------------------------------------------------------------------------------
 
-/// The warp glyph and the screen's name; what's in hand, where syncing stands, the history, and
-/// the way back
+/// Title, warps, account and sync status, history, close
 fn header(s: &Ui, selected: Option<Pool>, accent: Color, t: &Theme, layer: &mut Vec<El>) -> El {
     let mut bar = row()
         .key("warp-header")
@@ -667,10 +672,9 @@ fn header(s: &Ui, selected: Option<Pool>, accent: Color, t: &Theme, layer: &mut 
         .child(text("Warp").font(theme::TITLE).color(t.text))
         .child(el().grow(1.0));
     if let (Some(pool), Some(funds)) = (selected, s.warp_funds()) {
-        bar = bar.child(budget_chip(s, Budget::of(funds, pool), t));
+        bar = bar.child(budget_chip(s, pool, funds, t, layer));
     }
-    bar.children(edits::account_switcher(s, t, layer))
-        .child(status_chip(s, t))
+    bar.child(account_chip(s, t, layer))
         .children(selected.map(|_| {
             let (words, glyph) = match s.warps.page {
                 WarpPage::Banner => ("History", &icons::LIST),
@@ -945,45 +949,116 @@ fn ticket_figures(stats: &PoolStats, chosen: bool, full: bool, t: &Theme) -> El 
         }))
 }
 
-/// Warps in hand, broken down on hover
-fn budget_chip(s: &Ui, budget: Budget, t: &Theme) -> El {
-    let pass = if budget.special { item::SPECIAL_PASS } else { item::PASS };
-    let glyph = match s.art.as_ref().and_then(|art| art.get(Art::Item(pass))) {
-        Some(image) => el().size(22.0, 22.0).pixels_fit(image.pixels(), SurfaceFit::Fit),
-        None => el().size(6.0, 6.0),
+/// The warps popover's content width; the kit caps popovers at 320
+const FUNDS_W: f32 = 270.0;
+
+/// The warps count. Pressed, it opens what it's counted from
+fn budget_chip(s: &Ui, pool: Pool, funds: Funds, t: &Theme, layer: &mut Vec<El>) -> El {
+    let counted = s.settings.warp_funds;
+    let budget = Budget::of(funds, pool, counted);
+    let item_icon = |id: u32, size: f32, blank: f32| match s.art.as_ref().and_then(|art| art.get(Art::Item(id))) {
+        Some(image) => el().size(size, size).pixels_fit(image.pixels(), SurfaceFit::Fit),
+        None => el().size(blank, blank),
     };
-    chip(t)
+    let pass = if budget.special { item::SPECIAL_PASS } else { item::PASS };
+    let pill = chip(t)
         .key("warp-budget")
+        .role("button")
+        .label("Warps")
         .pl(8.0)
         .pr(14.0)
         .gap(6.0)
-        .help(format!(
-            "{} {} and {} Stellar Jade",
-            grouped(budget.passes),
-            if budget.special { "Special Passes" } else { "Passes" },
-            grouped(budget.jade)
-        ))
-        .child(glyph)
+        .focusable(true)
+        .cursor(rune::Cursor::Pointer)
+        .hover(t.text.alpha(0.06))
+        .on_press(|s: &mut Ui| s.warps.funds_open = !s.warps.funds_open)
+        .child(item_icon(pass, 22.0, 6.0))
         .child(text(grouped(budget.warps)).font(COUNT).color(t.text))
-        .child(text("warps").font(theme::SMALL).color(t.muted))
+        .child(text("warps").font(theme::SMALL).color(t.muted));
+
+    let fund = |key: &'static str, id: u32, name: &'static str, amount: u32, on: bool, flip: fn(&mut WarpFunds)| {
+        let switch = Switch::new(on)
+            .label(name)
+            .hide_label()
+            .control_size(ControlSize::Small)
+            .on_toggle(move |s: &mut Ui| flip(&mut s.settings.warp_funds))
+            .build(&t.kit)
+            .key("switch");
+        let ink = if on { t.text } else { t.faint };
+        row()
+            .key(key)
+            .w_full()
+            .gap(10.0)
+            .center_y()
+            .child(item_icon(id, 24.0, 24.0))
+            .child(text(name).font(theme::BODY).color(ink).truncate().grow(1.0).min_w(0.0))
+            .child(text(grouped(amount)).font(theme::BODY).color(ink))
+            .child(switch)
+    };
+    let (pass_name, passes) = if budget.special { ("Special Passes", funds.special_passes) } else { ("Passes", funds.passes) };
+    let body = col()
+        .key("warp-funds-body")
+        .w(FUNDS_W)
+        .gap(10.0)
+        .child(fund("funds-passes", pass, pass_name, passes, counted.passes, |c| c.passes ^= true))
+        .child(fund("funds-jade", item::STELLAR_JADE, "Stellar Jade", funds.stellar_jade, counted.stellar_jade, |c| {
+            c.stellar_jade ^= true
+        }))
+        .child(fund("funds-shards", item::ONEIRIC_SHARD, "Oneiric Shards", funds.oneiric_shards, counted.oneiric_shards, |c| {
+            c.oneiric_shards ^= true
+        }))
+        .child(fund("funds-starlight", item::UNDYING_STARLIGHT, "Undying Starlight", funds.undying_starlight, counted.undying_starlight, |c| {
+            c.undying_starlight ^= true
+        }))
+        .child(rule(t))
+        .child(
+            row()
+                .key("funds-total")
+                .w_full()
+                .center_y()
+                .child(text("Total").font(theme::BODY).color(t.muted).grow(1.0))
+                .child(text(format!("{} warps", grouped(budget.warps))).font(theme::BODY).color(t.text)),
+        );
+    Popover::new("warp-funds")
+        .trigger(pill)
+        .title("Warps")
+        .open(s.warps.funds_open)
+        .placement(Placement::BottomEnd)
+        .on_close(|s: &mut Ui| s.warps.funds_open = false)
+        .child(body)
+        .build(&t.kit, layer)
 }
 
-/// A dot for where syncing stands; its words on hover, and a sync on press
-fn status_chip(s: &Ui, t: &Theme) -> El {
+/// The account switcher (when there are accounts) and sync status in one pill. Pressing the status
+/// syncs
+fn account_chip(s: &Ui, t: &Theme, layer: &mut Vec<El>) -> El {
     let status = SyncStatus::of(s);
-    chip(t)
+    let switcher = edits::account_switcher(s, t, layer);
+    let mut sync = row()
         .key("warp-status")
         .role("button")
         .label("Sync")
-        .px(14.0)
+        .h_full()
+        .center_y()
         .gap(8.0)
+        .pr(14.0)
+        .radius(PILL_HEIGHT / 2.0)
         .focusable(true)
         .cursor(rune::Cursor::Pointer)
         .hover(t.text.alpha(0.06))
         .help(format!("{}. Press to sync", status.long()))
         .on_press(|s: &mut Ui| s.sync_warps())
         .child(status_dot(status.tone().ink(t), s.warps.busy.is_some(), 8.0, t))
-        .child(text(status.short()).font(theme::SMALL).color(t.muted).truncate().max_w(170.0))
+        .child(text(status.short()).font(theme::SMALL).color(t.muted).truncate().max_w(170.0));
+    let mut chip = chip(t).key("warp-account-chip");
+    match switcher {
+        Some(switcher) => {
+            sync = sync.pl(10.0);
+            chip = chip.pl(6.0).child(switcher).child(el().w(1.0).h(16.0).fill(t.text.alpha(0.12)))
+        }
+        None => sync = sync.pl(14.0),
+    }
+    chip.child(sync)
 }
 
 /// The banner's ticket: what's featured and the pick between the running banners, the pity on its
@@ -1285,14 +1360,14 @@ fn odds_row(view: &View, t: &Theme) -> El {
         }
     }
     let caption = match view.budget {
-        Some(budget) => format!("With your {} warps", grouped(budget.warps)),
-        None => "Average warps needed.".to_string(),
+        Some(_) => "Your odds",
+        None => "Average warps needed.",
     };
     col()
         .key("odds")
         .w_full()
         .gap(10.0)
-        .child(kicker(&caption, t.muted))
+        .child(kicker(caption, t.muted))
         .child(row().w_full().gap(26.0).children(figures))
 }
 

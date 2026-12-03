@@ -238,6 +238,12 @@ pub const SCENES: &[Scene] = &[
         s.warps.busy = Some("Syncing Character warps… 120".into());
     }),
     ("warp-screen", |s| warp_screen(s, WarpPage::Banner)),
+    // The warps popover, with shards switched off
+    ("warp-funds", |s| {
+        warp_screen(s, WarpPage::Banner);
+        s.warps.funds_open = true;
+        s.settings.warp_funds.oneiric_shards = false;
+    }),
     // Another of the running banners picked, one the account owns
     ("warp-screen-picked", |s| {
         warp_screen(s, WarpPage::Banner);
@@ -324,6 +330,7 @@ pub(super) const INVENTORY: Inventory = Inventory {
         passes: 12,
         special_passes: 37,
         undying_starlight: 592,
+        oneiric_shards: 980,
     },
 };
 /// Why capturing failed, in the scenes that show it
