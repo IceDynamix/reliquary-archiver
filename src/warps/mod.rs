@@ -46,9 +46,10 @@ pub mod stats;
 pub mod store;
 
 use jiff::{SignedDuration, Timestamp};
+use serde::Serialize;
 
 /// The warp types the game keeps separate pity for, numbered as the game's history numbers them
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 pub enum Pool {
     Standard = 1,
     Departure = 2,
@@ -170,10 +171,12 @@ pub mod item {
     pub const UNDYING_STARLIGHT: u32 = 252;
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize)]
+pub struct Sources(u8);
+
 bitflags::bitflags! {
     /// Where a pull is known from. A pull seen live and then in the history is both
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-    pub struct Sources: u8 {
+    impl Sources: u8 {
         /// The game's warp history
         const API = 1;
         /// A Star Rail Station backup
@@ -186,7 +189,7 @@ bitflags::bitflags! {
 }
 
 /// One pull
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Pull {
     /// The game's id for the pull, once known. A live pull gets it once the history has caught up
     pub id: Option<i64>,

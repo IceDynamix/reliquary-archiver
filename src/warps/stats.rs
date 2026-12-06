@@ -10,7 +10,7 @@
 //! of the standard ones.
 
 use std::collections::{HashMap, HashSet};
-
+use serde::Serialize;
 use super::{Pool, Pull};
 
 /// The 5 stars the standard warp gives. A lost 50/50 gives one of them, but can give others too, so
@@ -22,7 +22,7 @@ pub const STANDARD_FIVE_STARS: [u32; 14] = [
 ];
 
 /// How a 4 or 5 star turned out on a banner with a raised rate
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Outcome {
     /// The featured item, on a 50/50
     Won,
@@ -37,7 +37,7 @@ pub enum Outcome {
 }
 
 /// A 4 or 5 star and the pity it came at
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Highlight {
     pub item_id: u32,
     pub pity: u32,
@@ -63,7 +63,7 @@ pub enum Place {
 /// A change the user made to what the pulls work out to: for when the history is missing pulls
 /// (older than the game keeps, or typed into Star Rail Station by hand), or a 50/50 is known better
 /// than the pulls tell. It's pinned to a pull, so pulls kept later still count around it
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Correction {
     /// The 5 and 4 star counters: at the pull, the pity it came at; after it, the pity so far
     pub pity5: Option<u32>,
@@ -88,7 +88,7 @@ pub const POOL_START: i64 = 0;
 /// [`POOL_START`] with [`Place::After`]) and where
 pub type Corrections = HashMap<(i64, Place), Correction>;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PoolStats {
     pub pool: Pool,
     pub total: usize,
@@ -116,7 +116,7 @@ pub struct PoolStats {
 }
 
 /// One of a pool's latest pulls
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct RecentPull {
     pub pull: Pull,
     /// The count it was made at: the 4 star counter's for a 4 star, the 5 star counter's otherwise

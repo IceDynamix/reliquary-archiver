@@ -13,13 +13,12 @@ readme = "README.md"
 async-stream = "0.3.6"
 clap = { version = "4.5.31", features = ["derive", "env"] }
 color-eyre = "0.6.3"
-jiff = "1.0.3"
+jiff = {version =  "1.0.3", features = ["default", "serde"] }
 protobuf = "=3.7.1" # match the protobuf version used in reliquary-codegen
 serde = { version = "1.0.218", features = ["derive"] }
 serde_json = "1.0.139"
 tracing = "0.1.41"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter", "json"] }
-ureq = "2.12.1"
 bitflags = "2.13"
 # The warp history database
 rusqlite = { optional = true, version = "0.43", features = ["bundled"] }
@@ -38,11 +37,12 @@ reliquary = { git = "https://github.com/IceDynamix/reliquary", tag = "v25.0.1", 
 ] }
 tokio = { version = "1.44.2", features = ["full"] }
 tokio-stream = { version = "0.1.17", features = ["sync"] }
+tokio-util = { optional = true, version = "0.7.20", features = ["codec", "net", "compat"] }
 futures = { version = "0.3.31" }
 serde_with = "3.12.0"
 open = "5.3.2"
 tracing-log = "0.2.0"
-axum = { optional = true, version = "0.8.3", features = ["ws", "tracing"] }
+axum = { optional = true, version = "0.8.3", features = ["ws", "tracing", "multipart", "json"] }
 # unreleased 3.0: sets immediate mode on Windows (rust-pcap/pcap#381) and reports a vanished interface as its own error
 pcap = { optional = true, git = "https://github.com/rust-pcap/pcap", rev = "f3476f62e45740e84595754386612f4e354d152a", features = ["capture-stream"] }
 # Rune from our fork (emmachase/rune, its `resize-overlay` branch): upstream `dev` at 95ec635ef plus
@@ -185,7 +185,7 @@ gui = [
 ]
 stream = ["dep:axum"]
 # Keeps every warp in a database, synced with the game's history
-warps = ["dep:rusqlite", "dep:lz-str", "dep:reqwest", "dep:rustls", "dep:url", "dep:regex"]
+warps = ["dep:rusqlite", "dep:lz-str", "dep:reqwest", "dep:rustls", "dep:url", "dep:regex", "dep:tokio-util"]
 pcap = ["dep:pcap"]
 pktmon = [
     "dep:pktmon",
