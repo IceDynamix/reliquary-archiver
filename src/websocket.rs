@@ -168,6 +168,7 @@ async fn serve(port: u16, state: &Arc<WebSocketServerState>) -> Result<(u16, Abo
     let local_addr = listener.local_addr().map_err(|e| ServerError::Other(e.to_string()))?;
 
     let service = Router::new()
+        .route("/", get((axum::http::StatusCode::OK, "OK")))
         .route("/ws", get(ws_handler))
         .layer(Extension(state.clone()))
         .into_make_service();
