@@ -267,6 +267,7 @@ mod tests {
             request_no: None,
             batch_index: 0,
             sources: Sources::API,
+            row: None,
         }
     }
 

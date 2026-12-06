@@ -25,7 +25,7 @@ use super::api::{self, ApiError, Client, HistoryKey};
 pub use super::notice::{Notice, Tone};
 use super::reconcile::{LiveKey, group_live, group_requests};
 use super::srs::{self, Profile};
-use super::stats::{PoolStats, RecentPull, pool_stats, recorded_outcomes};
+use super::stats::{Correction, Corrections, Place, PoolStats, RecentPull, pool_stats, recorded_outcomes};
 use super::store::{AccountState, KeyOrigin, Store, StoredKey};
 use super::{Pool, Pull, Sources, csv, hour_of, shift};
 use crate::accounts::Captured;
@@ -95,7 +95,19 @@ pub enum Command {
     },
     /// Report the account
     Show(u32),
+    /// Pin a correction to the pull in row `anchor` of the account's `pool` ([`super::stats::POOL_START`]
+    /// for before its first), in place of one there. An empty one removes it
+    Correct {
+        uid: u32,
+        pool: Pool,
+        anchor: i64,
+        place: Place,
+        correction: Correction,
+    },
 }
+
+/// The account the service shows when there's none: no warps, only the running banners
+pub const NO_ACCOUNT: u32 = 0;
 
 /// What the service tells the window
 #[derive(Clone, Debug)]
@@ -112,6 +124,8 @@ pub enum Update {
         what: Option<String>,
     },
     Notice(Notice),
+    /// Warps were imported into the account, after its [`Update::Summary`]
+    Imported(u32),
     /// The backup has several profiles and none clearly is the account
     ChooseProfile {
         path: PathBuf,
@@ -151,21 +165,28 @@ pub struct Summary {
     pub next_look: Option<Timestamp>,
     /// Names of the items the summary mentions
     pub names: HashMap<u32, String>,
-    /// The banners running now, each warp's featured one first ([`featured_first`])
-    pub banners: Vec<RunningBanner>,
+    /// The banners each warp shows, its featured one first ([`featured_first`]): see
+    /// [`shown_banners`]
+    pub banners: Vec<PoolBanner>,
 }
 
-/// A banner running now
+/// A banner a warp shows: running now, or the last it ran
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RunningBanner {
+pub struct PoolBanner {
     pub gacha_id: u32,
     pub pool: Pool,
     /// Its featured 5 and 4 stars
     pub fives: Vec<u32>,
     pub fours: Vec<u32>,
-    /// When it started and when it ends; none when it doesn't end
+    /// When it started and when it ends, or ended; none when it doesn't end
     pub begin: Timestamp,
     pub end: Option<Timestamp>,
+}
+
+impl PoolBanner {
+    pub fn ended(&self, now: Timestamp) -> bool {
+        self.end.is_some_and(|end| end <= now)
+    }
 }
 
 impl Summary {
@@ -180,8 +201,8 @@ impl Summary {
         self.pools.iter().find(|p| p.pool == pool)
     }
 
-    /// The banners of a pool running now, the featured one first
-    pub fn running(&self, pool: Pool) -> impl Iterator<Item = &RunningBanner> {
+    /// The banners a pool shows, the featured one first
+    pub fn banners_of(&self, pool: Pool) -> impl Iterator<Item = &PoolBanner> {
         self.banners.iter().filter(move |b| b.pool == pool)
     }
 
@@ -203,12 +224,36 @@ pub fn item_name(item_id: u32) -> String {
     get_database().warp_item_name(item_id).unwrap_or_else(|| format!("#{item_id}"))
 }
 
+/// The banners each pool shows of those `begun`: the ones running at `now`, or when none is, the
+/// last it ran (companion banners begin together, the run is all of them). The collaborations'
+/// don't end: the game lists every one with an end in 2099, whatever end Star Rail Station gives
+pub fn shown_banners(begun: Vec<PoolBanner>, now: Timestamp) -> Vec<PoolBanner> {
+    let begun: Vec<PoolBanner> = begun
+        .into_iter()
+        .map(|b| PoolBanner {
+            end: if b.pool.is_collab() { None } else { b.end },
+            ..b
+        })
+        .collect();
+    let mut shown: Vec<PoolBanner> = begun.iter().filter(|b| !b.ended(now)).cloned().collect();
+    for pool in Pool::ALL {
+        if shown.iter().any(|b| b.pool == pool) {
+            continue;
+        }
+        let Some(last) = begun.iter().filter(|b| b.pool == pool).map(|b| b.begin).max() else {
+            continue;
+        };
+        shown.extend(begun.iter().filter(|b| b.pool == pool && b.begin == last).cloned());
+    }
+    shown
+}
+
 /// The order running banners are shown in, each warp's featured one first. The game's own list
 /// doesn't say which that is. A version's headline banner runs the whole version while each half's
 /// reruns end with their half, and among those ending together it has the lowest id: so the one
 /// ending last, then the lowest id. Banners that don't end, the collaborations', by the newest
 /// collaboration, then the lowest id, as the game lists them
-pub fn featured_first(a: &RunningBanner, b: &RunningBanner) -> std::cmp::Ordering {
+pub fn featured_first(a: &PoolBanner, b: &PoolBanner) -> std::cmp::Ordering {
     match (a.end, b.end) {
         (Some(x), Some(y)) => y.cmp(&x).then(a.gacha_id.cmp(&b.gacha_id)),
         (None, None) => b.begin.cmp(&a.begin).then(a.gacha_id.cmp(&b.gacha_id)),
@@ -263,7 +308,14 @@ impl WarpService {
             };
             let opened = {
                 let path = path.clone();
-                tokio::task::spawn_blocking(move || Store::open(&path)).await
+                tokio::task::spawn_blocking(move || {
+                    let mut store = Store::open(&path)?;
+                    if let Err(e) = store.add_known_banners(&super::baked::banners()) {
+                        warn!(%e, "couldn't keep the banners this version knows");
+                    }
+                    Ok::<_, rusqlite::Error>(store)
+                })
+                .await
             };
             match opened {
                 Ok(Ok(store)) => {
@@ -404,6 +456,19 @@ impl Worker {
             Command::ExportCsv { path, uid } => self.export_csv(path, uid).await,
             Command::ImportCsv { path, uid } => self.import_csv(path, uid).await,
             Command::Show(uid) => self.show(uid),
+            Command::Correct {
+                uid,
+                pool,
+                anchor,
+                place,
+                correction,
+            } => {
+                if let Err(e) = self.store.set_correction(uid, pool, anchor, place, &correction) {
+                    error!(%e, "couldn't keep the correction");
+                    self.notice(Notice::CorrectionFailed(e.to_string()));
+                }
+                self.show(uid);
+            }
         }
     }
 
@@ -642,6 +707,14 @@ impl Worker {
         if let Err(e) = self.store.add_rate_ups(&chosen.rate_ups) {
             warn!(%e, "couldn't keep what the backup tells about banners");
         }
+        if merged.is_ok() {
+            match self.store.add_corrections_by_id(uid, &chosen.corrections) {
+                Ok(0) => {}
+                Ok(kept) => info!(uid, kept, "kept the pity the backup gives for pulls typed in by hand"),
+                Err(e) => warn!(%e, "couldn't keep the pity the backup gives for pulls typed in by hand"),
+            }
+        }
+        let imported = merged.is_ok();
         match merged {
             Ok(merged) => {
                 let known = chosen.pulls.len() - merged.added - merged.confirmed;
@@ -660,6 +733,9 @@ impl Worker {
         }
         self.report_accounts();
         self.show(uid);
+        if imported {
+            (self.report)(Update::Imported(uid));
+        }
     }
 
     async fn export_csv(&mut self, path: PathBuf, uid: u32) {
@@ -674,7 +750,11 @@ impl Worker {
             Default::default()
         });
         let complete = self.store.account(uid).is_ok_and(|account| history_complete(&account, &pulls));
-        let outcomes = recorded_outcomes(&pulls, &rate_ups, complete, |item| db.warp_item_rarity(item));
+        let corrections = self.store.corrections(uid).unwrap_or_else(|e| {
+            warn!(%e, "couldn't read the corrections, exporting without them");
+            Default::default()
+        });
+        let outcomes = recorded_outcomes(&pulls, &rate_ups, &corrections, complete, |item| db.warp_item_rarity(item));
         let text = csv::write(&pulls, &outcomes, |item| db.warp_item_name(item));
         let written = {
             let path = path.clone();
@@ -717,6 +797,7 @@ impl Worker {
             return self.notice(Notice::PullsOfAnotherAccount { pull, uid });
         }
         let merged = self.store.merge_history(uid, &read.pulls, Sources::CSV);
+        let imported = merged.is_ok();
         if let Err(e) = self.store.add_rate_ups(&read.rate_ups) {
             warn!(%e, "couldn't keep what the CSV tells about banners");
         }
@@ -734,6 +815,9 @@ impl Worker {
         }
         self.report_accounts();
         self.show(uid);
+        if imported {
+            (self.report)(Update::Imported(uid));
+        }
     }
 
     fn show(&self, uid: u32) {
@@ -841,11 +925,16 @@ fn summary(store: &Store, uid: u32, now: Timestamp) -> rusqlite::Result<Summary>
     let account = store.account(uid)?;
     let requests = requests_kept(&pulls);
     let complete = history_complete(&account, &pulls);
+    let corrections = store.corrections(uid)?;
+    let no_corrections = Corrections::new();
 
     let pools: Vec<PoolStats> = Pool::ALL
         .iter()
         .filter(|&&pool| matches!(pool, Pool::Character | Pool::LightCone | Pool::Standard) || pulls.iter().any(|p| p.pool == pool))
-        .map(|&pool| pool_stats(pool, &refs, &rate_ups, complete, |item| db.warp_item_rarity(item)))
+        .map(|&pool| {
+            let corrections = corrections.get(&pool).unwrap_or(&no_corrections);
+            pool_stats(pool, &refs, &rate_ups, corrections, complete, |item| db.warp_item_rarity(item))
+        })
         .collect();
 
     let mut names = HashMap::new();
@@ -860,9 +949,9 @@ fn summary(store: &Store, uid: u32, now: Timestamp) -> rusqlite::Result<Summary>
         }
     }
 
-    // The banners running now, the standard one aside: it features its whole pool
-    let mut banners: Vec<RunningBanner> = store
-        .running_banners(now)?
+    // The banners begun, the standard one aside: it features its whole pool
+    let begun: Vec<PoolBanner> = store
+        .begun_banners(now)?
         .into_iter()
         .filter_map(|banner| {
             let pool = Pool::from_gacha_id(banner.gacha_id)?;
@@ -876,7 +965,7 @@ fn summary(store: &Store, uid: u32, now: Timestamp) -> rusqlite::Result<Summary>
                     .copied()
                     .filter(move |&item| db.warp_item_rarity(item) == Some(r))
             };
-            Some(RunningBanner {
+            Some(PoolBanner {
                 gacha_id: banner.gacha_id,
                 pool,
                 fives: rarity(5).collect(),
@@ -887,6 +976,7 @@ fn summary(store: &Store, uid: u32, now: Timestamp) -> rusqlite::Result<Summary>
         })
         .filter(|banner| !banner.fives.is_empty())
         .collect();
+    let mut banners = shown_banners(begun, now);
     banners.sort_by(featured_first);
     for &item in banners.iter().flat_map(|b| b.fives.iter().chain(&b.fours)) {
         names.entry(item).or_insert_with(|| item_name(item));
@@ -924,6 +1014,7 @@ fn key_usable(store: &Store, uid: u32, now: Timestamp) -> rusqlite::Result<bool>
 }
 
 /// What the window would show for an account of the database at `path`, for snapshots of real data
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 pub fn summary_of(path: &std::path::Path, uid: Option<u32>) -> Option<Summary> {
     let store = Store::open(path).ok()?;
     let uid = uid.or_else(|| store.accounts().ok()?.first().copied())?;
@@ -942,14 +1033,52 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     #[test]
+    fn a_warp_with_nothing_running_shows_the_last_it_ran_and_collaborations_stay_open() {
+        use super::{PoolBanner, shown_banners};
+        use crate::warps::{Pool, from_second};
+        let banner = |gacha_id, pool, begin, end| PoolBanner {
+            gacha_id,
+            pool,
+            fives: vec![1],
+            fours: Vec::new(),
+            begin: from_second(begin),
+            end: Some(from_second(end)),
+        };
+        // Star Rail Station's dates: the collaborations' two runs, both given an end, and a
+        // character warp's two halves
+        let (fate, rerun, rerun_end) = (1_752_191_940, 1_784_807_940, 1_796_126_340);
+        let begun = vec![
+            banner(5001, Pool::CollabCharacter, fate, 1_755_086_400),
+            banner(5002, Pool::CollabCharacter, fate, 1_755_086_400),
+            banner(5003, Pool::CollabCharacter, rerun, rerun_end),
+            banner(5004, Pool::CollabCharacter, rerun, rerun_end),
+            banner(2140, Pool::Character, 1_790_000_000, 1_792_000_000),
+            banner(2141, Pool::Character, 1_792_000_000, 1_794_000_000),
+        ];
+        let shown = |now| {
+            let mut shown: Vec<(u32, bool)> = shown_banners(begun.clone(), from_second(now))
+                .into_iter()
+                .map(|b| (b.gacha_id, b.end.is_some()))
+                .collect();
+            shown.sort();
+            shown
+        };
+
+        // The character warp's running half, and every collaboration, with no end
+        assert_eq!(shown(1_793_000_000), [(2141, true), (5001, false), (5002, false), (5003, false), (5004, false)]);
+        // Past every end: the character warp's last half, ended, and the collaborations still
+        assert_eq!(shown(rerun_end + 1), [(2141, true), (5001, false), (5002, false), (5003, false), (5004, false)]);
+    }
+
+    #[test]
     fn the_version_headline_is_featured_through_both_halves() {
-        use super::{RunningBanner, featured_first};
+        use super::{PoolBanner, featured_first};
         use crate::warps::Pool;
         // 4.7 as the game describes it: Aeon Aha (2142) for the whole version, three reruns each
         // half, and the collaborations', which don't end
         let (half, version) = (Some(1_796_230_740), Some(1_797_969_600));
         let (first, second, collab, collab2) = (1_794_349_800, 1_796_230_800, 1_752_253_200, 1_784_912_400);
-        let banner = |gacha_id, pool, five, begin, end: Option<i64>| RunningBanner {
+        let banner = |gacha_id, pool, five, begin, end: Option<i64>| PoolBanner {
             gacha_id,
             pool,
             fives: vec![five],
@@ -957,7 +1086,7 @@ mod tests {
             begin: crate::warps::from_second(begin),
             end: end.map(crate::warps::from_second),
         };
-        let featured = |mut banners: Vec<RunningBanner>, pool| {
+        let featured = |mut banners: Vec<PoolBanner>, pool| {
             banners.sort_by(featured_first);
             banners.into_iter().find(|b| b.pool == pool).map(|b| b.gacha_id)
         };
@@ -1050,6 +1179,7 @@ mod tests {
             request_no: None,
             batch_index: 0,
             sources: Sources::API,
+            row: None,
         };
         let mut from = worker(&notices);
         from.store
@@ -1117,6 +1247,7 @@ mod tests {
             request_no: None,
             batch_index: 0,
             sources: Sources::API,
+            row: None,
         };
         let mut from = Worker::new(Store::open_in_memory().unwrap(), Arc::new(|_| {}));
         let pulls = [
@@ -1159,7 +1290,7 @@ mod tests {
             pulls.sort_by_key(Pull::sort_key);
             let refs: Vec<&Pull> = pulls.iter().collect();
             let db = get_database();
-            let stats = pool_stats(Pool::Character, &refs, &store.rate_ups().unwrap(), true, |item| {
+            let stats = pool_stats(Pool::Character, &refs, &store.rate_ups().unwrap(), &Default::default(), true, |item| {
                 db.warp_item_rarity(item)
             });
             stats.recent.iter().map(|r| r.outcome).collect::<Vec<_>>()
