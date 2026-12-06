@@ -12,14 +12,15 @@ use futures::{FutureExt, StreamExt, future, select};
 use reliquary_archiver::export::fribbels::CaptureEvent;
 use reliquary_archiver::export::fribbels::Export;
 use tokio::pin;
-use tracing::{error, info, instrument, warn};
+use tokio::sync::RwLock;
+use tracing::{Level, debug, error, info, instrument, warn};
 
 use crate::Args;
 use crate::accounts::MultiAccountManager;
 use crate::capture::{Replay, SourceSpec, Tap};
 use crate::session::{CaptureSession, SessionEvent};
 #[cfg(feature = "warps")]
-use crate::warps::service::{Command as WarpCommand, Tone, Update, WarpService};
+use crate::warps::service::{Command as WarpCommand, Update, WarpService};
 
 pub async fn run(args: Args, source: SourceSpec) {
     match capture(&args, &source).await {
@@ -62,6 +63,16 @@ impl TryFrom<&Args> for SourceSpec {
 
 #[instrument(skip_all)]
 async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
+    // Warps are kept from live traffic only: a recording's pulls would be kept as made now
+    #[cfg(feature = "warps")]
+    let warps = if source.is_tap() {
+        WarpService::start(crate::warps::store::default_path(), log_warp_update)
+            .await
+            .map(|s| Arc::new(RwLock::new(s)))
+    } else {
+        None
+    };
+
     let manager = Arc::new(Mutex::new(MultiAccountManager::new()));
 
     // Recorded captures are read from start to end, streaming only makes sense for live traffic
@@ -72,7 +83,8 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
         let captures = tokio::sync::broadcast::channel(100).0;
 
         info!("WebSocket server starting on port {}...", args.websocket_port);
-        let server = crate::websocket::start_websocket_server(args.websocket_port, manager.clone(), captures.clone(), selected_rx);
+        let server =
+            crate::websocket::start_websocket_server(args.websocket_port, manager.clone(), captures.clone(), selected_rx, warps.clone());
         if let Err(e) = server.await {
             error!("Could not start the WebSocket server on port {}: {}", args.websocket_port, e);
             return None;
@@ -115,16 +127,6 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
         let timeout_future = maybe_timeout(timeout).fuse();
     );
 
-    // Warps are kept from live traffic only: a recording's pulls would be kept as made now
-    #[cfg(feature = "warps")]
-    let warps = source.is_tap().then(|| {
-        WarpService::start(
-            &tokio::runtime::Handle::current(),
-            crate::warps::store::default_path(),
-            log_warp_update,
-        )
-    });
-
     let mut session = CaptureSession::new(manager, true);
 
     'recv: loop {
@@ -151,7 +153,7 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
                 SessionEvent::Capture(captured) => {
                     #[cfg(feature = "warps")]
                     if let Some(warps) = &warps {
-                        warps.send(WarpCommand::Capture(captured.clone()));
+                        warps.write().await.send(WarpCommand::Capture(captured.clone()));
                     }
 
                     #[cfg(feature = "stream")]
@@ -190,7 +192,7 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
     // What the capture saw last, a pull or an authkey and the sync it starts, is kept before exiting
     #[cfg(feature = "warps")]
     if let Some(warps) = &warps {
-        warps.finish().await;
+        warps.write().await.finish().await;
     }
 
     session.export().await
@@ -205,11 +207,23 @@ fn log_warp_update(update: Update) {
             let title = notice.title();
             let detail = notice.detail().map(|detail| format!(": {detail}")).unwrap_or_default();
             match notice.tone() {
-                Tone::Info => info!("{title}{detail}"),
-                Tone::Error => warn!("{title}{detail}"),
+                Level::ERROR => error!("{title} {detail}"),
+                Level::WARN => warn!("{title}: {detail}"),
+                Level::INFO => info!("{title}: {detail}"),
+                _ => debug!("{title} {detail}"),
             }
         }
-        Update::Busy { what: Some(what), .. } => tracing::debug!("{what}"),
+        Update::Busy {
+            what: Some(what), level, ..
+        } => {
+            let level = if cfg!(feature = "gui") { Level::DEBUG } else { level };
+            match level {
+                Level::ERROR => error!("{what}"),
+                Level::WARN => warn!("{what}"),
+                Level::INFO => info!("{what}"),
+                _ => debug!("{what}"),
+            }
+        }
         _ => {}
     }
 }

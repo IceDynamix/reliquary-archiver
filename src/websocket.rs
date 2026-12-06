@@ -1,23 +1,31 @@
 use std::error::Error;
 use std::fmt::{self, Display};
 use std::io;
+use std::io::ErrorKind;
 use std::sync::Arc;
 
 use axum::extract::ws::{Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
-use axum::routing::get;
-use axum::{Extension, Router};
+use axum::extract::{Multipart, Path};
+use axum::http::{Response, StatusCode};
+use axum::response::IntoResponse;
+use axum::routing::{get, post};
+use axum::{BoxError, Extension, Json, Router};
+use futures::io::Cursor;
 use futures::lock::Mutex;
 use futures::sink::SinkExt;
 use futures::stream::{SplitSink, StreamExt};
+use futures::{AsyncReadExt, TryStreamExt};
+use jiff::Timestamp;
 use reliquary_archiver::export::fribbels::{CaptureEvent, OptimizerEvent};
 use serde::Serialize;
-use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::watch;
+use tokio::sync::{RwLock, broadcast, watch};
 use tokio::task::AbortHandle;
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::accounts::{Captured, MultiAccountManager};
+use crate::warps::service::Command::{ImportCsv, ImportSrs};
+use crate::warps::service::{WarpService, export_csv_from_pulls, summary};
 
 /// Why the server could not start
 #[derive(Debug, Clone)]
@@ -48,6 +56,8 @@ struct WebSocketServerState {
     selected_account_rx: watch::Receiver<Option<u32>>,
     /// How many clients are connected
     client_count: watch::Sender<usize>,
+    #[cfg(feature = "warps")]
+    warp_service: Option<Arc<RwLock<WarpService>>>,
 }
 
 impl WebSocketServerState {
@@ -88,12 +98,15 @@ pub async fn start_websocket_server(
     manager: Arc<Mutex<MultiAccountManager>>,
     captures: broadcast::Sender<Captured>,
     selected_account_rx: watch::Receiver<Option<u32>>,
+    #[cfg(feature = "warps")] warp_service: Option<Arc<RwLock<WarpService>>>,
 ) -> Result<(), ServerError> {
     let state = Arc::new(WebSocketServerState {
         manager,
         captures,
         selected_account_rx,
         client_count: watch::channel(0).0,
+        #[cfg(feature = "warps")]
+        warp_service,
     });
 
     serve(port, &state).await.map(|_| ())
@@ -167,8 +180,13 @@ async fn serve(port: u16, state: &Arc<WebSocketServerState>) -> Result<(u16, Abo
     })?;
     let local_addr = listener.local_addr().map_err(|e| ServerError::Other(e.to_string()))?;
 
-    let service = Router::new()
-        .route("/", get((axum::http::StatusCode::OK, "OK")))
+    let service = Router::new().route("/", get((StatusCode::OK, "OK")));
+    #[cfg(feature = "warps")]
+    let service = service
+        .route("/accounts/{uid}/pulls", post(pulls_upload_handler))
+        .route("/accounts/{uid}/pulls/csv", get(pulls_download_handler))
+        .route("/accounts/{uid}/summary", get(summary_download_handler));
+    let service = service
         .route("/ws", get(ws_handler))
         .layer(Extension(state.clone()))
         .into_make_service();
@@ -185,6 +203,106 @@ async fn serve(port: u16, state: &Arc<WebSocketServerState>) -> Result<(u16, Abo
 
 async fn ws_handler(ws: WebSocketUpgrade, Extension(state): Extension<Arc<WebSocketServerState>>) -> axum::response::Response {
     ws.on_upgrade(|socket| handle_socket(socket, state))
+}
+
+#[cfg(feature = "warps")]
+async fn pulls_upload_handler(
+    Path(uid): Path<u32>,
+    Extension(state): Extension<Arc<WebSocketServerState>>,
+    mut multipart: Multipart,
+) -> impl axum::response::IntoResponse {
+    let Some(service) = &state.warp_service else { todo!() };
+    let service = service.write().await;
+
+    let mut uploading = false;
+    loop {
+        let field = match multipart.next_field().await {
+            Ok(Some(field)) => field,
+            Err(err) => {
+                return (StatusCode::BAD_REQUEST, format!("error while reading multipart body: {}", err));
+            }
+            Ok(None) => break,
+        };
+        let Some(name) = field.file_name() else { continue };
+        #[allow(clippy::upper_case_acronyms)]
+        enum FileType {
+            CSV,
+            SRS,
+        }
+        use FileType::*;
+        let t = if name.ends_with(".csv") {
+            CSV
+        } else if name.starts_with("starrailstation-backup_") && name.ends_with(".dat") {
+            SRS
+        } else {
+            debug!("Unknown file {} to import", name);
+            return (
+                StatusCode::BAD_REQUEST,
+                ".csv file or starrailstation-backup_YYYY-MM-DD.dat file".to_string(),
+            );
+        };
+        let mut read = field
+            .map_err(|e| std::io::Error::new(ErrorKind::Other, BoxError::from(e)))
+            .into_async_read();
+        let mut v = vec![];
+        read.read_to_end(&mut v).await.unwrap();
+
+        match t {
+            CSV => service.send(ImportCsv { uid, path: v }),
+            SRS => service.send(ImportSrs {
+                uid,
+                path: v,
+                profile: None,
+            }),
+        };
+        uploading = true;
+    }
+    if uploading {
+        (StatusCode::CREATED, "Uploading...".to_string())
+    } else {
+        (
+            StatusCode::BAD_REQUEST,
+            ".csv file or starrailstation-backup_YYYY-MM-DD.dat file".to_string(),
+        )
+    }
+}
+
+#[cfg(feature = "warps")]
+async fn pulls_download_handler(
+    Path(uid): Path<u32>,
+    Extension(state): Extension<Arc<WebSocketServerState>>,
+) -> impl axum::response::IntoResponse {
+    let Some(service) = &state.warp_service else { todo!() };
+    let service = service.read().await;
+    let guard_store = service.store.clone();
+    let mut pulls = match guard_store.lock().await.pulls(uid) {
+        Ok(pulls) => pulls,
+        Err(e) => {
+            return Response::builder().status(StatusCode::BAD_REQUEST).body(e.to_string()).unwrap();
+        }
+    };
+    let mut str = Cursor::new(vec![]);
+    export_csv_from_pulls(guard_store, &mut str, uid, &mut pulls)
+        .await
+        .expect("TODO: panic message");
+    Response::builder()
+        .header("Content-Type", "text/csv")
+        .body(String::from_utf8(str.into_inner()).unwrap())
+        .unwrap()
+}
+
+#[cfg(feature = "warps")]
+async fn summary_download_handler(
+    Path(uid): Path<u32>,
+    Extension(state): Extension<Arc<WebSocketServerState>>,
+) -> axum::response::Response {
+    let Some(service) = &state.warp_service else { todo!() };
+    let service = service.read().await;
+    let guard = service.store.lock().await;
+    match summary(&guard, uid, Timestamp::now()) {
+        Ok(summary) => (StatusCode::OK, Json(summary)).into_response(),
+        Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response(),
+    }
 }
 
 async fn send_serialized_message<T: Serialize>(sender: &mut SplitSink<WebSocket, Message>, message: T) -> Result<(), Box<dyn Error>> {

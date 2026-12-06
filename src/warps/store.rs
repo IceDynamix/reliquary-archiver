@@ -6,7 +6,7 @@
 //! where a JSON file would be rewritten in full for every pull.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::str::FromStr;
 
 use jiff::{SignedDuration, Timestamp};
@@ -14,7 +14,7 @@ use reliquary_archiver::export::fribbels;
 use reliquary_archiver::export::gacha::Banner;
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
-
+use serde::Serialize;
 use super::api::HistoryKey;
 use super::reconcile::{self, LiveRow};
 use super::stats::{Correction, Corrections, Featured, Outcome, POOL_START, Place, RateUps};
@@ -102,7 +102,7 @@ CREATE TABLE corrections (
 const SAME_REQUEST_WITHIN: SignedDuration = SignedDuration::from_hours(24);
 
 /// Where an authkey came from
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum KeyOrigin {
     /// The capture saw the game ask for it
     Capture,
@@ -166,11 +166,11 @@ pub struct Store {
 }
 
 impl Store {
-    pub fn open(path: &Path) -> rusqlite::Result<Store> {
-        if let Some(dir) = path.parent() {
+    pub async fn open(path: PathBuf) -> rusqlite::Result<Store> {
+        if let Some(dir) = path.clone().parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let conn = Connection::open(path)?;
+        let conn = tokio::task::spawn_blocking(move || Connection::open(path)).await.unwrap()?;
         // Another copy of the app may hold the file a moment
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.pragma_update(None, "journal_mode", "WAL")?;

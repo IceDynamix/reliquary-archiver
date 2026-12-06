@@ -6,13 +6,11 @@
 //! profile is, but pull ids end in the last two digits of their account's uid, which tells them
 //! apart in most cases.
 
-use std::collections::{HashMap, HashSet};
-use std::path::Path;
-
-use serde_json::Value;
-
 use super::stats::{Correction, Place, RateUps};
 use super::{Pool, Pull, Sources};
+use futures::{AsyncRead, AsyncReadExt};
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
 
 /// A Star Rail Station profile and its pulls
 #[derive(Clone, Debug)]
@@ -42,9 +40,10 @@ impl Profile {
     }
 }
 
-pub fn read(path: &Path) -> Result<Vec<Profile>, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("couldn't read it: {e}"))?;
-    parse(&text)
+pub async fn read<AR: AsyncRead + Unpin>(mut read: AR) -> Result<Vec<Profile>, String> {
+    let mut str = String::new();
+    read.read_to_string(&mut str).await.map_err(|e| format!("couldn't read it: {e}"))?;
+    parse(&str)
 }
 
 pub fn parse(text: &str) -> Result<Vec<Profile>, String> {
@@ -205,6 +204,9 @@ fn to_pull(item: &Value, pool: Pool) -> Option<(Pull, i64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use futures::executor::block_on;
+    use tokio::fs::File;
+    use tokio_util::compat::TokioAsyncReadCompatExt;
 
     #[test]
     fn pulls_typed_in_become_the_pity_of_the_pull_after_them() {
@@ -250,7 +252,7 @@ mod tests {
         let Ok(path) = std::env::var("SRS_BACKUP") else {
             return;
         };
-        let profiles = read(Path::new(&path)).unwrap();
+        let profiles = block_on(async { read(File::open(&path).compat()).await }).unwrap();
         for profile in &profiles {
             println!(
                 "{} {:?}: {} pulls, suffix {:?}, {} banners with rate-ups",

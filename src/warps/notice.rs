@@ -2,7 +2,7 @@
 //! happened; the window and the headless log show it as [`Notice::title`] and [`Notice::detail`].
 
 use std::path::PathBuf;
-
+use tracing::Level;
 use super::api::ApiError;
 
 /// Something the warp service did, or couldn't do, that the user should hear about
@@ -53,29 +53,16 @@ pub enum Notice {
     CorrectionFailed(String),
 }
 
-/// Whether a notice says something went wrong
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tone {
-    Info,
-    Error,
-}
-
-impl Tone {
-    pub fn is_error(self) -> bool {
-        self == Tone::Error
-    }
-}
-
 /// Where a new authkey comes from
 const NEW_KEY_HINT: &str = "Open Warp → View Details in the game for a new one";
 
 impl Notice {
-    pub fn tone(&self) -> Tone {
+    pub fn tone(&self) -> Level {
         match self {
             Notice::NoWarps | Notice::Synced { .. } | Notice::SrsImported { .. } | Notice::Exported { .. } | Notice::CsvImported { .. } => {
-                Tone::Info
+                Level::INFO
             }
-            _ => Tone::Error,
+            _ => Level::ERROR,
         }
     }
 
