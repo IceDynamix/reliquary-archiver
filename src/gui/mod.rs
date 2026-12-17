@@ -156,13 +156,10 @@ pub fn run(tap: Tap, options: Options) {
     // size, the same on every machine
     let frame = settings.window.filter(|_| options.ui_args.is_empty());
     if let Some(frame) = frame {
-        app = app
-            .window_options(rune::WindowOptions {
-                position: Some(frame.position),
-                physical_size: Some(frame.size),
-                ..Default::default()
-            })
-            .maximized(frame.maximized);
+        let mut window = rune::WindowOptions::default();
+        window.position = Some(frame.position);
+        window.physical_size = Some(frame.size);
+        app = app.window_options(window).maximized(frame.maximized);
     }
 
     // Starting minimized hides the window in the tray if there is one to bring it back from,

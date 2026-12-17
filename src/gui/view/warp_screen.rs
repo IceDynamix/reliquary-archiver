@@ -705,7 +705,7 @@ fn rail(s: &Ui, summary: &Summary, selected: Pool, fit: Fit, t: &Theme) -> El {
             .focusable(true)
             .cursor(rune::Cursor::Pointer)
             .size(w, h)
-            .on_press_tx(move |s: &mut Ui, tx: &mut Tx| crate::gui::state::pick_warp(s, pool, tx))
+            .on_press(move |s: &mut Ui, tx: &mut Tx| crate::gui::state::pick_warp(s, pool, tx))
             // Its art loads on hover, to be there when it's picked
             .on_hover_change(move |s: &mut Ui, on, _| {
                 if on {

@@ -245,7 +245,7 @@ fn footer(s: &Ui, t: &Theme) -> El {
             .focusable(true)
             .hover(t.accent.alpha(0.1))
             .cursor(rune::Cursor::Pointer)
-            .on_press_tx(|s: &mut Ui, tx: &mut Tx| s.open_capture_file(tx));
+            .on_press(|s: &mut Ui, tx: &mut Tx| s.open_capture_file(tx));
     }
 
     let link = |key: &'static str, glyph: &'static rune::Icon, name: &'static str, url: &'static str| {

@@ -120,12 +120,12 @@ fn toggle(key: &'static str, label: &'static str, description: Option<&str>, on:
 }
 
 /// A line of small print under a setting
-fn note(content: impl Into<String>, t: &Theme) -> El {
+fn note(content: impl rune::IntoTextStr, t: &Theme) -> El {
     text(content).font(theme::SMALL).color(t.faint).wrap()
 }
 
 /// A [`note`] that something went wrong
-fn error_note(content: impl Into<String>, t: &Theme) -> El {
+fn error_note(content: impl rune::IntoTextStr, t: &Theme) -> El {
     text(content).font(theme::SMALL).color(t.bad).wrap()
 }
 

@@ -288,11 +288,7 @@ impl PillButton<'_> {
             .children(glyph.map(|glyph| icon(glyph, 15.0).color(ink)))
             .child(text(label).font(theme::BUTTON).color(ink));
         if enabled {
-            pill = pill
-                .focusable(true)
-                .hover(hover)
-                .cursor(rune::Cursor::Pointer)
-                .on_press_tx(on_press);
+            pill = pill.focusable(true).hover(hover).cursor(rune::Cursor::Pointer).on_press(on_press);
         } else {
             pill = pill.disabled(true).opacity(0.38);
         }
