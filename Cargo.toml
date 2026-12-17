@@ -45,18 +45,34 @@ tracing-log = "0.2.0"
 axum = { optional = true, version = "0.8.3", features = ["ws", "tracing"] }
 # unreleased 3.0: sets immediate mode on Windows (rust-pcap/pcap#381) and reports a vanished interface as its own error
 pcap = { optional = true, git = "https://github.com/rust-pcap/pcap", rev = "f3476f62e45740e84595754386612f4e354d152a", features = ["capture-stream"] }
-# Rune from our fork (emmachase/rune, its `resize-overlay` branch): upstream `dev` at 95ec635ef plus
-# the resize overlay on Windows (anomalyco/rune#2113). Every Rune line (here and in
-# `[patch.crates-io]`) takes the same rev. Back to anomalyco/rune once the overlay lands upstream
-rune = { optional = true, git = "https://github.com/emmachase/rune", rev = "cbeb7f6597571e73b14dbc767e079d4142cffd00", default-features = false, features = [
+# Rune from our fork (emmachase/rune, its `resize-overlay` branch): upstream `dev` at 24865d7eb plus
+# the resize overlay on Windows (anomalyco/rune#2113). Both lines take the same rev. Back to
+# anomalyco/rune once the overlay lands upstream
+rune = { optional = true, git = "https://github.com/emmachase/rune", rev = "4aec3344dbc245f0960854446847365381bd2e2a", default-features = false, features = [
     "accessibility",
+    "cpu-boot",
     "dbus",
     "embedded-fonts",
+    # `--snap` and the rest of Rune's tooling, in debug builds
+    "devtools",
+    "layer-effects",
+    "metal-backend",
     "native-file-dialog",
-    # SVG backgrounds, which the background picker offers
+    "partial-damage",
+    "retained-paint",
+    "text-edit",
+    "x11",
+    # What the background picker offers
+    "animated",
+    "bmp",
+    "gif",
+    "icc",
+    "jpeg",
+    "png",
     "svg",
+    "webp",
 ] }
-rune-kit = { optional = true, git = "https://github.com/emmachase/rune", rev = "cbeb7f6597571e73b14dbc767e079d4142cffd00" }
+rune-kit = { optional = true, git = "https://github.com/emmachase/rune", rev = "4aec3344dbc245f0960854446847365381bd2e2a" }
 png = { optional = true, version = "0.18" }
 # Decodes custom backgrounds (Rune decodes with it too); QOI keeps their scaled copies
 image = { optional = true, version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "qoi"] }
@@ -90,7 +106,8 @@ overflow-checks = false
 
 # Image decoding unoptimized is slow enough to notice: a large background took over ten seconds
 # to show in a debug build. The codecs (JPEG XL decoding a portrait took twelve seconds), and Rune
-# for its mip maps, are optimized even there
+# for its mip maps, are optimized even there. Rune is many crates: these are the ones that decode,
+# lay out and draw
 [profile.dev.package.image]
 opt-level = 3
 [profile.dev.package.zune-jpeg]
@@ -106,6 +123,32 @@ opt-level = 3
 [profile.dev.package.qoi]
 opt-level = 3
 [profile.dev.package.rune]
+opt-level = 3
+[profile.dev.package.rune-codecs]
+opt-level = 3
+[profile.dev.package.rune-deflate]
+opt-level = 3
+[profile.dev.package.rune-el]
+opt-level = 3
+[profile.dev.package.rune-host]
+opt-level = 3
+[profile.dev.package.rune-image]
+opt-level = 3
+[profile.dev.package.rune-layout]
+opt-level = 3
+[profile.dev.package.rune-paint]
+opt-level = 3
+[profile.dev.package.rune-present]
+opt-level = 3
+[profile.dev.package.rune-render-core]
+opt-level = 3
+[profile.dev.package.rune-runtime]
+opt-level = 3
+[profile.dev.package.rune-runtime-paint]
+opt-level = 3
+[profile.dev.package.rune-shape]
+opt-level = 3
+[profile.dev.package.rune-svg]
 opt-level = 3
 [profile.dev.package.jxl-bitstream]
 opt-level = 3
@@ -145,6 +188,32 @@ opt-level = 3
 [profile.release.package.qoi]
 opt-level = 3
 [profile.release.package.rune]
+opt-level = 3
+[profile.release.package.rune-codecs]
+opt-level = 3
+[profile.release.package.rune-deflate]
+opt-level = 3
+[profile.release.package.rune-el]
+opt-level = 3
+[profile.release.package.rune-host]
+opt-level = 3
+[profile.release.package.rune-image]
+opt-level = 3
+[profile.release.package.rune-layout]
+opt-level = 3
+[profile.release.package.rune-paint]
+opt-level = 3
+[profile.release.package.rune-present]
+opt-level = 3
+[profile.release.package.rune-render-core]
+opt-level = 3
+[profile.release.package.rune-runtime]
+opt-level = 3
+[profile.release.package.rune-runtime-paint]
+opt-level = 3
+[profile.release.package.rune-shape]
+opt-level = 3
+[profile.release.package.rune-svg]
 opt-level = 3
 [profile.release.package.jxl-bitstream]
 opt-level = 3
@@ -195,16 +264,3 @@ pktmon = [
     "windows/Win32_UI_WindowsAndMessaging",
     "windows/Win32_System_Registry",
 ]
-
-# Rune builds on patched copies of these, and Cargo doesn't take a dependency's patches: an app
-# that depends on Rune patches them too, from the same Rune (Rune's README, "Depending on Rune").
-# winit and sctk-adwaita go together
-[patch.crates-io]
-wgpu-hal = { git = "https://github.com/emmachase/rune", rev = "cbeb7f6597571e73b14dbc767e079d4142cffd00" }
-naga = { git = "https://github.com/emmachase/rune", rev = "cbeb7f6597571e73b14dbc767e079d4142cffd00" }
-winit = { git = "https://github.com/emmachase/rune", rev = "cbeb7f6597571e73b14dbc767e079d4142cffd00" }
-sctk-adwaita = { git = "https://github.com/emmachase/rune", rev = "cbeb7f6597571e73b14dbc767e079d4142cffd00" }
-parley_engine = { git = "https://github.com/emmachase/rune", rev = "cbeb7f6597571e73b14dbc767e079d4142cffd00" }
-accesskit_windows = { git = "https://github.com/emmachase/rune", rev = "cbeb7f6597571e73b14dbc767e079d4142cffd00" }
-accesskit_atspi_common = { git = "https://github.com/emmachase/rune", rev = "cbeb7f6597571e73b14dbc767e079d4142cffd00" }
-accesskit_macos = { git = "https://github.com/emmachase/rune", rev = "cbeb7f6597571e73b14dbc767e079d4142cffd00" }
