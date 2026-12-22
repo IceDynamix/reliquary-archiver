@@ -654,6 +654,7 @@ pub fn sheet(sheet: Sheet, body: El, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>
             .w_full()
             .h_full()
             .padding(18.0)
+            .pt(super::titlebar_height(cx) + 18.0)
             .center()
             .child(panel),
     );

@@ -69,6 +69,10 @@ fn srgb_to_linear(c: f32) -> f32 {
 
 const TITLE: &str = "Reliquary Archiver";
 
+/// The height of the strip along the top that holds the window's buttons, in place of the native
+/// title bar (see [`view`])
+const TITLEBAR: f32 = 28.0;
+
 thread_local! {
     /// The app's window, to save where it is when it closes. Rune runs every window hook on the UI
     /// thread, the thread this lives on
@@ -90,7 +94,7 @@ pub struct Options {
 /// Shows the window and captures from `tap` until the app quits
 pub fn run(tap: Tap, options: Options) {
     let spec = AppSpec {
-        min_size: Some((420.0, 620.0)),
+        min_size: Some((420.0, 620.0 + TITLEBAR)),
         scenes: cfg_select! {
             debug_assertions => scenes::SCENES,
             _ => &[],
@@ -129,7 +133,12 @@ pub fn run(tap: Tap, options: Options) {
         }),
         fonts: theme::FONTS,
         families: theme::FAMILIES,
-        ..AppSpec::new(TITLE, (540.0, 800.0), || Ui::new(settings::Settings::default()), view::view)
+        ..AppSpec::new(
+            TITLE,
+            (540.0, 800.0 + TITLEBAR),
+            || Ui::new(settings::Settings::default()),
+            view::view,
+        )
     };
 
     // On Windows a resize drag's frames go to Rune's overlay, so the window's frame and its
@@ -138,6 +147,7 @@ pub fn run(tap: Tap, options: Options) {
     let mut app = App::new(spec)
         .args(options.ui_args.clone())
         .keep_running()
+        .titlebar(rune::Titlebar::new(TITLEBAR))
         .resize_sync(rune::ResizeSync::Overlay);
     let handle = app.handle();
 

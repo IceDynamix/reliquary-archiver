@@ -1,6 +1,6 @@
-//! Draws the window: the logotype and its controls along the top, the status and delivery plates
-//! anchored where the user put them, and capture files and help along the bottom. Settings and
-//! logs open over it as sheets.
+//! Draws the window: the strip with the window's buttons, the logotype and its controls along the
+//! top, the status and delivery plates anchored where the user put them, and capture files and
+//! help along the bottom. Settings and logs open over it as sheets.
 
 use parts::{Pill, pill, plate, ring_button};
 use rune::{Cx, El, Tx, col, el, icon, row, text};
@@ -36,6 +36,28 @@ fn window_size(cx: &Cx<Ui>) -> [f32; 2] {
     cx.layout_size("page").unwrap_or(DEFAULT_WINDOW)
 }
 
+/// The height of the strip over the content that the window's buttons are in. 0 where the window
+/// keeps its native title bar, as on most Linux desktops
+fn titlebar_height(cx: &Cx<Ui>) -> f32 {
+    cx.chrome_insets().height
+}
+
+/// The strip along the top that the window is dragged by, in place of the native title bar, a little
+/// darker than what's behind it and set off with a hairline. The window's buttons aren't in here:
+/// Rune draws them over it
+fn titlebar(cx: &Cx<Ui>, t: &Theme) -> Option<El> {
+    let height = titlebar_height(cx);
+    (height > 0.0).then(|| {
+        el().key("titlebar")
+            .pin(Some(0.0), Some(0.0), Some(0.0), None)
+            .h(height)
+            .fill(rune::Color::BLACK.alpha(if t.dark { 0.28 } else { 0.06 }))
+            .window_drag()
+            .modal_exempt(true)
+            .child(el().pin(Some(0.0), None, Some(0.0), Some(0.0)).h(1.0).fill(t.line))
+    })
+}
+
 pub fn view(s: &Ui, cx: &mut Cx<Ui>) -> El {
     let dark = match s.settings.theme {
         ThemeMode::System => cx.system_dark(),
@@ -43,6 +65,7 @@ pub fn view(s: &Ui, cx: &mut Cx<Ui>) -> El {
         ThemeMode::Light => false,
     };
     let t = Theme::new(dark, s.settings.accent, s.background.image().is_some());
+    cx.caption_color(t.text);
     let mut layer = Vec::new();
 
     let cards = parts::plate_stack("cards", cx, &t)
@@ -73,6 +96,7 @@ pub fn view(s: &Ui, cx: &mut Cx<Ui>) -> El {
         .w_full()
         .h_full()
         .padding(GUTTER)
+        .pt(titlebar_height(cx) + GUTTER)
         .gap(14.0)
         .child(header(s, &t))
         .child(stage.child(cards))
@@ -108,6 +132,8 @@ pub fn view(s: &Ui, cx: &mut Cx<Ui>) -> El {
         layer.push(notice_band(notice, cx, &t));
     }
 
+    // Over any dialog, so the window can still be moved while one is open
+    layer.extend(titlebar(cx, &t));
     rune_kit::root(page, layer)
 }
 

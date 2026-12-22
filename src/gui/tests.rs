@@ -169,3 +169,37 @@ fn the_import_uid_shows_every_account_when_clicked_into_and_takes_the_one_picked
     click(&mut rt, "history-import-export");
     assert_eq!(rt.state.warps.import_list, None);
 }
+
+/// [`runtime`] in a window without a native title bar, as on Windows
+fn runtime_with_titlebar(scene: &str) -> Runtime<Ui> {
+    let mut rt = runtime(scene);
+    rt.set_chrome_insets(rune::ChromeInsets::new(0.0, 138.0, super::TITLEBAR));
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt
+}
+
+#[test]
+fn the_window_is_dragged_by_the_strip_on_every_screen_and_over_dialogs() {
+    for scene in ["ready", "settings", "logs", "warp-screen", "warp-correct"] {
+        let mut rt = runtime_with_titlebar(scene);
+        let panel = rt.state.panel;
+        rt.pointer_down(200.0, super::TITLEBAR / 2.0);
+        assert_eq!(rt.take_titlebar_action(), Some(rune::TitlebarAction::Drag), "in {scene}");
+        rt.pointer_up(200.0, super::TITLEBAR / 2.0);
+        assert_eq!(rt.state.panel, panel, "dragging closed the dialog in {scene}");
+    }
+}
+
+#[test]
+fn the_content_moves_down_for_the_strip_only_where_there_is_one() {
+    for (scene, key) in [("ready", "open-settings"), ("warp-screen", "close-warps")] {
+        let y = |rt: &Runtime<Ui>| rt.find(key).expect("no such button").1;
+        let (native, own) = (y(&runtime(scene)), y(&runtime_with_titlebar(scene)));
+        assert!(
+            (own - native - super::TITLEBAR).abs() < 0.5,
+            "{key} at {own}, {native} without the strip"
+        );
+    }
+}
