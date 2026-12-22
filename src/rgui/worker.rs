@@ -1,16 +1,15 @@
-use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::time::Duration;
 
 use futures::channel::mpsc;
 use futures::lock::Mutex;
 use futures::sink::SinkExt;
-use futures::{FutureExt, Stream, StreamExt, stream};
-use reliquary_archiver::export::fribbels::OptimizerEvent;
-use tokio::sync::broadcast::error::RecvError;
+use futures::{Stream, StreamExt, stream};
+use reliquary_archiver::export::fribbels::CaptureEvent;
+use tokio::sync::broadcast;
 use tracing::{error, info, instrument, warn};
 
-use crate::accounts::{AccountEvent, MultiAccountManager};
+use crate::accounts::{Captured, MultiAccountManager};
 use crate::capture::Tap;
 use crate::session::{CaptureSession, SessionEvent};
 
@@ -20,13 +19,13 @@ pub enum WorkerEvent {
     PacketReceived,
     /// What the capture session made of a packet
     Session(SessionEvent),
-    /// An account logged in, for the first time or again on a new connection
+    /// An account logged in
     AccountLoggedIn {
         uid: u32,
     },
     ExportEvent {
         uid: u32,
-        event: OptimizerEvent,
+        event: CaptureEvent,
     },
 }
 
@@ -45,45 +44,28 @@ pub fn stream_channel<T>(size: usize, f: impl AsyncFnOnce(mpsc::Sender<T>)) -> i
 }
 
 #[instrument(skip_all)]
-pub fn archiver_worker(manager: Arc<Mutex<MultiAccountManager>>, tap: Tap) -> impl Stream<Item = WorkerEvent> {
-    stream_channel(100, |mut output: mpsc::Sender<WorkerEvent>| async move {
-        tokio::spawn({
-            let capture = tap_capture(manager.clone(), output.clone(), tap);
-
-            async move {
-                // Without this a panic would end the capture silently while the window stays open
-                if AssertUnwindSafe(capture).catch_unwind().await.is_err() {
-                    error!("the packet capture panicked and has stopped, please restart the application");
-                }
-            }
-        });
-
-        // Subscribe to manager's unified event channel
-        let mut manager_rx = manager.lock().await.subscribe();
-
-        // Forward events from manager's unified event channel
-        loop {
-            let event = match manager_rx.recv().await {
-                Ok(event) => event,
-                Err(RecvError::Lagged(skipped)) => {
-                    warn!(skipped, "worker fell behind on account events, some were dropped");
-                    continue;
-                }
-                Err(RecvError::Closed) => break,
-            };
-
-            let event = match event {
-                AccountEvent::Discovered { uid } | AccountEvent::Reconnected { uid } => WorkerEvent::AccountLoggedIn { uid },
-                AccountEvent::ExporterEvent { uid, event } => WorkerEvent::ExportEvent { uid, event },
-            };
-
-            output.send(event).await.ok();
+pub fn archiver_worker(
+    manager: Arc<Mutex<MultiAccountManager>>,
+    tap: Tap,
+    captures: broadcast::Sender<Captured>,
+) -> impl Stream<Item = WorkerEvent> {
+    stream_channel(100, |output: mpsc::Sender<WorkerEvent>| async move {
+        let capture = tokio::spawn(tap_capture(manager, output, tap, captures));
+        // Without this a panic would end the capture silently while the window stays open
+        if capture.await.is_err_and(|e| e.is_panic()) {
+            error!("the packet capture panicked and has stopped, please restart the application");
         }
     })
 }
 
+/// Captures from `tap`, handing what it learns about accounts to the window and to `captures`
 #[instrument(skip_all)]
-async fn tap_capture(manager: Arc<Mutex<MultiAccountManager>>, mut output: mpsc::Sender<WorkerEvent>, tap: Tap) {
+async fn tap_capture(
+    manager: Arc<Mutex<MultiAccountManager>>,
+    mut output: mpsc::Sender<WorkerEvent>,
+    tap: Tap,
+    captures: broadcast::Sender<Captured>,
+) {
     // The GUI keeps capturing for as long as it runs, a single bad packet shouldn't cost it a network interface
     let mut session = CaptureSession::new(manager, false);
 
@@ -104,7 +86,17 @@ async fn tap_capture(manager: Arc<Mutex<MultiAccountManager>>, mut output: mpsc:
         output.send(WorkerEvent::PacketReceived).await.ok();
 
         for event in session.handle_packet(packet).await {
-            output.send(WorkerEvent::Session(event)).await.ok();
+            let event = match event {
+                SessionEvent::Capture(captured) => {
+                    captures.send(captured.clone()).ok();
+                    match captured.event {
+                        CaptureEvent::LoggedIn => WorkerEvent::AccountLoggedIn { uid: captured.uid },
+                        event => WorkerEvent::ExportEvent { uid: captured.uid, event },
+                    }
+                }
+                event => WorkerEvent::Session(event),
+            };
+            output.send(event).await.ok();
         }
     }
 }

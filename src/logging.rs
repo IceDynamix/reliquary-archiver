@@ -49,17 +49,25 @@ const DEFAULT_DIRECTIVES: &str = "reliquary_archiver=info,reliquary=warn,pktmon=
 
 /// One step up from [`DEFAULT_DIRECTIVES`]. The libraries' info logs include every decoded
 /// command and every new conversation, which is what diagnosing a stuck capture needs.
-#[cfg(any(feature = "gui", test))]
 const DEBUG_DIRECTIVES: &str = "reliquary_archiver=debug,reliquary=info,pktmon=info";
 
-/// The console filter for a level picked in the GUI. The capture libraries stay one level
-/// quieter than the app, other crates stay quiet, and trace shows everything.
-#[cfg(feature = "gui")]
-fn directives_for_level(level: LevelFilter) -> String {
+/// Everything from the archiver and the libraries that capture and decode traffic. Other crates
+/// (the window's, the web server's) stay quiet, their traces drown out the capture's
+const TRACE_DIRECTIVES: &str = "reliquary_archiver=trace,reliquary=trace,pktmon=trace";
+
+/// Every crate at trace, only with `-vvv`
+const FULL_TRACE_DIRECTIVES: &str = "trace";
+
+/// The console filter for a level picked in the GUI or with `-v`. The capture libraries stay one
+/// level quieter than the app until trace, and other crates stay quiet
+fn directives_for_level(level: LevelFilter) -> &'static str {
     match level {
-        LevelFilter::INFO => DEFAULT_DIRECTIVES.to_string(),
-        LevelFilter::DEBUG => DEBUG_DIRECTIVES.to_string(),
-        level => level.to_string(),
+        LevelFilter::OFF => "off",
+        LevelFilter::ERROR => "error",
+        LevelFilter::WARN => "warn",
+        LevelFilter::INFO => DEFAULT_DIRECTIVES,
+        LevelFilter::DEBUG => DEBUG_DIRECTIVES,
+        _ => TRACE_DIRECTIVES,
     }
 }
 
@@ -74,7 +82,7 @@ pub fn set_console_level(level: LevelFilter) {
         return;
     };
 
-    let filter = console_filter(&directives_for_level(level));
+    let filter = console_filter(directives_for_level(level));
     let result = handle.modify(|f| *f = filter);
     if let Err(e) = result {
         tracing::error!("Failed to change log level: {}", e);
@@ -123,7 +131,8 @@ impl<A: io::Write, B: io::Write> io::Write for DualWriter<A, B> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let mut m = self.m.lock().unwrap();
         m.0.write_all(buf)?;
-        m.1.write(buf)
+        m.1.write_all(buf)?;
+        Ok(buf.len())
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -141,7 +150,10 @@ impl<'a, A: io::Write, B: io::Write> MakeWriter<'a> for DualWriter<A, B> {
     }
 }
 
-pub fn tracing_init(verbose: u8, log_path: Option<&Path>) {
+/// Sets up logging to the console and the log buffer, and to `log_path` as JSON.
+///
+/// The console log is set up even when the log file can't be created, so the error can be logged.
+pub fn tracing_init(verbose: u8, log_path: Option<&Path>) -> io::Result<()> {
     tracing_log::LogTracer::init().unwrap();
 
     // RUST_LOG replaces the defaults entirely when it's set
@@ -150,10 +162,10 @@ pub fn tracing_init(verbose: u8, log_path: Option<&Path>) {
         .filter(|directives| !directives.is_empty())
         .unwrap_or_else(|| {
             match verbose {
-                0 => DEFAULT_DIRECTIVES,
-                1 => "info",
-                2 => "debug",
-                _ => "trace",
+                0 => directives_for_level(LevelFilter::INFO),
+                1 => directives_for_level(LevelFilter::DEBUG),
+                2 => directives_for_level(LevelFilter::TRACE),
+                _ => FULL_TRACE_DIRECTIVES,
             }
             .to_string()
         });
@@ -166,17 +178,25 @@ pub fn tracing_init(verbose: u8, log_path: Option<&Path>) {
 
     CONSOLE_FILTER.set(handle).ok();
 
-    let file_log = log_path.map(|log_path| {
-        let log_file = File::create(log_path).unwrap();
-        tracing_subscriber::fmt::layer()
-            .json()
-            .with_writer(Mutex::new(log_file))
-            .with_filter(LevelFilter::TRACE)
+    let mut result = Ok(());
+    let file_log = log_path.and_then(|log_path| match File::create(log_path) {
+        Ok(log_file) => Some(
+            tracing_subscriber::fmt::layer()
+                .json()
+                .with_writer(Mutex::new(log_file))
+                .with_filter(LevelFilter::TRACE),
+        ),
+        Err(e) => {
+            result = Err(io::Error::new(e.kind(), format!("{}: {e}", log_path.display())));
+            None
+        }
     });
 
     let subscriber = Registry::default().with(console_log).with(file_log);
 
     tracing::subscriber::set_global_default(subscriber).expect("unable to set up logging");
+
+    result
 }
 
 /// Writes the buffered log and the panic message to crashlog.txt
@@ -212,6 +232,7 @@ mod tests {
         // parse_lossy drops invalid directives silently, so check them strictly here
         EnvFilter::builder().parse(DEFAULT_DIRECTIVES).unwrap();
         EnvFilter::builder().parse(DEBUG_DIRECTIVES).unwrap();
+        EnvFilter::builder().parse(TRACE_DIRECTIVES).unwrap();
     }
 
     /// Logs one event per target and level through `directives` and returns what got through
@@ -261,6 +282,15 @@ mod tests {
         assert!(output.contains("library info"));
         assert!(output.contains("pktmon info"));
         assert!(!output.contains("unrelated warning"));
+    }
+
+    #[test]
+    fn trace_directives_leave_other_crates_out() {
+        let output = logged_through(TRACE_DIRECTIVES);
+        assert!(output.contains("app debug"));
+        assert!(output.contains("library info"));
+        assert!(!output.contains("unrelated warning"));
+        assert!(logged_through(FULL_TRACE_DIRECTIVES).contains("unrelated warning"));
     }
 
     struct SharedWriter(Arc<Mutex<Vec<u8>>>);

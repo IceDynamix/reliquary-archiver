@@ -44,22 +44,6 @@ pub struct BannerInfo {
 
 #[serde_as]
 #[derive(Serialize, Debug, Clone)]
-#[serde(tag = "event", content = "data")]
-pub enum OptimizerEvent {
-    InitialScan(Export),
-    GachaResult(GachaResult),
-    UpdateGachaFunds(GachaFunds),
-    UpdateMaterials(Vec<Material>),
-    UpdateLightCones(Vec<LightCone>),
-    UpdateRelics(Vec<Relic>),
-    UpdateCharacters(Vec<Character>),
-    DeleteRelics(#[serde_as(as = "Vec<DisplayFromStr>")] Vec<u32>),
-    DeleteLightCones(#[serde_as(as = "Vec<DisplayFromStr>")] Vec<u32>),
-    RelicBox(RelicBoxEvent),
-}
-
-#[serde_as]
-#[derive(Serialize, Debug, Clone)]
 pub struct GachaResult {
     #[serde_as(as = "DisplayFromStr")]
     pub banner_id: u32,
@@ -79,10 +63,8 @@ pub enum PityUpdate {
 
 impl PityUpdate {
     pub fn increment(&mut self) {
-        match self {
-            PityUpdate::AddPity { amount, .. } => *amount += 1,
-            PityUpdate::ResetPity { amount, .. } => *amount += 1,
-        }
+        let (PityUpdate::AddPity { amount } | PityUpdate::ResetPity { amount, .. }) = self;
+        *amount += 1;
     }
 
     pub fn reset(&mut self, guarantee: bool) {

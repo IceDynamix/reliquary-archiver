@@ -9,30 +9,24 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use futures::lock::Mutex;
-use reliquary::network::command::command_id::{PlayerGetTokenScRsp, PlayerLoginFinishScRsp, PlayerLoginScRsp};
-use reliquary::network::command::proto::PlayerGetTokenScRsp::PlayerGetTokenScRsp as PlayerGetTokenScRspProto;
+use reliquary::network::command::command_id::{PlayerLoginFinishScRsp, PlayerLoginScRsp};
 use reliquary::network::command::{GameCommand, GameCommandError};
 use reliquary::network::{ConnectionPacket, ConnectionPacketError, GamePacket, GameSniffer, NetworkError};
-use reliquary_archiver::export::Exporter;
-use reliquary_archiver::export::fribbels::{Export, OptimizerExporter};
+use reliquary_archiver::export::fribbels::Export;
 use tracing::{info, trace, warn};
 
-use crate::accounts::MultiAccountManager;
+use crate::accounts::{Captured, MultiAccountManager};
 use crate::capture::Packet;
 use crate::merge::{MessageKey, SourceMerger};
 use crate::stall::{STALL_THRESHOLD, StallChange, StallDetector};
 
 /// Something that happened while processing a packet
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub enum SessionEvent {
     ConnectionEstablished,
     Disconnected,
-    /// A packet was decoded into this many game packets
-    PacketsDecoded(usize),
-    /// An account logged in. Reported on every login, also for accounts that have been seen before
-    AccountSeen {
-        uid: u32,
-    },
+    /// A packet was decoded into this many game packets. Only the window shows the count
+    PacketsDecoded(#[cfg_attr(not(feature = "gui"), allow(dead_code))] usize),
     /// The game finished sending its login data
     LoginFinished,
     /// The traffic can't be decrypted, which means the game version is not supported
@@ -44,6 +38,8 @@ pub enum SessionEvent {
     Stalled,
     /// Commands are being decoded again after [`SessionEvent::Stalled`]
     Recovered,
+    /// What the capture learned about an account
+    Capture(Captured),
 }
 
 /// Decodes packets into commands for the exporters.
@@ -59,7 +55,6 @@ pub struct CaptureSession {
     manager: Arc<Mutex<MultiAccountManager>>,
     /// Sources that sent something that isn't game traffic and are ignored from then on
     poisoned_sources: Option<HashSet<u64>>,
-    latest_uid: Option<u32>,
     stall: StallDetector,
 }
 
@@ -72,7 +67,6 @@ impl CaptureSession {
             merger: SourceMerger::new(),
             manager,
             poisoned_sources: poison_sources.then(HashSet::new),
-            latest_uid: None,
             stall: StallDetector::default(),
         }
     }
@@ -199,19 +193,8 @@ impl CaptureSession {
         }
 
         // Route command to the correct exporter
-        let exporter = self.manager.lock().await.get_or_create_exporter(conv_id);
-
-        // Check if this is a UID discovery packet and register it if so
-        if command.command_id == PlayerGetTokenScRsp
-            && let Ok(token_rsp) = command.parse_proto::<PlayerGetTokenScRspProto>()
-        {
-            let uid = token_rsp.uid;
-            self.manager.lock().await.register_uid(conv_id, uid);
-            self.latest_uid = Some(uid);
-            events.push(SessionEvent::AccountSeen { uid });
-        }
-
-        exporter.lock().await.read_command(command);
+        let captured = self.manager.lock().await.read_command(conv_id, command);
+        events.extend(captured.into_iter().map(SessionEvent::Capture));
     }
 
     fn network_error_event(&mut self, error: NetworkError, source_id: u64) -> SessionEvent {
@@ -237,22 +220,18 @@ impl CaptureSession {
         }
     }
 
-    /// The exporter of the account that logged in most recently
-    pub async fn latest_exporter(&self) -> Option<Arc<Mutex<OptimizerExporter>>> {
-        self.manager.lock().await.get_account_exporter(self.latest_uid?)
-    }
-
     /// Whether everything needed for an export of the latest account has been captured
     pub async fn is_initialized(&self) -> bool {
-        match self.latest_exporter().await {
-            Some(exporter) => exporter.lock().await.is_initialized(),
-            None => false,
-        }
+        self.manager
+            .lock()
+            .await
+            .latest_exporter()
+            .is_some_and(|exporter| exporter.is_initialized())
     }
 
     /// Export whatever has been captured for the latest account
     pub async fn export(&self) -> Option<Export> {
-        self.latest_exporter().await?.lock().await.export()
+        self.manager.lock().await.latest_exporter()?.export()
     }
 }
 
@@ -371,8 +350,14 @@ mod tests {
         events
     }
 
+    /// How many of `events` are `event`. Captures aren't compared, these tests don't make any
     fn count(events: &[SessionEvent], event: SessionEvent) -> usize {
-        events.iter().filter(|e| **e == event).count()
+        let same = |e: &SessionEvent| match (e, &event) {
+            (SessionEvent::PacketsDecoded(a), SessionEvent::PacketsDecoded(b)) => a == b,
+            (SessionEvent::Capture(_), _) | (_, SessionEvent::Capture(_)) => false,
+            (e, event) => std::mem::discriminant(e) == std::mem::discriminant(event),
+        };
+        events.iter().filter(|e| same(e)).count()
     }
 
     #[tokio::test]
