@@ -463,6 +463,36 @@ fn show_window(s: &mut Ui, app: &AppHandle<Ui>, token: Option<String>) {
     tray_window_on_screen(s, true);
 }
 
+/// What the user asked of the tray icon
+#[derive(Debug, PartialEq, Eq)]
+enum TrayAsk {
+    /// A click on the icon: hides the window when it's in view, and brings it back otherwise
+    Toggle {
+        token: Option<String>,
+    },
+    Show,
+    Hide,
+    Quit,
+}
+
+impl TrayAsk {
+    /// None for what the user didn't ask for: the tray also tells when its menu is about to open,
+    /// where showing the window would take the focus and close the menu, and when the taskbar's
+    /// theme changes or it restarts
+    fn of(event: TrayEvent) -> Option<TrayAsk> {
+        match event {
+            TrayEvent::Activate { token } => Some(TrayAsk::Toggle { token }),
+            TrayEvent::Menu(id) => match id.as_str() {
+                "show" => Some(TrayAsk::Show),
+                "hide" => Some(TrayAsk::Hide),
+                "quit" => Some(TrayAsk::Quit),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}
+
 /// The tray icon, which brings the window back after it was closed to the tray, and hides it.
 /// Its menu starts out as fits the window being on screen or not
 fn tray(app: AppHandle<Ui>, window_on_screen: bool) -> Option<AppTray> {
@@ -471,19 +501,19 @@ fn tray(app: AppHandle<Ui>, window_on_screen: bool) -> Option<AppTray> {
         .menu(tray_menu(window_on_screen));
 
     let tray = Tray::new(spec, move |event| {
+        let Some(ask) = TrayAsk::of(event) else { return };
         let handle = app.clone();
-        match event {
-            TrayEvent::Menu(id) if id == "quit" => app.quit(),
-            TrayEvent::Menu(id) if id == "hide" => app.update(move |s, _| hide_window(s, &handle)),
-            // A click on the icon hides the window when it's in view, and brings it back otherwise
-            TrayEvent::Activate { token } => app.update(move |s, _| {
+        match ask {
+            TrayAsk::Quit => app.quit(),
+            TrayAsk::Hide => app.update(move |s, _| hide_window(s, &handle)),
+            TrayAsk::Show => app.update(move |s, _| show_window(s, &handle, None)),
+            TrayAsk::Toggle { token } => app.update(move |s, _| {
                 if window_in_view(&handle) {
                     hide_window(s, &handle);
                 } else {
                     show_window(s, &handle, token);
                 }
             }),
-            _ => app.update(move |s, _| show_window(s, &handle, None)),
         }
     });
 
