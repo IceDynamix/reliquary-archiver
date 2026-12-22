@@ -38,7 +38,7 @@ pub fn dialogs(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
     if let Some(editing) = &s.warps.editing {
         let spec = Sheet {
             key: "correct",
-            kicker: "Correct the history",
+            kicker: Some("Correct the history"),
             title: match editing.place {
                 Place::At => "Pity at this pull",
                 Place::After if editing.anchor == POOL_START => "Before the first pull",

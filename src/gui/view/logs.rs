@@ -70,7 +70,7 @@ pub fn dialog(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
         );
     let spec = Sheet {
         key: "logs",
-        kicker: "Diagnostics",
+        kicker: None,
         title: "Logs",
         width: 680.0,
         close: |s| s.panel = None,

@@ -67,7 +67,7 @@ pub fn dialog(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
     };
     let spec = Sheet {
         key: "settings",
-        kicker: "Archiver",
+        kicker: None,
         title: "Settings",
         width,
         close: |s| {

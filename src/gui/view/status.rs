@@ -173,7 +173,12 @@ fn ways_to_capture(s: &Ui, t: &Theme) -> Headline {
         way(
             "npcap",
             "Set up once",
-            "Npcap is a free program from npcap.com.",
+            // What sets it apart from the other way, when there is one
+            if cfg!(feature = "pktmon") {
+                "Npcap is free. With it, Windows won't ask for permission."
+            } else {
+                "Npcap is a free program from npcap.com."
+            },
             pill("install-npcap", "Install Npcap", Pill::Primary).build(t, |s, _| {
                 super::open_url(NPCAP_URL);
                 s.capture.npcap_opened = true;
