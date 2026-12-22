@@ -18,7 +18,9 @@ mod gui;
 #[cfg(windows)]
 mod update;
 
-#[cfg(pktmon_only)]
+#[cfg(feature = "pktmon")]
+// With pcap built in too, the program goes on without administrator rights
+#[cfg_attr(not(pktmon_only), allow(dead_code))]
 mod elevation;
 
 mod accounts;
@@ -184,7 +186,8 @@ fn parse_args() -> Args {
     Args::parse()
 }
 
-/// Whether capturing needs administrator rights the program doesn't have
+/// Whether capturing needs administrator rights the program doesn't have. With both backends built
+/// in it doesn't: pcap captures alone then
 fn needs_admin() -> bool {
     #[cfg(pktmon_only)]
     return !elevation::is_admin();

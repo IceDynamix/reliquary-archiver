@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 use std::error::Error;
 use std::fmt::{Debug, Display};
+use std::future;
 use std::path::PathBuf;
 
 use futures::StreamExt;
@@ -88,9 +89,11 @@ pub enum Tap {
     Pcap,
     /// Capture traffic from the network devices
     #[cfg(feature = "pktmon")]
-    // pcap is preferred when both backends are built in
-    #[cfg_attr(feature = "pcap", allow(dead_code))]
     Pktmon,
+    /// Capture traffic from the network devices with both backends at once, so that what one
+    /// misses the other can still have seen
+    #[cfg(all(feature = "pcap", feature = "pktmon"))]
+    PcapAndPktmon,
     /// Read pcap data from a pipe (or `-` for stdin) as it's written to it
     ///
     /// Whether a pipe will keep delivering can't be known ahead of time (`cat file.pcap |` is a
@@ -144,13 +147,54 @@ impl From<Replay> for SourceSpec {
     }
 }
 
+/// What a tap has to report while it runs
+#[derive(Debug)]
+enum TapEvent {
+    /// The capture is open. It may take a while until a packet arrives
+    Opened,
+    Packet(Packet),
+    /// The capture couldn't be opened or broke down
+    Failed(CaptureError),
+}
+
 impl Tap {
+    /// Captures from the network devices with every backend that's built in and can run
+    pub fn devices() -> Self {
+        // pktmon can't capture without administrator rights, pcap can
+        #[cfg(all(feature = "pcap", feature = "pktmon"))]
+        return if crate::elevation::is_admin() {
+            Tap::PcapAndPktmon
+        } else {
+            tracing::info!("capturing with pcap only, pktmon needs administrator rights");
+            Tap::Pcap
+        };
+
+        #[cfg(all(feature = "pcap", not(feature = "pktmon")))]
+        return Tap::Pcap;
+
+        #[cfg(pktmon_only)]
+        return Tap::Pktmon;
+    }
+
     /// Start reading packets from the source
     ///
     /// When the capture can't be opened the error is passed along and opening is retried a
     /// second later. When it ends it's reopened if [`Tap::reopen_delay`] says so, otherwise the
     /// stream ends too.
     pub fn open(&self) -> PacketStream {
+        self.run()
+            .filter_map(|event| {
+                future::ready(match event {
+                    TapEvent::Opened => None,
+                    TapEvent::Packet(packet) => Some(Ok(packet)),
+                    TapEvent::Failed(e) => Some(Err(e)),
+                })
+            })
+            .boxed()
+    }
+
+    /// Does what [`Tap::open`] says, and also tells when the capture was opened
+    fn run(&self) -> BoxStream<'static, TapEvent> {
         use tokio::time::{Duration, sleep};
 
         let tap = self.clone();
@@ -158,8 +202,13 @@ impl Tap {
             loop {
                 match tap.open_once() {
                     Ok(mut packets) => {
+                        yield TapEvent::Opened;
+
                         while let Some(packet) = packets.next().await {
-                            yield packet;
+                            yield match packet {
+                                Ok(packet) => TapEvent::Packet(packet),
+                                Err(e) => TapEvent::Failed(e),
+                            };
                         }
 
                         let Some(delay) = tap.reopen_delay() else {
@@ -175,7 +224,7 @@ impl Tap {
                         }
                     }
                     Err(e) => {
-                        yield Err(e);
+                        yield TapEvent::Failed(e);
                         sleep(Duration::from_secs(1)).await;
                     }
                 }
@@ -194,6 +243,8 @@ impl Tap {
             Tap::Pcap => Some(Duration::from_secs(10)),
             #[cfg(feature = "pktmon")]
             Tap::Pktmon => Some(Duration::from_secs(10)),
+            #[cfg(all(feature = "pcap", feature = "pktmon"))]
+            Tap::PcapAndPktmon => Some(Duration::from_secs(10)),
             // Opening a named pipe waits for the next writer, so there's no need to hold off
             #[cfg(feature = "pcap")]
             Tap::PcapPipe(path) => pipe::is_named_pipe(path).then_some(Duration::ZERO),
@@ -206,6 +257,9 @@ impl Tap {
             Tap::Pcap => Box::new(DeviceSource(pcap::PcapBackend)),
             #[cfg(feature = "pktmon")]
             Tap::Pktmon => Box::new(DeviceSource(pktmon::PktmonBackend)),
+            // Each reopens itself, so one breaking down doesn't interrupt the other
+            #[cfg(all(feature = "pcap", feature = "pktmon"))]
+            Tap::PcapAndPktmon => return Ok(side_by_side(vec![("pcap", Tap::Pcap.run()), ("pktmon", Tap::Pktmon.run())])),
             // libpcap reads a pipe as packets are written to it, and stdin for "-"
             #[cfg(feature = "pcap")]
             Tap::PcapPipe(path) => Box::new(pcap::PcapFileSource::new(path.clone())),
@@ -213,6 +267,49 @@ impl Tap {
 
         source.open()
     }
+}
+
+/// Reads from several taps at once.
+///
+/// They see the same traffic, which is for whoever decodes the packets to sort out (see
+/// [`crate::merge`]). One that fails is only logged as long as another works. Once none does, the
+/// first one's errors are passed along: every tap keeps retrying, and errors that take turns
+/// wouldn't tell anyone what to do.
+#[cfg(any(test, all(feature = "pcap", feature = "pktmon")))]
+fn side_by_side(taps: Vec<(&'static str, BoxStream<'static, TapEvent>)>) -> PacketStream {
+    // Why each tap doesn't work, if it doesn't
+    let mut failures: Vec<Option<String>> = vec![None; taps.len()];
+
+    let events = taps
+        .into_iter()
+        .enumerate()
+        .map(|(i, (name, events))| events.map(move |event| (i, name, event)));
+
+    futures::stream::select_all(events)
+        .filter_map(move |(i, name, event)| {
+            future::ready(match event {
+                TapEvent::Opened => {
+                    if failures[i].take().is_some() {
+                        tracing::info!("capturing with {name} works again");
+                    }
+                    None
+                }
+                TapEvent::Packet(packet) => {
+                    failures[i] = None;
+                    Some(Ok(packet))
+                }
+                TapEvent::Failed(e) => {
+                    let error = e.to_string();
+                    let is_new = failures[i].as_ref() != Some(&error);
+                    if is_new {
+                        tracing::warn!(%error, "can't capture with {name}");
+                    }
+                    failures[i] = Some(error);
+                    (i == 0 && failures.iter().all(Option::is_some)).then_some(Err(e))
+                }
+            })
+        })
+        .boxed()
 }
 
 impl Replay {
@@ -393,4 +490,90 @@ fn source_id(key: impl std::hash::Hash) -> u64 {
     let mut hasher = DefaultHasher::new();
     key.hash(&mut hasher);
     hasher.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use futures::stream;
+
+    use super::*;
+
+    fn packet(source_id: u64) -> TapEvent {
+        TapEvent::Packet(Packet {
+            source_id,
+            data: Vec::new(),
+        })
+    }
+
+    fn failed(why: &str) -> TapEvent {
+        TapEvent::Failed(CaptureError::Device(why.into()))
+    }
+
+    /// Runs two taps side by side, `events` being what they report in order: which one, and what.
+    /// Returns the source of each packet, or the error, that comes out
+    async fn run(events: Vec<(usize, TapEvent)>) -> Vec<std::result::Result<u64, String>> {
+        let (first_tx, first) = mpsc::unbounded_channel();
+        let (second_tx, second) = mpsc::unbounded_channel();
+        let mut packets = side_by_side(vec![
+            ("first", UnboundedReceiverStream::new(first).boxed()),
+            ("second", UnboundedReceiverStream::new(second).boxed()),
+        ]);
+
+        let mut seen = Vec::new();
+        for (tap, event) in events {
+            [&first_tx, &second_tx][tap].send(event).unwrap();
+            // Taken in before the next one is sent, which keeps them in order
+            while let Some(Some(item)) = futures::FutureExt::now_or_never(packets.next()) {
+                seen.push(item.map(|packet| packet.source_id).map_err(|e| e.to_string()));
+            }
+        }
+        seen
+    }
+
+    #[tokio::test]
+    async fn packets_from_every_tap_come_through() {
+        let taps = vec![
+            ("first", stream::iter([TapEvent::Opened, packet(1)]).boxed()),
+            ("second", stream::iter([TapEvent::Opened, packet(2)]).boxed()),
+        ];
+        let mut sources: Vec<u64> = side_by_side(taps).map(|packet| packet.unwrap().source_id).collect().await;
+        sources.sort_unstable();
+        assert_eq!(sources, [1, 2]);
+    }
+
+    #[tokio::test]
+    async fn a_tap_that_fails_is_not_an_error_while_the_other_works() {
+        // The second is open, whether or not it has seen a packet yet
+        let seen = run(vec![
+            (0, failed("no npcap")),
+            (1, TapEvent::Opened),
+            (0, failed("no npcap")),
+            (1, packet(2)),
+            (0, failed("no npcap")),
+        ])
+        .await;
+        assert_eq!(seen, [Ok(2)]);
+    }
+
+    #[tokio::test]
+    async fn the_first_taps_error_is_reported_once_none_works() {
+        let error = Err(failed_message("no npcap"));
+
+        let seen = run(vec![
+            (0, failed("no npcap")),
+            (1, failed("no pktmon")),
+            (0, failed("no npcap")),
+            (1, failed("no pktmon")),
+            (0, failed("no npcap")),
+            // One working again is enough
+            (1, TapEvent::Opened),
+            (0, failed("no npcap")),
+        ])
+        .await;
+        assert_eq!(seen, [error.clone(), error]);
+    }
+
+    fn failed_message(why: &str) -> String {
+        CaptureError::Device(why.into()).to_string()
+    }
 }

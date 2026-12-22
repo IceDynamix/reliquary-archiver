@@ -26,6 +26,8 @@ jobs:
         with:
           name: reliquary-archiver-pcap-x64
           path: target/debug/reliquary-archiver-pcap-x64.exe
+      - name: Check pcap and pktmon together
+        run: cargo check --verbose --all-targets --no-default-features --features pcap,pktmon,stream,gui
       - name: Build pktmon Windows exe
         run: cargo build --verbose --no-default-features --features pktmon,stream,gui
       - name: Move pktmon exe

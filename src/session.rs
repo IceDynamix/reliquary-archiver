@@ -45,10 +45,10 @@ pub enum SessionEvent {
 /// Decodes packets into commands for the exporters.
 ///
 /// Every capture source gets its own sniffer. Sources often see the same traffic (several network
-/// interfaces, or pktmon reporting a packet once per component it passes), and a source that
-/// misses or mangles a packet would otherwise break decoding for all of them. What the sniffers
-/// decode goes through a [`SourceMerger`], so each message reaches the exporters once, from
-/// whichever source produced it first.
+/// interfaces, pktmon reporting a packet once per component it passes, or pcap and pktmon capturing
+/// at once), and a source that misses or mangles a packet would otherwise break decoding for all of
+/// them. What the sniffers decode goes through a [`SourceMerger`], so each message reaches the
+/// exporters once, from whichever source produced it first.
 pub struct CaptureSession {
     sniffers: HashMap<u64, GameSniffer>,
     merger: SourceMerger,
@@ -147,7 +147,7 @@ impl CaptureSession {
             GamePacket::Connection(ConnectionPacket::HandshakeEstablished { conv_id }) => {
                 info!(conv_id, "detected connection established");
 
-                if cfg!(all(feature = "pcap", windows)) {
+                if cfg!(all(feature = "pcap", windows, not(feature = "pktmon"))) {
                     info!(
                         "If the program gets stuck at this point for longer than 10 seconds, please try the pktmon release from https://github.com/IceDynamix/reliquary-archiver/releases/latest"
                     );

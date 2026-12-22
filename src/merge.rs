@@ -1,9 +1,9 @@
 //! Merges what several capture sources decoded from the same traffic.
 //!
-//! The same packet is often seen by more than one source: pcap on several interfaces, or pktmon
-//! reporting it once for every component it passes through. Each source decodes its copies with
-//! its own sniffer, so a source that misses or mangles a packet only breaks itself, and
-//! [`SourceMerger`] passes each message on the first time any source produces it.
+//! The same packet is often seen by more than one source: pcap on several interfaces, pktmon
+//! reporting it once for every component it passes through, or both capturing at once. Each source
+//! decodes its copies with its own sniffer, so a source that misses or mangles a packet only breaks
+//! itself, and [`SourceMerger`] passes each message on the first time any source produces it.
 //!
 //! Messages are matched by content. A message the game really sends twice is still passed on
 //! twice: every source sees both, and a copy only counts as new once its source has produced it

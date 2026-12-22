@@ -51,12 +51,7 @@ impl TryFrom<&Args> for SourceSpec {
             return Ok(Replay::Etl(path.clone()).into());
         }
 
-        // pcap is preferred when both backends are built in
-        #[cfg(feature = "pcap")]
-        return Ok(Tap::Pcap.into());
-
-        #[cfg(pktmon_only)]
-        return Ok(Tap::Pktmon.into());
+        Ok(Tap::devices().into())
     }
 }
 

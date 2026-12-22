@@ -90,6 +90,7 @@ to output logs to a file, provide `--log-path <path>`. file logs will always be 
 - If building on Linux, there is also a dependency on `libwayland-dev`
 - `cargo build --features gui` / `cargo run --features gui`
     - without `--features gui` you get the command line version
+- on Windows, `--features gui,pktmon` builds in both pcap and pktmon. run it as administrator and it captures with both at once, otherwise it only uses pcap
 
 note that the necessary resource files are downloaded in the build script (`build.rs`) and compiled into the binary.
 
