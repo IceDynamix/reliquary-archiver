@@ -41,6 +41,7 @@ CREATE TABLE pulls (
     time        INTEGER NOT NULL,
     -- The account's warp request counter, for pulls seen live
     request_no  INTEGER,
+    -- Where it came in its request, 0 for a single pull
     batch_index INTEGER NOT NULL DEFAULT 0,
     sources     INTEGER NOT NULL,
     UNIQUE (uid, id),
@@ -217,28 +218,7 @@ impl Store {
 
     /// The account's pulls. A pull from a warp type this version doesn't know is left out
     pub fn pulls(&self, uid: u32) -> rusqlite::Result<Vec<Pull>> {
-        let mut statement = self
-            .conn
-            .prepare("SELECT id, pool, gacha_id, item_id, rarity, time, request_no, batch_index, sources, rowid FROM pulls WHERE uid = ?1")?;
-        let rows = statement.query_map([uid], |row| {
-            let Some(pool) = known_pool(row, 1)? else {
-                return Ok(None);
-            };
-            Ok(Some(Pull {
-                id: row.get(0)?,
-                uid,
-                pool,
-                gacha_id: row.get(2)?,
-                item_id: row.get(3)?,
-                rarity: row.get(4)?,
-                time: from_second(row.get(5)?),
-                request_no: row.get(6)?,
-                batch_index: row.get(7)?,
-                sources: Sources::from_bits_retain(row.get(8)?),
-                row: Some(row.get(9)?),
-            }))
-        })?;
-        rows.filter_map(Result::transpose).collect()
+        load_pulls(&self.conn, uid)
     }
 
     /// Ids the game's history already gave, so a sync can stop where it reaches them
@@ -303,11 +283,18 @@ impl Store {
                 })
                 .optional()?
                 .flatten();
-            if counter.is_some_and(|counter| n <= counter) {
+            // An imported CSV can have the number too, without the counter having been seen
+            let taken: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM pulls WHERE uid = ?1 AND request_no = ?2)",
+                params![uid, n],
+                |row| row.get(0),
+            )?;
+            if taken || counter.is_some_and(|counter| n <= counter) {
                 tracing::warn!(
                     uid = uid,
                     n,
                     ?counter,
+                    taken,
                     "the warp request counter went back, keeping the request without it"
                 );
                 request_no = None;
@@ -355,7 +342,8 @@ impl Store {
     }
 
     /// Adds pulls from the game's history or a backup. Live pulls they turn out to be get their
-    /// ids, pulls already kept only note the new source
+    /// ids, pulls already kept only note the new source, and the request they were made in if that
+    /// wasn't known (a CSV has it for pulls the capture saw)
     pub fn merge_history(&mut self, uid: u32, pulls: &[Pull], from: Sources) -> rusqlite::Result<Merged> {
         let tx = self.conn.transaction()?;
         let mut merged = Merged::default();
@@ -395,6 +383,18 @@ impl Store {
                 ],
             )?;
         }
+
+        // A number another pull has already can't be this one's, it's left out
+        for pull in pulls {
+            if let (Some(id), Some(request_no)) = (pull.id, pull.request_no) {
+                tx.execute(
+                    "UPDATE OR IGNORE pulls SET request_no = ?3, batch_index = ?4
+                     WHERE uid = ?1 AND id = ?2 AND request_no IS NULL",
+                    params![uid, id, request_no, pull.batch_index],
+                )?;
+            }
+        }
+        number_batches(&tx, uid)?;
         tx.commit()?;
         Ok(merged)
     }
@@ -733,6 +733,47 @@ fn known_pool(row: &Row, column: usize) -> rusqlite::Result<Option<Pool>> {
     Ok(pool)
 }
 
+fn load_pulls(conn: &Connection, uid: u32) -> rusqlite::Result<Vec<Pull>> {
+    let mut statement = conn
+        .prepare("SELECT id, pool, gacha_id, item_id, rarity, time, request_no, batch_index, sources, rowid FROM pulls WHERE uid = ?1")?;
+    let rows = statement.query_map([uid], |row| {
+        let Some(pool) = known_pool(row, 1)? else {
+            return Ok(None);
+        };
+        Ok(Some(Pull {
+            id: row.get(0)?,
+            uid,
+            pool,
+            gacha_id: row.get(2)?,
+            item_id: row.get(3)?,
+            rarity: row.get(4)?,
+            time: from_second(row.get(5)?),
+            request_no: row.get(6)?,
+            batch_index: row.get(7)?,
+            sources: Sources::from_bits_retain(row.get(8)?),
+            row: Some(row.get(9)?),
+        }))
+    })?;
+    rows.filter_map(Result::transpose).collect()
+}
+
+/// Numbers the pulls of each request by their ids, where the capture didn't: neither the game's
+/// history nor a backup says where a pull came in its request. All of the account's pulls are
+/// looked at, since a request can be split over two imports, and earlier versions left them at 0
+fn number_batches(tx: &Transaction, uid: u32) -> rusqlite::Result<()> {
+    let pulls = load_pulls(tx, uid)?;
+    let mut update = tx.prepare("UPDATE pulls SET batch_index = ?2 WHERE rowid = ?1")?;
+    for group in reconcile::group_requests(&pulls) {
+        for (index, &i) in group.iter().enumerate() {
+            let pull = &pulls[i];
+            if pull.request_no.is_none() && pull.batch_index as usize != index {
+                update.execute(params![pull.row, index as u8])?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Gives live pulls that `fresh` history pulls turn out to be their ids, and takes those pulls
 /// out of `fresh`. Returns how many live pulls were confirmed
 fn confirm_live(tx: &Transaction, uid: u32, fresh: &mut Vec<Pull>, from: Sources) -> rusqlite::Result<usize> {
@@ -813,6 +854,80 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    /// Each pull's request number and place in its request, in the order they were made
+    fn requests(store: &Store) -> Vec<(Option<u32>, u8)> {
+        let mut pulls = store.pulls(UID).unwrap();
+        pulls.sort_by_key(Pull::sort_key);
+        pulls.iter().map(|p| (p.request_no, p.batch_index)).collect()
+    }
+
+    /// `count` pulls of one request, ids following `first`
+    fn ten_pull(first: i64, count: i64, time: i64) -> Vec<Pull> {
+        (0..count).map(|n| history(first + n * 100, 2005, 20000 + n as u32, time)).collect()
+    }
+
+    const FIRST: i64 = 1777245000000100086;
+
+    #[test]
+    fn imported_requests_are_numbered_even_when_split_over_imports() {
+        let mut store = Store::open_in_memory().unwrap();
+        let mut pulls = ten_pull(FIRST, 10, 1_777_245_000);
+        // A single pull a minute later
+        pulls.push(history(FIRST + 5000, 2005, 20000, 1_777_245_060));
+        store.merge_history(UID, &pulls[4..], Sources::API).unwrap();
+        store.merge_history(UID, &pulls, Sources::SRS).unwrap();
+        let expected: Vec<(Option<u32>, u8)> = (0..10).chain([0]).map(|index| (None, index)).collect();
+        assert_eq!(requests(&store), expected);
+    }
+
+    #[test]
+    fn pulls_kept_by_an_earlier_version_are_numbered_by_the_next_import() {
+        let mut store = Store::open_in_memory().unwrap();
+        let pulls = ten_pull(FIRST, 3, 1_777_245_000);
+        store.merge_history(UID, &pulls, Sources::SRS).unwrap();
+        store.conn.execute("UPDATE pulls SET batch_index = 0", []).unwrap();
+        store.merge_history(UID, &pulls[..1], Sources::API).unwrap();
+        assert_eq!(requests(&store), [(None, 0), (None, 1), (None, 2)]);
+    }
+
+    #[test]
+    fn an_import_keeps_the_requests_it_knows() {
+        let mut pulls = ten_pull(FIRST, 3, 1_777_245_000);
+        let without = pulls.clone();
+        for (index, pull) in pulls.iter_mut().enumerate() {
+            pull.request_no = Some(1576);
+            pull.batch_index = index as u8;
+        }
+        let expected = [(Some(1576), 0), (Some(1576), 1), (Some(1576), 2)];
+
+        let mut empty = Store::open_in_memory().unwrap();
+        empty.merge_history(UID, &pulls, Sources::CSV).unwrap();
+        assert_eq!(requests(&empty), expected);
+
+        // Pulls the history gave already learn theirs, and a later import without them forgets none
+        let mut synced = Store::open_in_memory().unwrap();
+        synced.merge_history(UID, &without, Sources::API).unwrap();
+        synced.merge_history(UID, &pulls, Sources::CSV).unwrap();
+        synced.merge_history(UID, &without, Sources::API).unwrap();
+        assert_eq!(requests(&synced), expected);
+    }
+
+    #[test]
+    fn a_request_number_already_taken_loses_no_pulls() {
+        let mut store = Store::open_in_memory().unwrap();
+        let mut pulls = ten_pull(FIRST, 3, 1_777_245_000);
+        for pull in &mut pulls {
+            pull.request_no = Some(1576);
+        }
+        let merged = store.merge_history(UID, &pulls, Sources::CSV).unwrap();
+        assert_eq!(merged.added, 3);
+        assert_eq!(requests(&store), [(Some(1576), 0), (None, 1), (None, 2)]);
+
+        // The capture then sees another request with that number
+        assert!(store.record_live(UID, &live(1576, 2005, vec![20005], 1_777_300_000)).unwrap());
+        assert_eq!(requests(&store).last(), Some(&(None, 0)));
     }
 
     #[test]

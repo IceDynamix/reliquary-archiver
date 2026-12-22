@@ -205,7 +205,7 @@ pub struct Pull {
     pub rarity: u8,
     /// When it was pulled. Kept to the second
     pub time: Timestamp,
-    /// The account's warp request counter, for pulls seen live
+    /// The account's warp request counter, for pulls seen live. The game's history doesn't have it
     pub request_no: Option<u32>,
     /// Where it came in its request, 0 for a single pull
     pub batch_index: u8,
