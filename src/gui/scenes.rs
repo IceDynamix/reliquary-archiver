@@ -64,6 +64,14 @@ pub const SCENES: &[Scene] = &[
             at: Instant::now(),
         });
     }),
+    ("npcap-opened", |s| {
+        running(s, 0);
+        s.capture.error = Some(CaptureError {
+            message: CAPTURE_ERROR.into(),
+            at: Instant::now(),
+        });
+        s.capture.npcap_opened = true;
+    }),
     ("needs-admin", |s| {
         running(s, 0);
         s.needs_admin = true;

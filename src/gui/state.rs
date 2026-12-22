@@ -430,6 +430,8 @@ pub struct Capture {
     /// The game's traffic can't be decrypted, so this version of the game isn't supported yet
     pub unsupported: bool,
     pub error: Option<CaptureError>,
+    /// Npcap's download page was opened from here, so it may be installed by now
+    pub npcap_opened: bool,
 }
 
 pub struct CaptureError {

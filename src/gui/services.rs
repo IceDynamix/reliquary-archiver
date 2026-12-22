@@ -251,11 +251,11 @@ impl Services {
 
     /// Starts another instance with administrator rights. Returns whether it did: the user can say no
     pub fn start_as_admin(&self) -> bool {
-        #[cfg(pktmon_only)]
+        #[cfg(feature = "pktmon")]
         return crate::elevation::escalate_to_admin()
             .inspect_err(|e| error!(%e, "failed to restart as administrator"))
             .is_ok();
-        #[cfg(not(pktmon_only))]
+        #[cfg(not(feature = "pktmon"))]
         false
     }
 }

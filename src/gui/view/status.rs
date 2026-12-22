@@ -123,23 +123,16 @@ fn problem(s: &Ui, t: &Theme) -> Option<Headline> {
             ],
         });
     }
+    if s.capture.error.is_some() && cfg!(all(windows, feature = "pcap")) {
+        return Some(ways_to_capture(s, t));
+    }
     if let Some(error) = &s.capture.error {
-        let npcap = cfg!(all(windows, feature = "pcap"));
-        let detail = if npcap {
-            format!("Npcap is missing or broken. Install or reinstall it. Retrying… ({})", error.message)
-        } else {
-            format!("{}. Trying again…", sentence(&error.message))
-        };
-        let mut actions = Vec::new();
-        if npcap {
-            actions.push(pill("download-npcap", "Download Npcap", Pill::Primary).build(t, |_, _| super::open_url(NPCAP_URL)));
-        }
         return Some(Headline {
             kicker: "Can't capture",
             title: "No network traffic".into(),
-            detail,
+            detail: format!("{}. Trying again…", sentence(&error.message)),
             problem: Some(&icons::ALERT),
-            actions,
+            actions: Vec::new(),
         });
     }
     if s.capture.unsupported {
@@ -171,6 +164,74 @@ fn problem(s: &Ui, t: &Theme) -> Option<Headline> {
         });
     }
     None
+}
+
+/// What to do when pcap can't capture on Windows, which is nearly always Npcap missing. What went
+/// wrong is left to the log: it names a DLL, which tells most people nothing.
+///
+/// With pktmon built in too there are two ways out, and neither is the better one: Npcap has to be
+/// installed, but only once, and administrator rights have to be given on every start. So they're
+/// shown alike, each led by what it asks of the user
+fn ways_to_capture(s: &Ui, t: &Theme) -> Headline {
+    // pcap looks for Npcap once and remembers it wasn't there, so a new install takes a restart
+    let npcap = if s.capture.npcap_opened {
+        way(
+            "npcap",
+            "Installed Npcap?",
+            "Restart the archiver to start capturing.",
+            pill("restart", "Restart", Pill::Primary).build(t, |_, tx| tx.relaunch()),
+            t,
+        )
+    } else {
+        way(
+            "npcap",
+            "Set up once",
+            "Install Npcap, a free program that lets the archiver see the game.",
+            pill("install-npcap", "Install Npcap", Pill::Primary).build(t, |s, _| {
+                super::open_url(NPCAP_URL);
+                s.capture.npcap_opened = true;
+            }),
+            t,
+        )
+    };
+
+    let mut ways = row().key("ways").w_full().gap(18.0).items_stretch().child(npcap);
+    let either = cfg!(feature = "pktmon");
+    if either {
+        ways = ways.child(el().w(1.0).fill(t.line)).child(way(
+            "admin",
+            "Nothing to install",
+            "Windows asks for permission each time you start the archiver.",
+            pill("restart-as-admin", "Restart as admin", Pill::Primary).build(t, crate::gui::restart_as_admin),
+            t,
+        ));
+    }
+    Headline {
+        kicker: "Setup needed",
+        title: "The archiver can't see the game yet".into(),
+        detail: if either {
+            "Pick either one, both work.".into()
+        } else {
+            String::new()
+        },
+        problem: Some(&icons::ALERT),
+        actions: vec![ways],
+    }
+}
+
+/// One of the [`ways_to_capture`]: what it asks of the user, and the button that does it, which
+/// lines up with the one next to it
+fn way(key: &str, title: &str, detail: &str, button: El, t: &Theme) -> El {
+    col()
+        .key(key)
+        .grow(1.0)
+        .flex_basis(0.0)
+        .min_w(0.0)
+        .gap(4.0)
+        .child(text(title).font(theme::TITLE).color(t.text).wrap())
+        .child(text(detail).font(theme::BODY).color(t.muted).wrap())
+        .child(el().grow(1.0).min_h(8.0))
+        .child(button.w_full())
 }
 
 fn ready(s: &Ui, t: &Theme, uid: u32, inventory: Inventory) -> El {
