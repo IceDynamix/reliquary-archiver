@@ -242,6 +242,18 @@ mod tests {
     }
 
     #[test]
+    fn requests_survive_a_round_trip() {
+        let mut pulls = [pull(Some(67), 20000, 3, 0), pull(Some(167), 1006, 5, 0)];
+        for (index, pull) in pulls.iter_mut().enumerate() {
+            pull.request_no = Some(1576);
+            pull.batch_index = index as u8;
+        }
+        let read = read(&write(&pulls, &[], |_| None), |_| None).unwrap();
+        let requests: Vec<_> = read.pulls.iter().map(|p| (p.request_no, p.batch_index)).collect();
+        assert_eq!(requests, [(Some(1576), 0), (Some(1576), 1)]);
+    }
+
+    #[test]
     fn results_tell_what_banners_featured() {
         let pulls = [
             pull(Some(1), 1003, 5, 0),
