@@ -23,9 +23,12 @@ const FOLDER: &str = "backgrounds";
 
 /// An image ready to hand to Rune: straight-alpha sRGB rows
 pub struct Prepared {
+    /// What Rune tells it apart by ([`identity`]). Without one Rune hashes the pixels themselves,
+    /// on the UI thread (anomalyco/rune#11485)
+    pub key: Option<rune::ImageId>,
     pub width: u32,
     pub height: u32,
-    pub rgba: Vec<u8>,
+    pub rgba: std::sync::Arc<[u8]>,
     /// The average color along each edge: top, right, bottom, left
     pub edges: [rune::Color; 4],
     /// A small copy, to pick colors from with the eyedropper
@@ -232,7 +235,12 @@ impl Background {
 
     /// Hands a prepared image to Rune, keeping its edge colors and sample
     fn install_prepared(&mut self, prepared: Prepared) -> Option<Image> {
-        let image = self.images.as_ref()?.rgba(prepared.width, prepared.height, prepared.rgba);
+        let images = self.images.as_ref()?;
+        let Prepared { width, height, rgba, .. } = prepared;
+        let image = match prepared.key {
+            Some(key) => images.rgba_keyed(key, width, height, rgba),
+            None => images.rgba(width, height, rgba),
+        };
         self.edges = Some(prepared.edges);
         self.sample = Some(prepared.sample);
         Some(image)
@@ -303,11 +311,12 @@ pub fn is_raster(path: &str) -> bool {
 pub fn prepare(path: &str) -> Result<Prepared, String> {
     let started = Instant::now();
     let ms = |since: Instant| since.elapsed().as_secs_f64() * 1000.0;
-    let cached = cache_path(Path::new(path));
+    let key = identity(Path::new(path));
+    let cached = key.as_ref().and_then(cache_path);
     if let Some(cached) = &cached
         && let Ok(image) = image::open(cached)
     {
-        let prepared = into_prepared(image);
+        let prepared = into_prepared(image, key);
         crate::dirs::touch(cached);
         tracing::debug!(ms = ms(started), "background read from its scaled copy");
         return Ok(prepared);
@@ -317,7 +326,7 @@ pub fn prepare(path: &str) -> Result<Prepared, String> {
     let decoded = Instant::now();
     let (width, height) = (image.width(), image.height());
     let image = scaled(image);
-    let prepared = into_prepared(image);
+    let prepared = into_prepared(image, key);
     tracing::debug!(
         width,
         height,
@@ -327,7 +336,7 @@ pub fn prepare(path: &str) -> Result<Prepared, String> {
     );
     // The image shows without waiting for its copy to be written
     if let Some(cached) = cached {
-        let copy = image::RgbaImage::from_raw(prepared.width, prepared.height, prepared.rgba.clone());
+        let copy = image::RgbaImage::from_raw(prepared.width, prepared.height, prepared.rgba.to_vec());
         std::thread::spawn(move || {
             if let Some(copy) = copy {
                 keep(copy, &cached);
@@ -365,7 +374,7 @@ fn scaled(image: DynamicImage) -> DynamicImage {
     image.thumbnail_exact(w, h)
 }
 
-fn into_prepared(image: DynamicImage) -> Prepared {
+fn into_prepared(image: DynamicImage, key: Option<rune::ImageId>) -> Prepared {
     let small = image.thumbnail(SAMPLE, SAMPLE).into_rgba8();
     let sample = std::sync::Arc::new(Sample {
         width: small.width(),
@@ -376,10 +385,11 @@ fn into_prepared(image: DynamicImage) -> Prepared {
     let (width, height) = (rgba.width(), rgba.height());
     let rgba = rgba.into_raw();
     Prepared {
+        key,
         width,
         height,
         edges: edge_colors(width, height, &rgba),
-        rgba,
+        rgba: rgba.into(),
         sample,
     }
 }
@@ -459,9 +469,9 @@ pub fn place(fit: ImageFit, zoom: f32, image: [f32; 2], window: [f32; 2], anchor
     [at(0), at(1), size[0], size[1]]
 }
 
-/// Where the scaled copy of the image at `path` is kept. It names the file's path, size and
-/// modification time, so an edited or replaced image is read again
-fn cache_path(path: &Path) -> Option<PathBuf> {
+/// Names the scaled image made from the file at `path`: by the file's path, size and modification
+/// time, so an edited or replaced image is read again
+fn identity(path: &Path) -> Option<rune::ImageId> {
     use sha2::Digest;
     let meta = std::fs::metadata(path).ok()?;
     let modified = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
@@ -473,8 +483,12 @@ fn cache_path(path: &Path) -> Option<PathBuf> {
         COVER.0,
         COVER.1
     );
-    let hash = sha2::Sha256::digest(key.as_bytes());
-    let name: String = hash[..8].iter().map(|b| format!("{b:02x}")).collect();
+    Some(sha2::Sha256::digest(key.as_bytes()).into())
+}
+
+/// Where the scaled copy of the image named `identity` is kept
+fn cache_path(identity: &rune::ImageId) -> Option<PathBuf> {
+    let name: String = identity[..8].iter().map(|b| format!("{b:02x}")).collect();
     let folder = crate::dirs::cache_dir()?.join(FOLDER);
     Some(folder.join(format!("{name}.qoi")))
 }

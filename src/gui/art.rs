@@ -23,7 +23,7 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use image::DynamicImage;
-use rune::{Color, Image, ImageCache};
+use rune::{Color, Image, ImageCache, ImageId};
 use serde_json::Value;
 
 /// Where the art is: hsr-warp-art's files, in an R2 bucket behind Cloudflare's cache
@@ -149,6 +149,20 @@ impl Art {
             String::new()
         };
         format!("warp-{version}-{stem}{height}.qoi")
+    }
+
+    /// What Rune tells the art's pixels apart by: the file's hash, or without one its name and
+    /// version. Without a key Rune hashes the pixels themselves, on the UI thread
+    /// (anomalyco/rune#11485)
+    fn key(self, source: &Source) -> ImageId {
+        use sha2::Digest;
+        let file = source
+            .sha256
+            .clone()
+            .unwrap_or_else(|| format!("{}\n{}", source.file, source.version));
+        // Portraits are scaled down to this
+        let height = if matches!(self, Art::Portrait(_)) { PORTRAIT_HEIGHT } else { 0 };
+        sha2::Sha256::digest(format!("{file}\n{height}").as_bytes()).into()
     }
 }
 
@@ -451,9 +465,11 @@ enum Slot {
 
 /// Decoded art
 struct Fetched {
+    /// What Rune tells it apart by ([`Art::key`])
+    key: ImageId,
     width: u32,
     height: u32,
-    rgba: Vec<u8>,
+    rgba: Arc<[u8]>,
 }
 
 struct Done {
@@ -802,8 +818,8 @@ impl ArtCache {
         true
     }
 
-    fn install(&self, Fetched { width, height, rgba }: Fetched) -> Image {
-        self.images.rgba(width, height, rgba)
+    fn install(&self, Fetched { key, width, height, rgba }: Fetched) -> Image {
+        self.images.rgba_keyed(key, width, height, rgba)
     }
 }
 
@@ -937,7 +953,7 @@ fn fetch(agent: &ureq::Agent, art: Art, source: &Source, want: Want) -> (Option<
         let _slot = DECODING.take();
         if let Ok(image) = image::load_from_memory_with_format(&bytes, image::ImageFormat::Qoi) {
             let tint = backdrop.then(|| mean_color(&image));
-            return (Some(rgba(image)), tint);
+            return (Some(rgba(image, art.key(source))), tint);
         }
     }
 
@@ -982,7 +998,7 @@ fn fetch(agent: &ureq::Agent, art: Art, source: &Source, want: Want) -> (Option<
         return (None, None);
     }
     let tint = backdrop.then(|| mean_color(&image));
-    (Some(rgba(image)), tint)
+    (Some(rgba(image, art.key(source))), tint)
 }
 
 /// Decodes at once, all art threads together. A banner layer being decoded holds its pixels and
@@ -1098,12 +1114,13 @@ fn mean_color(image: &DynamicImage) -> [f32; 3] {
     sum.map(|c| c / weight.max(1e-6))
 }
 
-fn rgba(image: DynamicImage) -> Fetched {
+fn rgba(image: DynamicImage, key: ImageId) -> Fetched {
     let rgba = image.into_rgba8();
     Fetched {
+        key,
         width: rgba.width(),
         height: rgba.height(),
-        rgba: rgba.into_raw(),
+        rgba: rgba.into_raw().into(),
     }
 }
 
