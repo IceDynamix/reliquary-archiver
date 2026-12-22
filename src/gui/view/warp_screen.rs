@@ -1381,7 +1381,7 @@ fn odds_row(view: &View, t: &Theme) -> El {
     }
     let caption = match view.budget {
         Some(_) => "Your odds",
-        None => "Average warps needed.",
+        None => "Average warps needed",
     };
     col()
         .key("odds")
