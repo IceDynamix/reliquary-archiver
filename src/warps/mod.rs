@@ -27,9 +27,13 @@ pub mod api;
 #[cfg(feature = "warps")]
 pub mod authkey;
 #[cfg(feature = "warps")]
+pub mod baked;
+#[cfg(feature = "warps")]
 pub mod csv;
 #[cfg(feature = "warps")]
 pub mod notice;
+#[cfg(feature = "warps")]
+pub mod odds;
 #[cfg(feature = "warps")]
 pub mod reconcile;
 #[cfg(feature = "warps")]
@@ -159,6 +163,10 @@ pub mod item {
     pub const PASS: u32 = 101;
     /// Star Rail Special Pass, for the event warps
     pub const SPECIAL_PASS: u32 = 102;
+    pub const STELLAR_JADE: u32 = 1;
+    /// Converts 1:1 to Stellar Jade
+    pub const ONEIRIC_SHARD: u32 = 3;
+    /// 20 buys a pass in the Starlight shop
     pub const UNDYING_STARLIGHT: u32 = 252;
 }
 
@@ -194,6 +202,9 @@ pub struct Pull {
     /// Where it came in its request, 0 for a single pull
     pub batch_index: u8,
     pub sources: Sources,
+    /// Its row in the database, which stays the same once the history gives a live pull its id.
+    /// Corrections to the pity are pinned to it. None for a pull that isn't kept yet
+    pub row: Option<i64>,
 }
 
 impl Pull {

@@ -15,6 +15,8 @@ use ureq::serde::de::DeserializeOwned;
 
 const GITLAB_FILES_API_PATH: &str = "projects/Dimbreath%2Fturnbasedgamedata/repository/files";
 const GITHUB_RAW_URL: &str = "https://raw.githubusercontent.com/DimbreathBot/TurnBasedGameData/main";
+/// Every warp banner the game has run, as Star Rail Station lists them
+const WARP_CONFIG_URL: &str = "https://starrailstation.com/api/v1/warp_config";
 
 fn main() {
     println!("cargo:rerun-if-changed=Cargo.toml");
@@ -47,6 +49,10 @@ fn main() {
     download_config::<AvatarExRankConfigMap, AvatarExRankConfig>(&[]);
 
     save_text_map(&text_hashes, "EN");
+
+    if env::var_os("CARGO_FEATURE_WARPS").is_some() {
+        download_warp_banners();
+    }
 
     #[cfg(target_os = "windows")]
     {
@@ -165,6 +171,48 @@ fn glab_available() -> bool {
             .output()
             .is_ok_and(|o| o.status.success())
     })
+}
+
+/// Writes every warp banner, with what it features and when it ran, to OUT_DIR as
+/// `warp_banners.json`: the warp screen shows the running banners from it before the capture has
+/// seen them, and it tells which past 5 stars were featured. Without it the build goes on, and the
+/// app learns the banners from the capture as before
+fn download_warp_banners() {
+    use ureq::serde_json::{Value, json};
+
+    let banners = match download_with_ureq::<Value>(WARP_CONFIG_URL) {
+        Ok(config) => {
+            let listed = config.pointer("/config/banners").and_then(Value::as_object).cloned().unwrap_or_default();
+            let mut banners: Vec<Value> = listed
+                .iter()
+                .filter_map(|(gacha_id, banner)| {
+                    let number = |name: &str| banner.get(name).and_then(Value::as_i64);
+                    let gacha_id: u32 = gacha_id.parse().ok()?;
+                    // The standard and departure warps feature nothing, and run from 0 to 0
+                    let five = number("rateup").filter(|&item| item > 0)?;
+                    let fours = banner.get("rateup4").and_then(Value::as_array).cloned().unwrap_or_default();
+                    let mut rate_up: Vec<i64> = std::iter::once(five).chain(fours.iter().filter_map(Value::as_i64)).collect();
+                    rate_up.sort_unstable();
+                    Some(json!({
+                        "gacha_id": gacha_id,
+                        "rate_up": rate_up,
+                        "begin": number("start_time")?,
+                        "end": number("end_time").filter(|&end| end > 0),
+                    }))
+                })
+                .collect();
+            banners.sort_by_key(|banner| banner["gacha_id"].as_u64());
+            if banners.is_empty() {
+                println!("cargo:warning=no warp banners in {WARP_CONFIG_URL}, building without them");
+            }
+            banners
+        }
+        Err(e) => {
+            println!("cargo:warning=failed to download {WARP_CONFIG_URL} ({e}), building without the warp banners");
+            Vec::new()
+        }
+    };
+    write_to_out(&banners, "warp_banners.json");
 }
 
 fn write_to_out<T: Serialize>(value: &T, file_name: &str) {

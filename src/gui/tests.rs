@@ -116,3 +116,56 @@ fn every_scene_renders() {
         assert!(rt.find("page").is_some(), "{name} has no page");
     }
 }
+
+#[test]
+fn the_warps_pill_opens_switches_that_change_the_count() {
+    let mut rt = runtime("warp-screen");
+    click(&mut rt, "warp-budget");
+    assert!(rt.state.warps.funds_open);
+
+    // All on by default
+    let counted = rt.state.settings.warp_funds;
+    assert!(counted.passes && counted.stellar_jade && counted.oneiric_shards && counted.undying_starlight);
+    click(&mut rt, "funds-passes/switch");
+    let counted = rt.state.settings.warp_funds;
+    assert!(!counted.passes && counted.stellar_jade && counted.oneiric_shards && counted.undying_starlight);
+    assert!(rt.state.warps.funds_open);
+
+    // (6,420 jade + 980 shards) / 160 = 46, 592 starlight / 20 = 29
+    rt.frame(1.0 / 60.0);
+    assert!(rt.accessibility_json().to_string().contains("75 warps"));
+
+    // Pressing the pill again hits the scrim, which closes it
+    click(&mut rt, "warp-funds-trigger");
+    assert!(!rt.state.warps.funds_open);
+}
+
+#[test]
+fn the_import_uid_shows_every_account_when_clicked_into_and_takes_the_one_picked() {
+    let mut rt = runtime("warps-import-uid");
+    rt.update(|s, _| s.warps.import_list = None);
+    click(&mut rt, "import-uid");
+    assert_eq!(rt.state.warps.import_list, Some(None));
+
+    // Every account is offered, whatever the field holds, and the one picked goes in
+    click(&mut rt, "import-uid-list-option-802345678");
+    assert_eq!(rt.state.import_target(), Some(802345678));
+    assert_eq!(rt.state.warps.import_list, None);
+
+    // The chevron opens and closes it again, with the field still focused
+    click(&mut rt, "import-uid-accounts");
+    assert!(rt.state.warps.import_list.is_some());
+    click(&mut rt, "import-uid-accounts");
+    assert_eq!(rt.state.warps.import_list, None);
+    assert!(rt.state.warps.import_uid.focused);
+
+    // Open, the field is still under the pointer: it can be typed and selected in, and a click
+    // elsewhere closes the list as it leaves the field
+    click(&mut rt, "import-uid-accounts");
+    let (x, y) = rt.find("import-uid").unwrap();
+    rt.pointer_move(x - 40.0, y);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.cursor(), rune::Cursor::Text);
+    click(&mut rt, "history-import-export");
+    assert_eq!(rt.state.warps.import_list, None);
+}
