@@ -286,7 +286,7 @@ fn fives_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El 
     let stats = view.stats;
     let card = card("history-fives-card", "5-stars", view.accent, cx, t);
     if stats.fives.is_empty() {
-        let none = text("No 5-stars here yet.").font(theme::BODY).color(t.muted);
+        let none = text("No 5-stars here yet").font(theme::BODY).color(t.muted);
         return card.child(col().w_full().px(22.0).pt(16.0).pb(20.0).child(none));
     }
     let keys = five_keys(&stats.fives);
@@ -481,7 +481,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
         }
     }
     let body = if stats.recent.is_empty() {
-        col().child(text("No pulls yet.").font(theme::BODY).color(t.muted))
+        col().child(text("No pulls yet").font(theme::BODY).color(t.muted))
     } else {
         col().key("latest-rows").w_full().children(rows)
     };
