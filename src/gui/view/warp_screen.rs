@@ -49,6 +49,7 @@ const WIDE: f32 = 1180.0;
 mod edits;
 mod framing;
 mod history;
+mod light_cone;
 
 const PAD: f32 = 30.0;
 const GAP: f32 = 26.0;
@@ -334,10 +335,10 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
     let shift = -pager_height * s.warps.page as usize as f32;
 
     let mut page = el().key("warp-screen").w_full().h_full().fill(t.bg).clip_rounded(0.0);
-    page = page.child(backdrop(s, &view, t));
+    page = page.child(backdrop(s, &view, [width, window_height], t));
     page = page.child(
         under_titlebar().inert().child(
-            stage(s, &view, width, height, fit, t)
+            stage(s, &view, [width, height], fit, cx)
                 .offset(0.0, shift)
                 .offset_motion(page_spring()),
         ),
@@ -509,25 +510,32 @@ fn narrow_band(height: f32) -> f32 {
 /// The slot and the dimming over it are always there, and come and go with nothing: only the
 /// picture in the slot fades. Every element fades in when it mounts, so dimming that mounted with
 /// its picture would start clear and show the picture undimmed for a moment
-fn backdrop(s: &Ui, view: &View, t: &Theme) -> El {
+fn backdrop(s: &Ui, view: &View, window: [f32; 2], t: &Theme) -> El {
     let full = || el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert();
     let mut slot = full().key("backdrop-slot").transition(Transition::none());
     if let Some(item) = view.hero {
-        let picture = view
-            .art
-            .as_ref()
-            .and_then(|art| art.layer(Layer::Backdrop))
-            .and_then(|_| s.art.as_ref()?.get(Art::Layer(item, Layer::Backdrop)));
+        let has_backdrop = view.art.as_ref().is_some_and(|art| art.layer(Layer::Backdrop).is_some());
+        let picture = if has_backdrop {
+            s.art.as_ref().and_then(|art| art.get(Art::Layer(item, Layer::Backdrop)))
+        } else {
+            None
+        };
         slot = slot.child(match picture {
             Some(image) => full()
                 .key(format!("backdrop-{item}"))
                 .pixels_fit(image.pixels(), SurfaceFit::Fill)
                 .transition(Transition::opacity().springs(art_springs())),
-            // Without the banner's own, a wash of its color
-            None => full()
-                .key(format!("backdrop-wash-{item}"))
-                .radial_gradient([0.78, 0.35], 0.75, [(0.0, view.accent.alpha(0.4)), (1.0, view.accent.alpha(0.0))])
-                .transition(Transition::opacity().springs(art_springs())),
+            // Without the banner's own, a light cone's art blurred, or a wash of the banner's color
+            None => match s.art.as_ref().and_then(|art| Some((art.card(item)?, art.get(Art::Portrait(item))?))) {
+                Some((card, image)) if !has_backdrop => full()
+                    .key(format!("backdrop-art-{item}"))
+                    .transition(Transition::opacity().springs(art_springs()))
+                    .child(light_cone::backdrop(image.pixels(), &card, window)),
+                _ => full()
+                    .key(format!("backdrop-wash-{item}"))
+                    .radial_gradient([0.78, 0.35], 0.75, [(0.0, view.accent.alpha(0.4)), (1.0, view.accent.alpha(0.0))])
+                    .transition(Transition::opacity().springs(art_springs())),
+            },
         });
     }
     full().key("backdrop").transition(Transition::none()).child(slot).child(
@@ -539,8 +547,9 @@ fn backdrop(s: &Ui, view: &View, t: &Theme) -> El {
 }
 
 /// The banner's art: its layers placed as the game places them (see [`art_transform`]), sliding in
-/// at their own speeds. Without them, the hero's portrait on the right
-fn stage(s: &Ui, view: &View, width: f32, height: f32, fit: Fit, t: &Theme) -> El {
+/// at their own speeds. A light cone's is its card (see [`light_cone`]). Without either, the hero's
+/// portrait on the right
+fn stage(s: &Ui, view: &View, [width, height]: [f32; 2], fit: Fit, cx: &Cx<Ui>) -> El {
     let Some(item) = view.hero else { return el() };
     let mut stage = el().key("warp-stage").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert();
 
@@ -587,23 +596,31 @@ fn stage(s: &Ui, view: &View, width: f32, height: f32, fit: Fit, t: &Theme) -> E
         return stage;
     }
 
+    if let Some(card) = s.art.as_ref().and_then(|art| art.card(item)) {
+        // A narrow window's header may wrap, and the tickets move down with it. The card, a thing
+        // with edges, stays clear of them
+        let wrapped = cx
+            .layout_size("warp-header")
+            .map_or(0.0, |[_, header]| (header - NARROW_HEADER).max(0.0));
+        let placed = light_cone::Placed::of(&card, [width, height], fit, wrapped);
+        return light_cone::card(s, stage, item, &card, placed, art_springs());
+    }
+
     // The portrait, over the right of the window or behind the top of a narrow one
     let Some(image) = s.art.as_ref().and_then(|art| art.get(Art::Portrait(item))) else {
         return stage;
     };
-    // Its edges fade into the window, so it reads as part of the place rather than a picture on it
-    let ground = t.bg;
-    let fade = |angle: f32| {
-        el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .linear_gradient(angle, [(0.0, ground), (0.28, ground.alpha(0.0))])
-    };
     let picture = el()
         .key(format!("portrait-{item}"))
-        .pixels_fit(image.pixels(), SurfaceFit::Fill)
-        .child(fade(std::f32::consts::FRAC_PI_2))
-        .child(fade(-std::f32::consts::FRAC_PI_2))
-        .child(fade(0.0))
-        .child(fade(std::f32::consts::PI))
+        // Its edges fade away, so it reads as part of the place rather than a picture on it. The
+        // picture itself fades: there may be a backdrop behind it. An element has one mask, so
+        // each direction has its own
+        .mask_fade_x(0.28, 0.28)
+        .child(
+            el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .pixels_fit(image.pixels(), SurfaceFit::Fill)
+                .mask_fade_y(0.28, 0.28),
+        )
         .transition(
             Transition::offset(-90.0, 0.0)
                 .combined(Transition::opacity())

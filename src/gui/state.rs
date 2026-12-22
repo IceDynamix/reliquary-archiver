@@ -1043,7 +1043,7 @@ impl Ui {
 
     /// The art cache, and the warp screen's art in what's held and what's only fetched ahead
     fn warp_art_tiers(&self) -> Option<(&super::art::ArtCache, WarpArt)> {
-        use super::art::Layer;
+        use super::art::{Art, CardPiece, Layer};
         let (Some(art), Some(summary)) = (self.art.as_ref(), self.warps_summary()) else {
             return None;
         };
@@ -1055,22 +1055,37 @@ impl Ui {
         if self.screen == Screen::Warps {
             held.extend(self.warps.art_pools.iter().copied());
         }
-        let has = |item: u32| {
-            art.with_banner(item, |banner| {
-                let layers = if banner.placed() {
-                    [Layer::Backdrop, Layer::Back, Layer::Main, Layer::Front, Layer::Front2]
+        let place = |item: u32| {
+            let light_cone = art.card(item).is_some();
+            let (mut order, placed) = art
+                .with_banner(item, |banner| {
+                    let pattern = banner.surface.as_ref().is_some_and(|s| s.pattern.is_some());
+                    // A light cone's banner has only the backdrop and the card's shadow
+                    let layers: &[Layer] = if banner.placed() {
+                        &[Layer::Backdrop, Layer::Back, Layer::Main, Layer::Front, Layer::Front2]
+                    } else if light_cone {
+                        &[Layer::Backdrop, Layer::Front]
+                    } else {
+                        &[Layer::Backdrop]
+                    };
+                    let layers = layers.iter().filter(|&&layer| banner.layer(layer).is_some());
+                    let order: Vec<Art> = pattern
+                        .then_some(Art::Pattern(item))
                         .into_iter()
-                        .filter(|&layer| banner.layer(layer).is_some())
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                let pattern = banner.surface.as_ref().is_some_and(|s| s.pattern.is_some());
-                (layers, pattern)
-            })
-            .unwrap_or_default()
+                        .chain(layers.map(|&layer| Art::Layer(item, layer)))
+                        .collect();
+                    (order, banner.placed())
+                })
+                .unwrap_or_default();
+            if light_cone || !placed {
+                order.push(Art::Portrait(item));
+            }
+            if light_cone {
+                order.extend([CardPiece::Shadow, CardPiece::Back, CardPiece::Front].map(Art::Card));
+            }
+            order
         };
-        Some((art, warp_art(summary, &held, has)))
+        Some((art, warp_art(summary, &held, place)))
     }
 
     fn warp_command(&self, command: WarpCommand) -> Option<crate::warps::service::Job> {
@@ -1585,7 +1600,7 @@ fn opening_pool(summary: &Summary) -> Option<Pool> {
 #[derive(Debug)]
 struct WarpArt {
     /// Everything of the warps in `held`, first of all the one the screen opens on: its ticket and
-    /// each of its banners', and each of their art (the layers, or a portrait) and
+    /// each of its banners', and each of their art (the layers, a light cone's card, or a portrait) and
     /// preview, since its pick switches between them. Then every warp's ticket, which the rail
     /// shows from the start, and the pass icons
     now: Vec<super::art::Art>,
@@ -1593,9 +1608,10 @@ struct WarpArt {
     later: Vec<super::art::Art>,
 }
 
-/// The warp screen's art, held for the warps in `held` (see [`WarpArt`]). `has` tells, for an item,
-/// the banner art's placed layers (none to show its portrait) and whether its panel tiles a pattern
-fn warp_art(summary: &Summary, held: &[Pool], has: impl Fn(u32) -> (Vec<super::art::Layer>, bool)) -> WarpArt {
+/// The warp screen's art, held for the warps in `held` (see [`WarpArt`]). `place` tells what the
+/// banner's place is drawn from with an item featured: its panel's motif, and its layers, its card
+/// or its portrait
+fn warp_art(summary: &Summary, held: &[Pool], place: impl Fn(u32) -> Vec<super::art::Art>) -> WarpArt {
     use super::art::{Art, Ticket};
     let push = |order: &mut Vec<Art>, art: Art| {
         if !order.contains(&art) {
@@ -1608,15 +1624,8 @@ fn warp_art(summary: &Summary, held: &[Pool], has: impl Fn(u32) -> (Vec<super::a
         }
     };
     let shown = |order: &mut Vec<Art>, item: u32| {
-        let (layers, pattern) = has(item);
-        if pattern {
-            push(order, Art::Pattern(item));
-        }
-        if layers.is_empty() {
-            push(order, Art::Portrait(item));
-        }
-        for layer in layers {
-            push(order, Art::Layer(item, layer));
+        for art in place(item) {
+            push(order, art);
         }
         push(order, Art::Preview(item));
     };
@@ -1709,11 +1718,15 @@ mod tests {
             ..super::super::scenes::empty_summary()
         };
         // 1511's banner art is placed in layers; the others show portraits
-        let has = |item| match item {
-            1511 => (vec![Layer::Back, Layer::Main], true),
-            _ => (Vec::new(), false),
+        let place = |item| match item {
+            1511 => vec![
+                Art::Pattern(1511),
+                Art::Layer(1511, Layer::Back),
+                Art::Layer(1511, Layer::Main),
+            ],
+            _ => vec![Art::Portrait(item)],
         };
-        let art = warp_art(&summary, &[Pool::Character], has);
+        let art = warp_art(&summary, &[Pool::Character], place);
         let order: Vec<Art> = art.now.iter().chain(&art.later).copied().collect();
         let at = |art: Art| {
             order
@@ -1745,11 +1758,11 @@ mod tests {
         assert!(art.later.contains(&Art::Portrait(23053)) && !art.now.contains(&Art::Portrait(23053)));
 
         // Opening on the light cone warp turns it around
-        let art = warp_art(&summary, &[Pool::LightCone], has);
+        let art = warp_art(&summary, &[Pool::LightCone], place);
         assert!(art.now.contains(&Art::Preview(23053)));
         assert!(art.later.contains(&Art::Layer(1511, Layer::Main)));
         // A warp pointed at on the rail is held too
-        let art = warp_art(&summary, &[Pool::LightCone, Pool::Character], has);
+        let art = warp_art(&summary, &[Pool::LightCone, Pool::Character], place);
         assert!(art.now.contains(&Art::Layer(1511, Layer::Main)) && art.later.is_empty());
     }
 

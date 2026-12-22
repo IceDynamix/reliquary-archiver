@@ -56,6 +56,19 @@ pub enum Art {
     Ticket(Ticket, bool),
     /// The motif a banner's panel tiles (`BannerArt::surface`), by the banner's featured item
     Pattern(u32),
+    /// What a light cone's full art is put between to make its card, the same for every one
+    Card(CardPiece),
+}
+
+/// A light cone's card is its full art (`Art::Portrait`) over the first two, under the last
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CardPiece {
+    /// A soft shadow. A banner may have its own, tinted for its art (`Layer::Front`)
+    Shadow,
+    /// The sheet of glass behind the art
+    Back,
+    /// The one before it
+    Front,
 }
 
 /// Whose ticket
@@ -92,6 +105,7 @@ pub enum Layer {
     Back,
     /// The character or light cone
     Main,
+    /// Before the character. For a light cone, its card's shadow
     Front,
     /// A second front, over the first: some collab banners have two
     Front2,
@@ -132,6 +146,7 @@ impl Art {
             }
             Art::Ticket(ticket, selected) => manifest.tickets.get(&ticket)?[usize::from(selected)].as_ref(),
             Art::Pattern(item) => Some(&manifest.banners.get(&item)?.surface.as_ref()?.pattern.as_ref()?.file),
+            Art::Card(piece) => manifest.card.as_ref().map(|card| &card.piece(piece).0),
         };
         file.map(String::as_str)
     }
@@ -166,9 +181,51 @@ impl Art {
     }
 }
 
+/// How the game lays out a light cone's card around its full art
+#[derive(Clone, Debug, PartialEq)]
+pub struct Card {
+    /// The art's size, whose units the pieces are placed in
+    pub size: [f32; 2],
+    /// How far the card is turned, in radians clockwise. Its shadow isn't
+    pub angle: f32,
+    /// The file and place of each piece: x, y, width and height from the art's top left, before
+    /// it's turned
+    shadow: (String, [f32; 4]),
+    back: (String, [f32; 4]),
+    front: (String, [f32; 4]),
+}
+
+impl Card {
+    /// The manifest's `light_cone_card`
+    pub(super) fn parse(v: &Value) -> Option<Card> {
+        let piece = |name: &str| string(&v[name]["file"]).zip(rect(&v[name]["rect"]));
+        Some(Card {
+            size: numbers(&v["art"]).filter(|[w, h]| *w > 0.0 && *h > 0.0)?,
+            angle: (v["angle"].as_f64()? as f32).to_radians(),
+            shadow: piece("shadow")?,
+            back: piece("back")?,
+            front: piece("front")?,
+        })
+    }
+
+    fn piece(&self, piece: CardPiece) -> &(String, [f32; 4]) {
+        match piece {
+            CardPiece::Shadow => &self.shadow,
+            CardPiece::Back => &self.back,
+            CardPiece::Front => &self.front,
+        }
+    }
+
+    /// Where a piece is: x, y, width and height from the art's top left, before it's turned
+    pub fn rect(&self, piece: CardPiece) -> [f32; 4] {
+        self.piece(piece).1
+    }
+}
+
 /// A character's or light cone's own art, not a banner's
 #[derive(Clone, Debug, Default, PartialEq)]
 struct OwnArt {
+    light_cone: bool,
     portrait: Option<String>,
     preview: Option<String>,
     icon: Option<String>,
@@ -256,9 +313,10 @@ impl BannerArt {
             .filter_map(LayerArt::parse)
             .collect();
         // Without its main layer placed, a banner's art isn't worth drawing in layers, but its
-        // tickets still are
+        // tickets still are, and its backdrop. A light cone's never is placed: its card goes over
+        // the backdrop, on the banner's own shadow
         if !layers.iter().any(|l| l.layer == Layer::Main && l.on_screen.is_some()) {
-            layers.retain(|l| matches!(l.layer, Layer::Tab | Layer::TabSelected));
+            layers.retain(|l| matches!(l.layer, Layer::Backdrop | Layer::Front | Layer::Tab | Layer::TabSelected));
         }
         let surface = Surface::parse(entry);
         (!layers.is_empty() || surface.is_some()).then_some(BannerArt { layers, surface })
@@ -310,7 +368,7 @@ fn by_id(v: &Value) -> impl Iterator<Item = (u32, &Value)> {
 }
 
 /// What the art has
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Manifest {
     build: String,
     /// By featured item
@@ -321,6 +379,8 @@ struct Manifest {
     own: HashMap<u32, OwnArt>,
     /// Items' icons, by id
     items: HashMap<u32, String>,
+    /// What light cones' cards are made of
+    card: Option<Card>,
     /// Each file's SHA-256
     hashes: HashMap<String, String>,
 }
@@ -340,8 +400,14 @@ impl Manifest {
             banner.layers.iter().map(|l| &l.file).chain(pattern)
         });
         let tickets = self.tickets.values().flatten().flatten();
+        let card = self
+            .card
+            .iter()
+            .flat_map(|card| [&card.shadow, &card.back, &card.front])
+            .map(|(file, _)| file);
         own.chain(banners)
             .chain(tickets)
+            .chain(card)
             .chain(self.items.values())
             // A portrait's copy is named for its height, anything else's isn't: either may be kept
             .flat_map(|file| {
@@ -368,9 +434,10 @@ impl Manifest {
         }
         let own = ["character", "light_cone"]
             .into_iter()
-            .flat_map(|kind| by_id(&json["art"][kind]))
-            .map(|(id, slots)| {
+            .flat_map(|kind| by_id(&json["art"][kind]).map(move |(id, slots)| (id, slots, kind == "light_cone")))
+            .map(|(id, slots, light_cone)| {
                 (id, OwnArt {
+                    light_cone,
                     portrait: string(&slots["portrait"]),
                     preview: string(&slots["preview"]),
                     icon: string(&slots["icon"]),
@@ -392,6 +459,7 @@ impl Manifest {
             tickets,
             own,
             items,
+            card: Card::parse(&json["light_cone_card"]),
             hashes,
         })
     }
@@ -647,6 +715,15 @@ impl ArtCache {
     /// without a copy of it
     pub fn with_banner<T>(&self, item: u32, look: impl FnOnce(&BannerArt) -> T) -> Option<T> {
         self.manifest()?.banners.get(&item).map(look)
+    }
+
+    /// How to make `item`'s card, when it's a light cone
+    pub fn card(&self, item: u32) -> Option<Card> {
+        let manifest = self.manifest()?;
+        manifest
+            .card
+            .clone()
+            .filter(|_| manifest.own.get(&item).is_some_and(|own| own.light_cone))
     }
 
     fn manifest(&self) -> Option<Arc<Manifest>> {
@@ -1141,7 +1218,7 @@ mod tests {
             "fade":{"color":[0.06,0.94,1,1]},
             "pattern":{"color":[0.06,0.04,0.16,0.05],"pattern":"patterns/decopatternpixeleater.jxl","tile":[69.33,61.33]}},
           "frame_pattern":{"color":[0,0,0,0.035],"pattern":"patterns/decopatternpixeleatersingle.jxl","tile":[26.67,55.76]}}},
-        "light_cone":{"23048":{"layers":[{"layer":"bg","file":"light_cones/23048/bg.jxl"},
+        "light_cone":{"23048":{"layers":[{"layer":"backdrop","file":"light_cones/23048/backdrop.jxl"},{"layer":"bg","file":"light_cones/23048/bg.jxl"},
             {"layer":"tab","file":"light_cones/23048/tab.jxl"}],
           "frame_pattern":{"color":[0,0,0,0.035],"pattern":"patterns/decopatterncross.jxl","tile":[20,20]}},
           "23049":{"layers":[{"layer":"bg","file":"light_cones/23049/bg.jxl"}]}}},
@@ -1149,6 +1226,9 @@ mod tests {
         "art":{"character":{"1511":{"portrait":"characters/1511/portrait.jxl","preview":"characters/1511/preview.jxl","icon":"characters/1511/icon.jxl"}},
             "light_cone":{"23048":{"portrait":"light_cones/23048/portrait.jxl","preview":"light_cones/23048/preview.jxl","icon":"light_cones/23048/icon.jxl"}},
             "item":{"102":{"icon":"items/102.jxl"}}},
+        "light_cone_card":{"art":[904,1260],"angle":7,"back":{"file":"light_cones/card/back.jxl","rect":[25.8,17.2,947,1334.5]},
+            "front":{"file":"light_cones/card/front.jxl","rect":[-68.7,-80.2,944.1,1325.9]},
+            "shadow":{"file":"light_cones/card/shadow.jxl","rect":[-316.4,-230.6,1428,1764]}},
         "files":{"characters/1511/portrait.jxl":{"bytes":1,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
             "items/102.jxl":{"bytes":1,"sha256":"../../evil"}}}"#;
 
@@ -1269,10 +1349,16 @@ mod tests {
         let banner = &manifest.banners[&1511];
         assert_eq!(banner.layer(Layer::Main).unwrap().rect, [2.0, 191.0, 1958.0, 1715.0]);
         assert!(banner.layer(Layer::Backdrop).unwrap().on_screen.is_none());
-        // Without its main layer placed, only a banner's tickets are kept
+        // Without its main layer placed, only a banner's backdrop and tickets are kept
         let cone = &manifest.banners[&23048];
         assert!(!cone.placed());
         assert!(cone.layer(Layer::Back).is_none() && cone.layer(Layer::Tab).is_some());
+        assert!(cone.layer(Layer::Backdrop).is_some());
+        // The card's pieces
+        assert!(manifest.own[&23048].light_cone && !manifest.own[&1511].light_cone);
+        let card = manifest.card.as_ref().unwrap();
+        assert_eq!(card.rect(CardPiece::Back), [25.8, 17.2, 947.0, 1334.5]);
+        assert_eq!(Art::Card(CardPiece::Front).file(&manifest), Some("light_cones/card/front.jxl"));
         // A character's panel: its colors in linear light, a gradient's in place of the layer's
         // own, and the panel's own motif
         let panel = banner.surface.as_ref().unwrap();
