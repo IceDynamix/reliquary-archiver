@@ -115,6 +115,13 @@ pub struct PoolStats {
     pub starts_unknown: bool,
 }
 
+impl PoolStats {
+    /// Every warp the pool allows is made: there's no next one to count pity or odds for
+    pub fn finished(&self) -> bool {
+        self.pool.limit().is_some_and(|limit| self.total >= limit as usize)
+    }
+}
+
 /// One of a pool's latest pulls
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecentPull {
@@ -437,6 +444,18 @@ mod tests {
         assert_eq!((stats.pity5, stats.pity4), (1, 3));
         assert_eq!(stats.fives[0].pity, 4);
         assert_eq!(stats.fives[0].outcome, Outcome::None);
+    }
+
+    #[test]
+    fn only_the_departure_warp_runs_out() {
+        let finished = |pool: Pool, gacha_id: u32, warps: i64| {
+            let pulls: Vec<Pull> = (1..=warps).map(|id| pull(id, gacha_id, 20000, 3)).collect();
+            let refs: Vec<&Pull> = pulls.iter().collect();
+            pool_stats(pool, &refs, &RateUps::new(), &Default::default(), true, |_| None).finished()
+        };
+        assert!(!finished(Pool::Departure, 4001, 49));
+        assert!(finished(Pool::Departure, 4001, 50));
+        assert!(!finished(Pool::Standard, 1001, 90));
     }
 
     #[test]

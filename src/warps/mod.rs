@@ -118,6 +118,14 @@ impl Pool {
         }
     }
 
+    /// The most warps an account ever gets on it. The Departure Warp goes away after its 50th
+    pub fn limit(self) -> Option<u32> {
+        match self {
+            Pool::Departure => Some(50),
+            _ => None,
+        }
+    }
+
     /// Whether a 5 star can be the featured one or not
     pub fn has_rate_up(self) -> bool {
         !matches!(self, Pool::Standard | Pool::Departure)

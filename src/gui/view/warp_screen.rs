@@ -725,7 +725,11 @@ fn rail(s: &Ui, summary: &Summary, selected: Pool, fit: Fit, t: &Theme) -> El {
             .key(format!("rail-{}", pool.gacha_type()))
             .role("tab")
             .label(label(pool))
-            .help(format!("{} warp, pity {} of {}", label(pool), stats.pity5, pool.hard_pity()))
+            .help(if stats.finished() {
+                format!("{} warp, finished", label(pool))
+            } else {
+                format!("{} warp, pity {} of {}", label(pool), stats.pity5, pool.hard_pity())
+            })
             .focusable(true)
             .cursor(rune::Cursor::Pointer)
             .size(w, h)
@@ -943,27 +947,32 @@ fn drawn_ticket(s: &Ui, stats: &PoolStats, featured: Option<u32>, chosen: bool, 
     )
 }
 
-/// A ticket's pity, and its name when it's shown in `full`, left of it and set against it
+/// A ticket's pity (a check once the warp's finished), and its name when it's shown in `full`, left
+/// of it and set against it
 fn ticket_figures(stats: &PoolStats, chosen: bool, full: bool, t: &Theme) -> El {
     let pool = stats.pool;
+    let ink = if chosen { t.text } else { t.muted };
+    let figure = if stats.finished() {
+        row().h(if full { 22.0 } else { 18.0 }).center_y().child(icon(&icons::CHECK, 16.0).color(ink))
+    } else {
+        row()
+            .gap(4.0)
+            .items_end()
+            .child(
+                text(stats.pity5.to_string())
+                    .font(if full { STUB } else { TAB })
+                    .color(ink)
+                    .shadow(0.0, 6.0, t.bg.alpha(0.9)),
+            )
+            .children(full.then(|| text(format!("/{}", pool.hard_pity())).font(theme::SMALL).color(t.faint).mb(2.0)))
+    };
     col()
         .grow(1.0)
         .min_w(0.0)
         .pr(12.0)
         .justify_center()
         .items_end()
-        .child(
-            row()
-                .gap(4.0)
-                .items_end()
-                .child(
-                    text(stats.pity5.to_string())
-                        .font(if full { STUB } else { TAB })
-                        .color(if chosen { t.text } else { t.muted })
-                        .shadow(0.0, 6.0, t.bg.alpha(0.9)),
-                )
-                .children(full.then(|| text(format!("/{}", pool.hard_pity())).font(theme::SMALL).color(t.faint).mb(2.0))),
-        )
+        .child(figure)
         .children(full.then(|| {
             text(label(pool))
                 .font(theme::SMALL)
@@ -1086,10 +1095,30 @@ fn account_chip(s: &Ui, t: &Theme, layer: &mut Vec<El>) -> El {
 }
 
 /// The banner's ticket: what's featured and the pick between the running banners, the pity on its
-/// track, and past the tear what the warps in hand buy and how far towards copies
+/// track, and past the tear what the warps in hand buy and how far towards copies. A warp that's
+/// finished has only its history past the tear
 fn banner_card(s: &Ui, view: &View, running: &[&PoolBanner], width: f32, cx: &Cx<Ui>, t: &Theme) -> El {
     let surface = view.featured.and_then(|(item, _)| card_surface(s, item, t));
-    let card = lead_ticket_on("warp-card", &["warp-card-tear", "warp-card-tear-history"], surface, cx, t)
+    let finished = view.stats.finished();
+    let odds = (!finished).then(|| {
+        [
+            perforation("warp-card-tear", cx, t),
+            col()
+                .w_full()
+                .px(22.0)
+                .pt(14.0)
+                .pb(20.0)
+                .gap(18.0)
+                .child(odds_row(view, t))
+                .children(targets(view, t)),
+        ]
+    });
+    let tears: &[&str] = if finished {
+        &["warp-card-tear-history"]
+    } else {
+        &["warp-card-tear", "warp-card-tear-history"]
+    };
+    let card = lead_ticket_on("warp-card", tears, surface, cx, t)
         .child(tab("warp-card-tab", banner_title(view.pool), view.accent, t))
         .child(
             col()
@@ -1100,19 +1129,9 @@ fn banner_card(s: &Ui, view: &View, running: &[&PoolBanner], width: f32, cx: &Cx
                 .gap(16.0)
                 .child(banner_line(s, view, running, t))
                 .child(rule(t))
-                .child(pity_block(view, cx, t)),
+                .child(if finished { finished_block(view, t) } else { pity_block(view, cx, t) }),
         )
-        .child(perforation("warp-card-tear", cx, t))
-        .child(
-            col()
-                .w_full()
-                .px(22.0)
-                .pt(14.0)
-                .pb(20.0)
-                .gap(18.0)
-                .child(odds_row(view, t))
-                .children(targets(view, t)),
-        )
+        .children(odds.into_iter().flatten())
         .child(perforation("warp-card-tear-history", cx, t))
         .child(
             history_strip(view, width - 44.0, t)
@@ -1231,8 +1250,36 @@ fn banner_line(s: &Ui, view: &View, running: &[&PoolBanner], t: &Theme) -> El {
     line
 }
 
+/// In place of the pity on a warp that's finished: how many warps it was
+fn finished_block(view: &View, t: &Theme) -> El {
+    let total = view.stats.total;
+    row()
+        .key("finished-block")
+        .gap(14.0)
+        .items_end()
+        .child(text(total.to_string()).font(PITY).color(t.text))
+        .child(
+            col()
+                .pb(10.0)
+                .gap(8.0)
+                .child(big_pill("Finished", t.gold))
+                .child(text(format!("of {total} warps")).font(theme::LABEL).color(t.muted)),
+        )
+}
+
+/// The outlined word next to the big number
+fn big_pill(words: &'static str, tint: Color) -> El {
+    row()
+        .h(24.0)
+        .px(11.0)
+        .center_y()
+        .radius(12.0)
+        .border(1.0, tint)
+        .child(text(words).font(COUNT).color(tint))
+}
+
 /// The pity, big, with the 50/50, and a meter of the warps to hard pity: gold for the ones spent,
-/// ticks at soft and hard pity
+/// ticks at hard pity and, where there is one, soft pity
 fn pity_block(view: &View, cx: &Cx<Ui>, t: &Theme) -> El {
     let stats = view.stats;
     let rates = Rates::of(view.pool);
@@ -1254,15 +1301,7 @@ fn pity_block(view: &View, cx: &Cx<Ui>, t: &Theme) -> El {
             col()
                 .pb(10.0)
                 .gap(8.0)
-                .children(state.map(|(words, tint)| {
-                    row()
-                        .h(24.0)
-                        .px(11.0)
-                        .center_y()
-                        .radius(12.0)
-                        .border(1.0, tint)
-                        .child(text(words).font(COUNT).color(tint))
-                }))
+                .children(state.map(|(words, tint)| big_pill(words, tint)))
                 .child(text(format!("of {} pity", rates.hard)).font(theme::LABEL).color(t.muted)),
         );
 
@@ -1270,8 +1309,8 @@ fn pity_block(view: &View, cx: &Cx<Ui>, t: &Theme) -> El {
     // it doesn't look like a slider
     const BAR: f32 = 8.0;
     let key = format!("pity-meter-{}", view.pool.gacha_type());
-    let soft = (rates.soft_from - 1) as f32 / hard;
-    let in_soft = stats.pity5 + 1 >= rates.soft_from;
+    let soft_pity = rates.soft_pity();
+    let in_soft = soft_pity.is_some_and(|from| stats.pity5 + 1 >= from);
     let filled = (stats.pity5 as f32 / hard).clamp(0.0, 1.0);
     let mut meter = el().key(key.clone()).w_full().h(38.0);
     if let Some([w, _]) = cx.layout_size(&key) {
@@ -1287,9 +1326,7 @@ fn pity_block(view: &View, cx: &Cx<Ui>, t: &Theme) -> El {
                 .size(80.0, 17.0)
                 .child(text(words).font(theme::SMALL).color(ink))
         };
-        let soft_ink = if in_soft { gold } else { t.muted };
-        // Centered on its tick, or as near as the hard pity's label leaves room for
-        let soft_x = (w * soft).min(w - 64.0);
+        let soft = soft_pity.map_or(1.0, |from| (from - 1) as f32 / hard);
         meter = meter
             .child(
                 el().pin(Some(0.0), Some(0.0), None, None)
@@ -1303,21 +1340,24 @@ fn pity_block(view: &View, cx: &Cx<Ui>, t: &Theme) -> El {
                             .enter_delay(0.25),
                     ),
             )
-            .child(tick(w * soft, soft_ink))
             .child(tick(w - 2.0, t.muted))
             .child(label(0.0, "0".into(), t.faint))
-            .child(label(soft_x - 40.0, format!("Soft {}", rates.soft_from), soft_ink).justify_center())
             .child(label(w - 80.0, format!("Hard {}", rates.hard), t.muted).justify_end());
+        if let Some(from) = soft_pity {
+            let ink = if in_soft { gold } else { t.muted };
+            // Centered on its tick, or as near as the hard pity's label leaves room for
+            let x = (w * soft).min(w - 64.0);
+            meter = meter
+                .child(tick(w * soft, ink))
+                .child(label(x - 40.0, format!("Soft {from}"), ink).justify_center());
+        }
     }
 
-    let left = if in_soft {
-        "In soft pity".to_string()
-    } else {
-        format!(
-            "{} to soft pity, {} to hard pity",
-            rates.soft_from - 1 - stats.pity5,
-            rates.hard - stats.pity5
-        )
+    let to_hard = rates.hard.saturating_sub(stats.pity5);
+    let left = match soft_pity {
+        Some(_) if in_soft => "In soft pity".to_string(),
+        Some(from) => format!("{} to soft pity, {to_hard} to hard pity", from - 1 - stats.pity5),
+        None => format!("{to_hard} to hard pity"),
     };
     let four = match stats.guarantee4 {
         Some(true) => "  ·  next 4-star featured",
@@ -1571,7 +1611,12 @@ fn history_strip(view: &View, width: f32, t: &Theme) -> El {
         summary_words.push(format!("won {} of {}", stats.won5, stats.played5));
     }
     summary_words.push(format!("{} warps", grouped(stats.total)));
-    let summary_words: Vec<String> = std::iter::once(format!("{} 5-stars", stats.count5)).chain(summary_words).collect();
+    let summary_words: Vec<String> = std::iter::once(match stats.count5 {
+        1 => "1 5-star".to_string(),
+        n => format!("{n} 5-stars"),
+    })
+    .chain(summary_words)
+    .collect();
 
     let legend = |color: Color, words: &'static str| {
         row()
@@ -1588,12 +1633,12 @@ fn history_strip(view: &View, width: f32, t: &Theme) -> El {
             .min_w(0.0),
     );
     // Soft pity, faint across the bars as on the track above
-    let soft = (rates.soft_from as f32 / hard).min(1.0);
-    let guide = el()
-        .pin(Some(0.0), None, Some(0.0), Some(4.0 + (tall - 4.0) * soft))
-        .h(1.0)
-        .inert()
-        .fill(t.gold.alpha(0.22));
+    let guide = rates.soft_pity().map(|from| {
+        el().pin(Some(0.0), None, Some(0.0), Some(4.0 + (tall - 4.0) * (from as f32 / hard)))
+            .h(1.0)
+            .inert()
+            .fill(t.gold.alpha(0.22))
+    });
     let body = if n == 0 {
         row()
             .h(tall)
@@ -1606,7 +1651,7 @@ fn history_strip(view: &View, width: f32, t: &Theme) -> El {
             .h(tall)
             .gap(gap)
             .items_end()
-            .child(guide)
+            .children(guide)
             .children(bars)
     };
     let mut col_ = col().key("history-strip").w_full().gap(8.0).child(head).child(body);
