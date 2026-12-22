@@ -118,11 +118,7 @@ fn problem(s: &Ui, t: &Theme) -> Option<Headline> {
             detail: String::new(),
             problem: Some(&icons::SHIELD),
             actions: vec![
-                pill("restart-as-admin", "Restart as administrator", Pill::Primary).build(t, |s, tx| {
-                    if let Some(services) = &s.services {
-                        services.restart_as_admin(tx);
-                    }
-                }),
+                pill("restart-as-admin", "Restart as administrator", Pill::Primary).build(t, crate::gui::restart_as_admin),
                 pill("get-pcap-version", "No-admin version", Pill::Quiet).build(t, |_, _| super::open_url(super::RELEASES_URL)),
             ],
         });
@@ -180,7 +176,13 @@ fn problem(s: &Ui, t: &Theme) -> Option<Headline> {
 fn ready(s: &Ui, t: &Theme, uid: u32, inventory: Inventory) -> El {
     // An interrupted capture still has the data from before, but the user has to relog to catch up
     let (kicker_text, kicker_tint, title, note, note_color) = if s.capture.stalled {
-        ("Capture interrupted", t.warn, "Missing recent changes", "Log out to the title screen and back in to catch up.", t.text)
+        (
+            "Capture interrupted",
+            t.warn,
+            "Missing recent changes",
+            "Log out to the title screen and back in to catch up.",
+            t.text,
+        )
     } else {
         ("Recorded", t.good, "Archive ready", "Updates live as you play.", t.faint)
     };

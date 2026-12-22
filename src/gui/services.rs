@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use futures::lock::Mutex;
 use reliquary_archiver::export::fribbels::Export;
-use rune::{AppHandle, FileDialogOptions, Tx};
+use rune::{AppHandle, FileDialogOptions};
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 use tracing::{error, info, warn};
@@ -249,15 +249,14 @@ impl Services {
         }
     }
 
-    /// Starts the app again with administrator rights and quits this instance
-    pub fn restart_as_admin(&self, tx: &mut Tx) {
+    /// Starts another instance with administrator rights. Returns whether it did: the user can say no
+    pub fn start_as_admin(&self) -> bool {
         #[cfg(pktmon_only)]
-        match crate::elevation::escalate_to_admin() {
-            Ok(()) => tx.quit(),
-            Err(e) => error!(%e, "failed to restart as administrator"),
-        }
+        return crate::elevation::escalate_to_admin()
+            .inspect_err(|e| error!(%e, "failed to restart as administrator"))
+            .is_ok();
         #[cfg(not(pktmon_only))]
-        let _ = tx;
+        false
     }
 }
 

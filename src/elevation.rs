@@ -43,6 +43,7 @@ fn confirm(msg: &str) -> bool {
     input.starts_with("y") || input.is_empty()
 }
 
+/// Starts the application again with administrator rights. This instance goes on, for the caller to end
 pub fn escalate_to_admin() -> Result<(), Box<dyn std::error::Error>> {
     use std::os::windows::ffi::OsStrExt;
 
@@ -79,8 +80,7 @@ pub fn escalate_to_admin() -> Result<(), Box<dyn std::error::Error>> {
         ShellExecuteExW(&mut options)?;
     };
 
-    // Exit the current process since we launched a new elevated one
-    std::process::exit(0);
+    Ok(())
 }
 
 /// Joins arguments into a command line that `CommandLineToArgvW` splits back into the same arguments

@@ -1343,20 +1343,34 @@ impl Ui {
     }
 
     pub fn install_update(&mut self) {
-        let Some(services) = &self.services else {
+        if self.services.is_none() {
             return;
-        };
+        }
         self.update = Update::Installing;
         // The new version opens the server again, and it can't while this one holds the port
-        self.sync = LiveSync::Closed;
-        services.close_port();
-        services.install_update();
+        self.close_sync();
+        if let Some(services) = &self.services {
+            services.install_update();
+        }
     }
 
     /// The update didn't install, so this version carries on
     #[cfg_attr(not(windows), allow(dead_code))]
     pub fn update_failed(&mut self, error: String) {
         self.update = Update::Failed(error);
+        self.reopen_sync();
+    }
+
+    /// Lets go of the live sync port, for another instance to open
+    pub fn close_sync(&mut self) {
+        self.sync = LiveSync::Closed;
+        if let Some(services) = &self.services {
+            services.close_port();
+        }
+    }
+
+    /// Opens live sync again after [`close_sync`](Self::close_sync), when this instance goes on
+    pub fn reopen_sync(&mut self) {
         self.sync = LiveSync::Starting;
         if let Some(services) = &self.services {
             services.open_port(self.settings.ws_port);
