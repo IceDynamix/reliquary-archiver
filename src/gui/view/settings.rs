@@ -18,7 +18,7 @@ pub fn dialog(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
     }
     let page = super::window_size(cx);
     // As tall as the window leaves room for under the sheet's title
-    let tall = (page[1] - 170.0).clamp(320.0, 900.0);
+    let tall = (page[1] - super::titlebar_height(cx) - 170.0).clamp(320.0, 900.0);
     let scrolling = |body: El| {
         body.min_h(0.0)
             .max_h(tall)

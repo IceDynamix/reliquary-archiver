@@ -260,8 +260,13 @@ impl Budget {
 
 /// The whole window, as the warp screen
 pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
-    let [width, height] = super::window_size(cx);
+    let [width, window_height] = super::window_size(cx);
     let fit = Fit::of(width);
+    // The backdrop and the shade reach up behind the strip the window's buttons are in, everything
+    // else is laid out in the room under it
+    let titlebar = super::titlebar_height(cx);
+    let height = window_height - titlebar;
+    let under_titlebar = || el().pin(Some(0.0), Some(titlebar), Some(0.0), Some(0.0));
 
     let Some(summary) = s.warps_summary() else {
         let message = match (&s.warps.unavailable, s.warps_uid()) {
@@ -269,7 +274,7 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
             (None, None) => "Reading the banners…".to_string(),
             (None, Some(_)) => "Reading your warps…".to_string(),
         };
-        return el().key("warp-screen").w_full().h_full().fill(t.bg).padding(22.0).child(
+        return el().key("warp-screen").w_full().h_full().fill(t.bg).padding(22.0).pt(titlebar + 22.0).child(
             col()
                 .w_full()
                 .gap(18.0)
@@ -287,7 +292,7 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
         // Nothing pulled yet: how the history fills in, and where from
         return el().key("warp-screen").w_full().h_full().fill(t.bg).child(
             col()
-                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .pin(Some(0.0), Some(titlebar), Some(0.0), Some(0.0))
                 .px(PAD)
                 .pt(20.0)
                 .pb(24.0)
@@ -331,11 +336,13 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
     let mut page = el().key("warp-screen").w_full().h_full().fill(t.bg).clip_rounded(0.0);
     page = page.child(backdrop(s, &view, t));
     page = page.child(
-        stage(s, &view, width, height, fit, t)
-            .offset(0.0, shift)
-            .offset_motion(page_spring()),
+        under_titlebar().inert().child(
+            stage(s, &view, width, height, fit, t)
+                .offset(0.0, shift)
+                .offset_motion(page_spring()),
+        ),
     );
-    page = page.child(scrims(width, height, fit, t));
+    page = page.child(scrims(width, window_height, titlebar, fit, t));
     // Deeper shade under the history, which is all words
     page = page.child(
         el().key("history-shade")
@@ -425,7 +432,7 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
             .child(rail(s, summary, pool, fit, t))
             .child(pager(s, [banner, history, import_export], pager_height, shift))
     };
-    page.child(content)
+    page.child(under_titlebar().child(content))
 }
 
 /// Room at the top of each page for what rises over its top edge, which the page would clip
@@ -619,8 +626,8 @@ fn stage(s: &Ui, view: &View, width: f32, height: f32, fit: Fit, t: &Theme) -> E
 }
 
 /// Shade where the words go: down the left of a wide window, under the band of a narrow one, and
-/// along the foot for the history
-fn scrims(width: f32, height: f32, fit: Fit, t: &Theme) -> El {
+/// along the foot for the history. Over the whole window, `titlebar` the height of the strip at its top
+fn scrims(width: f32, height: f32, titlebar: f32, fit: Fit, t: &Theme) -> El {
     let ground = t.bg;
     let mut layer = el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert();
     if fit != Fit::Narrow {
@@ -641,13 +648,13 @@ fn scrims(width: f32, height: f32, fit: Fit, t: &Theme) -> El {
             )
             .child(
                 el().pin(Some(0.0), Some(0.0), Some(0.0), None)
-                    .h(90.0)
+                    .h(titlebar + 90.0)
                     .gradient(ground.alpha(0.7), ground.alpha(0.0)),
             );
     } else {
         layer = layer.child(
             el().pin(Some(0.0), Some(0.0), Some(0.0), None)
-                .h(narrow_rail_foot() + 40.0)
+                .h(titlebar + narrow_rail_foot() + 40.0)
                 .linear_gradient(std::f32::consts::PI, [
                     (0.0, ground.alpha(0.9)),
                     (0.75, ground.alpha(0.7)),
