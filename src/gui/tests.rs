@@ -203,3 +203,26 @@ fn the_content_moves_down_for_the_strip_only_where_there_is_one() {
         );
     }
 }
+
+#[test]
+fn the_tray_only_acts_on_what_the_user_asks_of_it() {
+    use rune::TrayEvent;
+
+    use super::TrayAsk;
+
+    let menu = |id: &str| TrayAsk::of(TrayEvent::Menu(id.into()));
+    assert_eq!(
+        TrayAsk::of(TrayEvent::Activate { token: None }),
+        Some(TrayAsk::Toggle { token: None })
+    );
+    // Every item the menu offers does something, whether the window's on screen or not
+    for item in [super::tray_menu(true), super::tray_menu(false)].concat() {
+        if let rune::TrayItem::Action { id, .. } = item {
+            assert!(menu(&id).is_some(), "{id} does nothing");
+        }
+    }
+    // Showing the window as its menu opens would close the menu
+    assert_eq!(TrayAsk::of(TrayEvent::MenuOpened), None);
+    assert_eq!(TrayAsk::of(TrayEvent::ThemeChanged(true)), None);
+    assert_eq!(TrayAsk::of(TrayEvent::HostChanged(true)), None);
+}
