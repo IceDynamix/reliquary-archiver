@@ -11,7 +11,7 @@ readme = "README.md"
 
 [dependencies]
 async-stream = "0.3.6"
-clap = { version = "4.5.31", features = ["derive"] }
+clap = { version = "4.5.31", features = ["derive", "env"] }
 color-eyre = "0.6.3"
 jiff = "1.0.3"
 protobuf = "=3.7.1" # match the protobuf version used in reliquary-codegen
@@ -20,6 +20,18 @@ serde_json = "1.0.139"
 tracing = "0.1.41"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter", "json"] }
 ureq = "2.12.1"
+bitflags = "2.13"
+# The warp history database
+rusqlite = { optional = true, version = "0.43", features = ["bundled"] }
+# Star Rail Station backups are lz-string compressed
+lz-str = { optional = true, version = "0.2.1" }
+# Fetches the game's warp history. rustls on ring, which ureq already builds, instead of the
+# default aws-lc
+reqwest = { optional = true, version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "query"] }
+rustls = { optional = true, version = "0.23", default-features = false, features = ["ring", "std"] }
+# Read warp history links, and find them in the game's web cache
+url = { optional = true, version = "2.5" }
+regex = { optional = true, version = "1.11" }
 reliquary = { git = "https://github.com/IceDynamix/reliquary", tag = "v25.0.1", features = [
     "proto-rqa",
     "proto-auth",
@@ -115,9 +127,10 @@ opt-level = 3
 opt-level = 3
 
 [features]
-default = ["pcap", "stream"]
+default = ["pcap", "stream", "warps"]
 gui = [
     "stream",
+    "warps",
     "dep:rune",
     "dep:rune-kit",
     "dep:png",
@@ -133,6 +146,8 @@ gui = [
     "windows-registry"
 ]
 stream = ["dep:axum"]
+# Keeps every warp in a database, synced with the game's history
+warps = ["dep:rusqlite", "dep:lz-str", "dep:reqwest", "dep:rustls", "dep:url", "dep:regex"]
 pcap = ["dep:pcap"]
 pktmon = [
     "dep:pktmon",

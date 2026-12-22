@@ -2,6 +2,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{Duration, SystemTime};
 
 const APP: &str = "reliquary-archiver";
@@ -39,6 +40,33 @@ pub fn config_dir() -> Option<PathBuf> {
         windows => local_app_data(),
         target_os = "macos" => home(&["Library", "Application Support"]),
         _ => xdg("XDG_CONFIG_HOME", &[".config"]),
+    };
+    absolute(base).map(|path| path.join(APP))
+}
+
+/// The folder [`data_dir`] gives instead of its own, when one was given
+static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Keeps the app's data in `dir` instead of the usual folder, for this run. A relative path is
+/// taken from the working directory. Only the first call counts
+#[cfg_attr(not(feature = "warps"), allow(dead_code))]
+pub fn set_data_dir(dir: &Path) -> io::Result<()> {
+    let dir = std::path::absolute(dir)?;
+    let _ = DATA_DIR.set(dir);
+    Ok(())
+}
+
+/// The warp database: the folder [`set_data_dir`] was given, otherwise the local app data folder
+/// on Windows, Application Support on macOS, the XDG data folder elsewhere
+#[cfg_attr(not(feature = "warps"), allow(dead_code))]
+pub fn data_dir() -> Option<PathBuf> {
+    if let Some(dir) = DATA_DIR.get() {
+        return Some(dir.clone());
+    }
+    let base = cfg_select! {
+        windows => local_app_data(),
+        target_os = "macos" => home(&["Library", "Application Support"]),
+        _ => xdg("XDG_DATA_HOME", &[".local", "share"]),
     };
     absolute(base).map(|path| path.join(APP))
 }

@@ -1,0 +1,160 @@
+//! What the warp service has to tell, in words. The service reports a [`Notice`] with what
+//! happened; the window and the headless log show it as [`Notice::title`] and [`Notice::detail`].
+
+use std::path::PathBuf;
+
+use super::api::ApiError;
+
+/// Something the warp service did, or couldn't do, that the user should hear about
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Notice {
+    /// The game's web cache had no usable authkey, for this reason
+    NoCachedKey(String),
+    /// A pasted link has no authkey in it
+    NotAHistoryLink,
+    /// The authkey works, but its account has never warped
+    NoWarps,
+    /// The authkey is too old
+    KeyExpired,
+    /// A new authkey couldn't be checked
+    KeyFailed(ApiError),
+    /// A sync was asked for, but no authkey is kept for the account
+    NoKeyToSync,
+    /// The kept authkey turned out to be account `other`'s, and was dropped
+    KeyOfAnotherAccount { other: u32 },
+    /// The history refused the kept authkey, which was dropped
+    KeyRefused(ApiError),
+    /// A sync stopped partway. When `retrying`, what synced is kept and the rest is tried again soon
+    SyncFailed { error: ApiError, retrying: bool },
+    Synced { added: usize, confirmed: usize, waiting: usize },
+    /// The synced pulls couldn't be written to the database
+    KeepFailed(String),
+    /// A Star Rail Station backup has no warps in it
+    BackupEmpty,
+    /// A file to import couldn't be read
+    Unreadable { path: Option<PathBuf>, error: String },
+    /// A Star Rail Station profile's pull ids don't end in the account's uid
+    ProfileOfAnotherAccount { uid: u32 },
+    SrsImported { new: usize, known: usize },
+    SrsImportFailed(String),
+    /// The pulls couldn't be read from the database to export them
+    ExportUnreadable(String),
+    Exported { pulls: usize, path: PathBuf },
+    ExportFailed { path: PathBuf, error: String },
+    /// A CSV file isn't a warp history
+    NotAHistory(String),
+    /// A CSV file has no pulls with the game's ids
+    NoPullsWithIds,
+    /// A CSV file's pull `pull` doesn't end in the account's uid
+    PullsOfAnotherAccount { pull: i64, uid: u32 },
+    CsvImported { new: usize, known: usize, without_id: usize },
+    CsvImportFailed(String),
+}
+
+/// Whether a notice says something went wrong
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    Info,
+    Error,
+}
+
+impl Tone {
+    pub fn is_error(self) -> bool {
+        self == Tone::Error
+    }
+}
+
+/// Where a new authkey comes from
+const NEW_KEY_HINT: &str = "Open Warp → View Details in the game for a new one";
+
+impl Notice {
+    pub fn tone(&self) -> Tone {
+        match self {
+            Notice::NoWarps | Notice::Synced { .. } | Notice::SrsImported { .. } | Notice::Exported { .. } | Notice::CsvImported { .. } => {
+                Tone::Info
+            }
+            _ => Tone::Error,
+        }
+    }
+
+    pub fn title(&self) -> &'static str {
+        match self {
+            Notice::NoCachedKey(_) => "No authkey found",
+            Notice::NotAHistoryLink => "That isn't a warp history link",
+            Notice::NoWarps => "No warps on this account",
+            Notice::KeyExpired => "The authkey has expired",
+            Notice::KeyFailed(_) => "The authkey didn't work",
+            Notice::NoKeyToSync => "No authkey to sync with",
+            Notice::KeyOfAnotherAccount { .. } => "That authkey belongs to another account",
+            Notice::KeyRefused(_) => "The authkey was refused",
+            Notice::SyncFailed { .. } => "Couldn't sync warps",
+            Notice::Synced { .. } => "Warps synced",
+            Notice::KeepFailed(_) => "Couldn't keep the synced warps",
+            Notice::BackupEmpty => "The backup has no warps in it",
+            Notice::Unreadable { .. } | Notice::NotAHistory(_) => "Couldn't import that file",
+            Notice::ProfileOfAnotherAccount { .. } => "That profile is another account's",
+            Notice::SrsImported { .. } => "Imported from Star Rail Station",
+            Notice::SrsImportFailed(_) => "Couldn't import the backup",
+            Notice::ExportUnreadable(_) => "Couldn't read the warps to export",
+            Notice::Exported { .. } => "Exported the warp history",
+            Notice::ExportFailed { .. } => "Couldn't write the CSV",
+            Notice::NoPullsWithIds => "The file has no warps with ids in it",
+            Notice::PullsOfAnotherAccount { .. } => "Those are another account's warps",
+            Notice::CsvImported { .. } => "Imported the warp history",
+            Notice::CsvImportFailed(_) => "Couldn't import the CSV",
+        }
+    }
+
+    pub fn detail(&self) -> Option<String> {
+        Some(match self {
+            Notice::NoWarps | Notice::BackupEmpty | Notice::NoPullsWithIds => return None,
+            Notice::NoCachedKey(why) => why.clone(),
+            Notice::NotAHistoryLink => "It needs to have an authkey in it".into(),
+            Notice::KeyExpired => NEW_KEY_HINT.into(),
+            Notice::KeyFailed(error) | Notice::KeyRefused(error) => error.to_string(),
+            Notice::NoKeyToSync => "Open Warp → View Details in the game while the archiver runs".into(),
+            Notice::KeyOfAnotherAccount { other } => format!("It belongs to UID {other}"),
+            Notice::SyncFailed { error, retrying: true } => {
+                format!("{error}. What synced so far is kept, the rest is tried again in a few minutes.")
+            }
+            Notice::SyncFailed { error, retrying: false } => error.to_string(),
+            Notice::Synced { added, confirmed, waiting } => {
+                let mut parts = Vec::new();
+                if *added > 0 {
+                    parts.push(format!("{added} new pulls"));
+                }
+                if *confirmed > 0 {
+                    parts.push(format!("{confirmed} live pulls confirmed"));
+                }
+                if *waiting > 0 {
+                    parts.push(format!("{waiting} still waiting for the history"));
+                }
+                if parts.is_empty() {
+                    "Already up to date".to_string()
+                } else {
+                    parts.join(", ")
+                }
+            }
+            Notice::KeepFailed(error)
+            | Notice::SrsImportFailed(error)
+            | Notice::ExportUnreadable(error)
+            | Notice::CsvImportFailed(error) => error.clone(),
+            Notice::Unreadable { path: Some(path), error } | Notice::ExportFailed { path, error } => {
+                format!("{}: {error}", path.display())
+            }
+            Notice::Unreadable { path: None, error } => error.clone(),
+            Notice::ProfileOfAnotherAccount { uid } => format!("Pull IDs don't match UID {uid}"),
+            Notice::SrsImported { new, known } => format!("{new} new pulls, {known} already kept"),
+            Notice::Exported { pulls, path } => format!("{pulls} pulls to {}", path.display()),
+            Notice::NotAHistory(error) => format!("It isn't a warp history: {error}"),
+            Notice::PullsOfAnotherAccount { pull, uid } => format!("Pull {pull} doesn't match UID {uid}"),
+            Notice::CsvImported { new, known, without_id } => {
+                let mut detail = format!("{new} new pulls, {known} already kept");
+                if *without_id > 0 {
+                    detail.push_str(&format!(", {without_id} without an id skipped (the game's history fills those in)"));
+                }
+                detail
+            }
+        })
+    }
+}
