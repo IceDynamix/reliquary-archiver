@@ -237,17 +237,32 @@ pub fn run(tap: Tap, options: Options) {
         s.rest_warp_art();
         false
     })
-    .on_quit(|s: &mut Ui, _| {
-        remember_frame(s);
-        if let Some(services) = &s.services {
-            services.flush_settings(&s.settings);
-        }
-    })
+    .on_quit(|s: &mut Ui, _| keep_settings(s))
     .on_window(|window| {
         set_window_icon(window);
         WINDOW.set(Some(window.clone()));
     })
     .run();
+}
+
+/// Starts the app again with administrator rights and quits this instance
+fn restart_as_admin(s: &mut Ui, tx: &mut Tx) {
+    // The new instance reads the settings and opens the server before this one has quit
+    keep_settings(s);
+    s.close_sync();
+    if s.services.as_ref().is_some_and(|services| services.start_as_admin()) {
+        tx.quit();
+    } else {
+        s.reopen_sync();
+    }
+}
+
+/// Writes the settings, with where the window is
+fn keep_settings(s: &mut Ui) {
+    remember_frame(s);
+    if let Some(services) = &s.services {
+        services.flush_settings(&s.settings);
+    }
 }
 
 /// Keeps where the window is in the settings, to open it there next time. Does nothing once it
