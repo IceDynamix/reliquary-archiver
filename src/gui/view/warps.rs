@@ -1,10 +1,10 @@
 //! The warp tracker's plate on the main window: each warp's pity, and the way into the warp screen
 //! (see [`super::warp_screen`]), which has the rest.
 
-use rune::{Cx, El, col, row, text};
+use rune::{Cx, El, col, el, icon, row, text};
 
 use super::format::{ago, clock, grouped};
-use super::parts::{Tone, kicker, ring_button, status_dot, stub_perforation, tab, ticket};
+use super::parts::{Tone, kicker, status_dot, stub_perforation, tab, ticket_on};
 use super::warp_screen::label;
 use crate::gui::icons;
 use crate::gui::state::Ui;
@@ -20,12 +20,30 @@ pub fn plate_view(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> El {
     let summary = s.warps_summary();
     let counters = PLATE_POOLS.map(|pool| counter(pool, summary.and_then(|summary| summary.pool(pool)), t));
 
-    let open = ring_button("open-warps", &icons::CHEVRON, "Open the warp screen", false, t, |s| s.open_warps());
-
-    // A warp ticket: the pity on its face, the way in on its stub
-    const STUB: f32 = 72.0;
-    ticket("warps", &["warps-perforation"], cx, t)
+    // A warp ticket: the pity on its face, the way in on its stub. All of it opens the warp screen,
+    // and the stub lights up to say so. It's the stub that's the button for the keyboard and screen
+    // readers, so they still read the numbers
+    const STUB: f32 = 56.0;
+    let wash = el()
+        .pin(None, Some(0.0), Some(0.0), Some(0.0))
+        .w(STUB)
+        .fill(t.secondary.alpha(0.04))
+        .group_fill(t.secondary.alpha(0.12));
+    let stub = col()
+        .key("open-warps")
+        .role("button")
+        .label("Open the warp screen")
+        .focusable(true)
+        .w(STUB)
+        .self_stretch()
+        .center()
+        .on_press(|s: &mut Ui| s.open_warps())
+        .child(icon(&icons::CHEVRON, 18.0).color(t.muted).group_color(t.text));
+    ticket_on("warps", &["warps-perforation"], Some(el().child(wash)), cx, t)
         .w_full()
+        .hover_group()
+        .cursor(rune::Cursor::Pointer)
+        .on_press(|s: &mut Ui| s.open_warps())
         .child(tab("warps-tab", "Warps", t.secondary, t))
         .child(
             row()
@@ -37,7 +55,7 @@ pub fn plate_view(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> El {
                         .child(row().w_full().pl(22.0).pr(12.0).pt(8.0).gap(10.0).center_y().children(counters))
                         .child(status_line(s, t).pl(22.0).pr(12.0).pt(8.0).pb(14.0)),
                 )
-                .child(col().w(STUB).self_stretch().center().child(open)),
+                .child(stub),
         )
         .child(stub_perforation("warps-perforation", STUB, cx, t))
 }

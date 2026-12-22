@@ -226,3 +226,13 @@ fn the_tray_only_acts_on_what_the_user_asks_of_it() {
     assert_eq!(TrayAsk::of(TrayEvent::ThemeChanged(true)), None);
     assert_eq!(TrayAsk::of(TrayEvent::HostChanged(true)), None);
 }
+
+#[test]
+fn the_warps_card_opens_the_warp_screen_from_its_face_and_its_stub() {
+    for key in ["counter-11", "open-warps"] {
+        let mut rt = runtime("warps");
+        assert!(rt.state.screen != super::state::Screen::Warps);
+        click(&mut rt, key);
+        assert!(rt.state.screen == super::state::Screen::Warps, "{key} doesn't open it");
+    }
+}
