@@ -111,8 +111,10 @@ overflow-checks = false
 
 # Image decoding unoptimized is slow enough to notice: a large background took over ten seconds
 # to show in a debug build. The codecs (JPEG XL decoding a portrait took twelve seconds), and Rune
-# for its mip maps, are optimized even there. Rune is many crates: these are the ones that decode,
-# lay out and draw
+# for its mip maps, are optimized even there. Rune is many crates, and all of them are: a frame goes
+# through most of them, and with the small ones unoptimized scrolling the warp history took 11 ms a
+# frame (`rune-cpu-boot` draws the first frames, on the CPU while the GPU starts: one with a large
+# background held the window up for a second)
 [profile.dev.package.image]
 opt-level = 3
 [profile.dev.package.zune-jpeg]
@@ -129,31 +131,99 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.rune]
 opt-level = 3
+[profile.dev.package.rune-a11y]
+opt-level = 3
+[profile.dev.package.rune-alloc]
+opt-level = 3
 [profile.dev.package.rune-codecs]
+opt-level = 3
+[profile.dev.package.rune-core]
+opt-level = 3
+[profile.dev.package.rune-cpu-boot]
 opt-level = 3
 [profile.dev.package.rune-deflate]
 opt-level = 3
+[profile.dev.package.rune-devtools]
+opt-level = 3
+[profile.dev.package.rune-edit]
+opt-level = 3
 [profile.dev.package.rune-el]
+opt-level = 3
+[profile.dev.package.rune-font]
+opt-level = 3
+[profile.dev.package.rune-gpu]
+opt-level = 3
+[profile.dev.package.rune-headless]
+opt-level = 3
+[profile.dev.package.rune-highlights]
 opt-level = 3
 [profile.dev.package.rune-host]
 opt-level = 3
 [profile.dev.package.rune-image]
 opt-level = 3
+[profile.dev.package.rune-jpeg]
+opt-level = 3
+[profile.dev.package.rune-json]
+opt-level = 3
+[profile.dev.package.rune-justify]
+opt-level = 3
+[profile.dev.package.rune-kit]
+opt-level = 3
+[profile.dev.package.rune-kit-core]
+opt-level = 3
 [profile.dev.package.rune-layout]
+opt-level = 3
+[profile.dev.package.rune-motion]
 opt-level = 3
 [profile.dev.package.rune-paint]
 opt-level = 3
 [profile.dev.package.rune-present]
 opt-level = 3
+[profile.dev.package.rune-preview]
+opt-level = 3
 [profile.dev.package.rune-render-core]
+opt-level = 3
+[profile.dev.package.rune-render-fx]
 opt-level = 3
 [profile.dev.package.rune-runtime]
 opt-level = 3
+[profile.dev.package.rune-runtime-a11y]
+opt-level = 3
+# With its debug assertions, everything is painted again on every frame to check what it would have
+# reused from the last one, which is most of the cost of a scroll. Only here: Rune's tooling (`--snap`)
+# is in debug builds by the same setting in its other crates
 [profile.dev.package.rune-runtime-paint]
 opt-level = 3
+debug-assertions = false
 [profile.dev.package.rune-shape]
 opt-level = 3
+[profile.dev.package.rune-shell]
+opt-level = 3
+[profile.dev.package.rune-staging]
+opt-level = 3
 [profile.dev.package.rune-svg]
+opt-level = 3
+[profile.dev.package.rune-text]
+opt-level = 3
+[profile.dev.package.rune-text-fonts]
+opt-level = 3
+[profile.dev.package.rune-text-raster]
+opt-level = 3
+[profile.dev.package.rune-text-types]
+opt-level = 3
+[profile.dev.package.rune-transfer]
+opt-level = 3
+[profile.dev.package.rune-unicode]
+opt-level = 3
+[profile.dev.package.rune-vector]
+opt-level = 3
+[profile.dev.package.rune-webp]
+opt-level = 3
+[profile.dev.package.rune-win-com]
+opt-level = 3
+[profile.dev.package.rune-win32]
+opt-level = 3
+[profile.dev.package.rune-window]
 opt-level = 3
 [profile.dev.package.jxl-bitstream]
 opt-level = 3
