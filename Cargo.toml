@@ -46,9 +46,11 @@ axum = { optional = true, version = "0.8.3", features = ["ws", "tracing"] }
 # unreleased 3.0: sets immediate mode on Windows (rust-pcap/pcap#381) and reports a vanished interface as its own error
 pcap = { optional = true, git = "https://github.com/rust-pcap/pcap", rev = "f3476f62e45740e84595754386612f4e354d152a", features = ["capture-stream"] }
 # Rune from our fork (emmachase/rune, its `resize-overlay` branch): upstream `dev` at 0b316f333 plus
-# the resize overlay on Windows (anomalyco/rune#2113). Both lines take the same rev. Back to
-# anomalyco/rune once the overlay lands upstream
-rune = { optional = true, git = "https://github.com/emmachase/rune", rev = "0480d20be634fbf2ea7f16b52401136017c687b0", default-features = false, features = [
+# the resize overlay on Windows (anomalyco/rune#2113), large images that don't blink when the ones on
+# screen exceed the GPU resident limit (anomalyco/rune#11446), blurs that stay after 30 s of animation
+# (anomalyco/rune#11474) and `ImageCache::rgba_keyed` (anomalyco/rune#11485). Both lines take the same
+# rev. Back to anomalyco/rune once all four land upstream
+rune = { optional = true, git = "https://github.com/emmachase/rune", rev = "d84a59377c99c7f31a54fd0a7abd8fa5519033bc", default-features = false, features = [
     "aat",
     "accessibility",
     "autohint",
@@ -75,7 +77,7 @@ rune = { optional = true, git = "https://github.com/emmachase/rune", rev = "0480
     "svg",
     "webp",
 ] }
-rune-kit = { optional = true, git = "https://github.com/emmachase/rune", rev = "0480d20be634fbf2ea7f16b52401136017c687b0" }
+rune-kit = { optional = true, git = "https://github.com/emmachase/rune", rev = "d84a59377c99c7f31a54fd0a7abd8fa5519033bc" }
 png = { optional = true, version = "0.18" }
 # Decodes custom backgrounds (Rune decodes with it too); QOI keeps their scaled copies
 image = { optional = true, version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "qoi"] }
