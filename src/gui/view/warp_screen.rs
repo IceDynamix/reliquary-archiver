@@ -1207,8 +1207,8 @@ fn banner_line(s: &Ui, view: &View, running: &[&PoolBanner], t: &Theme) -> El {
     line
 }
 
-/// The pity, big, with the 50/50, and the gold track to hard pity: a medallion at the pity,
-/// marks at soft and hard pity
+/// The pity, big, with the 50/50, and a meter of the warps to hard pity: gold for the ones spent,
+/// ticks at soft and hard pity
 fn pity_block(view: &View, cx: &Cx<Ui>, t: &Theme) -> El {
     let stats = view.stats;
     let rates = Rates::of(view.pool);
@@ -1242,53 +1242,49 @@ fn pity_block(view: &View, cx: &Cx<Ui>, t: &Theme) -> El {
                 .child(text(format!("of {} pity", rates.hard)).font(theme::LABEL).color(t.muted)),
         );
 
-    // The track: gold to the pity, a glowing medallion there, soft and hard pity marked
-    let key = format!("pity-track-{}", view.pool.gacha_type());
-    let filled = (stats.pity5 as f32 / hard).clamp(0.0, 1.0);
+    // The meter: gold for the warps spent, faintly gold through soft pity. No knob at the pity, so
+    // it doesn't look like a slider
+    const BAR: f32 = 8.0;
+    let key = format!("pity-meter-{}", view.pool.gacha_type());
     let soft = (rates.soft_from - 1) as f32 / hard;
     let in_soft = stats.pity5 + 1 >= rates.soft_from;
-    let mut track = el().key(key.clone()).w_full().h(30.0);
+    let filled = (stats.pity5 as f32 / hard).clamp(0.0, 1.0);
+    let mut meter = el().key(key.clone()).w_full().h(38.0);
     if let Some([w, _]) = cx.layout_size(&key) {
-        let at = |f: f32| f * (w - 16.0) + 8.0;
-        let line = |from: f32, to: f32, color: Color| {
-            el().pin(Some(at(from)), Some(13.5), None, None)
-                .size((at(to) - at(from)).max(0.0), 3.0)
-                .radius(1.5)
+        let part = |from: f32, to: f32, color: Color| {
+            el().pin(Some(w * from), Some(0.0), None, None)
+                .size(w * (to - from), BAR)
                 .fill(color)
         };
-        let mark = |f: f32, color: Color| {
-            medallion(10.0)
-                .pin(Some(at(f) - 5.0), Some(10.0), None, None)
-                .fill(t.panel)
-                .border(2.0, color)
+        let tick = |x: f32, color: Color| el().pin(Some(x), Some(BAR + 3.0), None, None).size(1.0, 6.0).fill(color);
+        let label = |x: f32, words: String, ink: Color| {
+            row()
+                .pin(Some(x), Some(21.0), None, None)
+                .size(80.0, 17.0)
+                .child(text(words).font(theme::SMALL).color(ink))
         };
-        track = track
-            .child(line(0.0, 1.0, t.text.alpha(0.14)))
-            .child(line(soft, 1.0, gold.alpha(0.22)))
+        let soft_ink = if in_soft { gold } else { t.muted };
+        // Centered on its tick, or as near as the hard pity's label leaves room for
+        let soft_x = (w * soft).min(w - 64.0);
+        meter = meter
             .child(
-                line(0.0, filled, gold)
-                    .transition(Transition::reveal(Edge::Leading).springs(art_springs()))
-                    .enter_delay(0.25),
+                el().pin(Some(0.0), Some(0.0), None, None)
+                    .size(w, BAR)
+                    .clip_rounded(BAR / 2.0)
+                    .child(part(0.0, soft, t.text.alpha(0.14)))
+                    .child(part(soft, 1.0, gold.alpha(0.3)))
+                    .child(
+                        part(0.0, filled, gold)
+                            .transition(Transition::reveal(Edge::Leading).springs(art_springs()))
+                            .enter_delay(0.25),
+                    ),
             )
-            .child(mark(soft, if in_soft { gold } else { t.text.alpha(0.3) }))
-            .child(mark(1.0, t.text.alpha(0.3)))
-            .child(
-                medallion(18.0)
-                    .pin(Some(at(filled) - 9.0), Some(6.0), None, None)
-                    .fill(t.panel)
-                    .border(2.0, view.accent)
-                    .shadow(0.0, 14.0, view.accent.alpha(0.55))
-                    .child(medallion(8.0).fill(view.accent)),
-            );
+            .child(tick(w * soft, soft_ink))
+            .child(tick(w - 2.0, t.muted))
+            .child(label(0.0, "0".into(), t.faint))
+            .child(label(soft_x - 40.0, format!("Soft {}", rates.soft_from), soft_ink).justify_center())
+            .child(label(w - 80.0, format!("Hard {}", rates.hard), t.muted).justify_end());
     }
-    let label_at = |words: String, ink: Color| text(words).font(theme::SMALL).color(ink);
-    let marks = row()
-        .w_full()
-        .child(label_at("0".into(), t.faint))
-        .child(el().grow(soft))
-        .child(label_at(format!("Soft {}", rates.soft_from), if in_soft { gold } else { t.muted }))
-        .child(el().grow(1.0 - soft))
-        .child(label_at(format!("Hard {}", rates.hard), t.muted));
 
     let left = if in_soft {
         "In soft pity".to_string()
@@ -1309,8 +1305,7 @@ fn pity_block(view: &View, cx: &Cx<Ui>, t: &Theme) -> El {
         .w_full()
         .gap(8.0)
         .child(number)
-        .child(track)
-        .child(marks)
+        .child(meter.mt(6.0))
         .child(
             text(format!(
                 "{left}  ·  4-star within {}{four}",
@@ -1342,7 +1337,8 @@ fn odds_row(view: &View, t: &Theme) -> El {
                 let name = view
                     .featured
                     .map_or("the featured one".to_string(), |(item, _)| view.summary.name(item));
-                figures.push(figure(percent(odds::within(featured, budget.warps)), &name, t));
+                // A long name gives way, so the figure after it stays on the card
+                figures.push(figure(percent(odds::within(featured, budget.warps)), &name, t).shrink());
             }
             let note = if budget.warps >= worst {
                 "covered".to_string()
@@ -1376,7 +1372,14 @@ fn figure(value: String, words: &str, t: &Theme) -> El {
         .gap(2.0)
         .min_w(0.0)
         .child(text(value).font(FIGURE).color(t.text))
-        .child(text(words.to_string()).font(theme::SMALL).color(t.muted).truncate().max_w(150.0))
+        .child(
+            text(words.to_string())
+                .font(theme::SMALL)
+                .color(t.muted)
+                .truncate()
+                .max_w(150.0)
+                .help_when_truncated(words),
+        )
 }
 
 /// Every copy of the featured 5 star as a medallion on the gold track: the ones owned gold with a
