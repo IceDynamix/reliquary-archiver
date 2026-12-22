@@ -59,6 +59,12 @@ impl Rates {
         featured: None,
     };
 
+    /// Where soft pity starts ([`Rates::soft_from`]). None on a warp whose hard pity comes first:
+    /// the Departure Warp's is at 50
+    pub fn soft_pity(&self) -> Option<u32> {
+        (self.soft_from < self.hard).then_some(self.soft_from)
+    }
+
     /// The chance the `n`th pull since the last 5 star (from 1) gives one, given none before it
     fn hazard(&self, n: u32) -> f64 {
         if n >= self.hard {
@@ -197,6 +203,14 @@ mod tests {
         let costs = copies(&rates, 50, true, 2);
         close(expected(&costs[0]), 25.0, 3.0);
         close(expected(&costs[1]) - expected(&costs[0]), 90.0, 3.0);
+    }
+
+    #[test]
+    fn a_warp_with_an_early_hard_pity_has_no_soft_one() {
+        let departure = Rates::of(Pool::Departure);
+        assert_eq!((departure.soft_pity(), departure.hard), (None, 50));
+        assert_eq!(Rates::of(Pool::Standard).soft_pity(), Some(74));
+        assert_eq!(Rates::of(Pool::LightCone).soft_pity(), Some(66));
     }
 
     #[test]
