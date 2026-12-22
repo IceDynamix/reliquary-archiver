@@ -225,10 +225,8 @@ impl Services {
             self.rt.spawn_blocking(move || {
                 let error = match crate::update::update_noninteractive() {
                     Ok(true) => {
-                        app.update(|_, tx| {
-                            crate::update::request_spawn_after_exit();
-                            tx.quit();
-                        });
+                        crate::update::skip_next_check();
+                        app.update(|_, tx| tx.relaunch());
                         return;
                     }
                     Ok(false) => "The update reported no changes".to_string(),

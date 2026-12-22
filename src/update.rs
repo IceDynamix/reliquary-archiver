@@ -2,26 +2,16 @@
 
 use std::env;
 use std::process::Command;
-#[cfg(feature = "gui")]
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use self_update::cargo_crate_version;
 use tracing::info;
 
-/// Flag to indicate that the updated version should be spawned after GUI exits
+/// Has the version the GUI restarts into not look for updates, as [`spawn_updated_version`] does:
+/// a release that isn't the version it's tagged as would otherwise update over and over
 #[cfg(feature = "gui")]
-static SPAWN_UPDATED_VERSION: AtomicBool = AtomicBool::new(false);
-
-/// Set the flag to spawn updated version after GUI exits
-#[cfg(feature = "gui")]
-pub fn request_spawn_after_exit() {
-    SPAWN_UPDATED_VERSION.store(true, Ordering::SeqCst);
-}
-
-/// Check if we should spawn the updated version
-#[cfg(feature = "gui")]
-pub fn should_spawn_after_exit() -> bool {
-    SPAWN_UPDATED_VERSION.load(Ordering::SeqCst)
+pub fn skip_next_check() {
+    // SAFETY: always sound on Windows, which is all this module is built for
+    unsafe { env::set_var("NO_SELF_UPDATE", "1") };
 }
 
 const REPO_OWNER: &str = "IceDynamix";

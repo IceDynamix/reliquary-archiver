@@ -245,14 +245,6 @@ async fn run(args: Args) {
             #[cfg(debug_assertions)]
             test_controller: args.test_controller,
         });
-
-        // Check if we need to spawn the updated version after GUI exits
-        #[cfg(windows)]
-        if update::should_spawn_after_exit()
-            && let Err(e) = update::spawn_updated_version()
-        {
-            error!("Failed to spawn updated version: {}", e);
-        }
         return;
     }
 
