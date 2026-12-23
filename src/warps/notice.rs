@@ -18,6 +18,8 @@ pub enum Notice {
     KeyExpired,
     /// A new authkey couldn't be checked
     KeyFailed(ApiError),
+    /// A new authkey couldn't be saved
+    KeySaveFailed(String),
     /// A sync was asked for, but no authkey is kept for the account
     NoKeyToSync,
     /// The kept authkey turned out to be account `other`'s, and was dropped
@@ -86,6 +88,7 @@ impl Notice {
             Notice::NoWarps => "No warps on this account",
             Notice::KeyExpired => "The authkey has expired",
             Notice::KeyFailed(_) => "The authkey didn't work",
+            Notice::KeySaveFailed(_) => "Couldn't save the authkey",
             Notice::NoKeyToSync => "No authkey to sync with",
             Notice::KeyOfAnotherAccount { .. } => "That authkey belongs to another account",
             Notice::KeyRefused(_) => "The authkey was refused",
@@ -138,7 +141,8 @@ impl Notice {
                     parts.join(", ")
                 }
             }
-            Notice::KeepFailed(error)
+            Notice::KeySaveFailed(error)
+            | Notice::KeepFailed(error)
             | Notice::SrsImportFailed(error)
             | Notice::ExportUnreadable(error)
             | Notice::CsvImportFailed(error)

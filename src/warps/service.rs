@@ -489,7 +489,8 @@ impl Worker {
 
     async fn use_key(&mut self, uid: u32, key: &HistoryKey, origin: KeyOrigin) {
         if let Err(e) = self.store.set_authkey(uid, key, origin, Timestamp::now()) {
-            error!(%e, "couldn't keep the authkey");
+            error!(%e, "couldn't save the authkey");
+            self.notice(Notice::KeySaveFailed(e.to_string()));
             return;
         }
         self.report_accounts();
@@ -1132,7 +1133,7 @@ mod tests {
 
     use super::*;
     use reliquary_archiver::export::fribbels;
-    use reliquary_archiver::export::gacha::Banner;
+    use reliquary_archiver::export::gacha::{Authkey, Banner};
     use crate::warps::stats::{Featured, RateUps};
 
     #[tokio::test]
@@ -1183,6 +1184,37 @@ mod tests {
             }))
             .await;
         assert_eq!(*shown.lock().unwrap(), [(UID, vec![]), (UID, vec![2142])]);
+    }
+
+    #[tokio::test]
+    async fn an_authkey_that_cant_be_saved_is_told() {
+        const UID: u32 = 801234567;
+        let path = std::env::temp_dir().join(format!("rqa-warps-authkey-{}.sqlite3", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let notices = Arc::new(Mutex::new(Vec::new()));
+        let heard = notices.clone();
+        let mut worker = Worker::new(
+            Store::open(&path).unwrap(),
+            Arc::new(move |update| {
+                if let Update::Notice(notice) = update {
+                    heard.lock().unwrap().push(notice);
+                }
+            }),
+        );
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch("CREATE TRIGGER refuse BEFORE INSERT ON authkeys BEGIN SELECT RAISE(ABORT, 'refused'); END")
+            .unwrap();
+        worker
+            .handle(Command::Capture(Captured {
+                uid: UID,
+                event: CaptureEvent::WarpAuthkey(Authkey("key".into())),
+                live: true,
+            }))
+            .await;
+        drop(worker);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(*notices.lock().unwrap(), [Notice::KeySaveFailed("refused".into())]);
     }
 
     #[tokio::test]
