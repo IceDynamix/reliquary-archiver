@@ -440,6 +440,8 @@ impl Worker {
                     if let Err(e) = self.store.save_banners(&banners) {
                         warn!(%e, "couldn't keep the banners");
                     }
+                    // They come in after the login, which already had the account shown
+                    self.show(uid);
                 }
                 _ => {}
             },
@@ -1130,6 +1132,7 @@ mod tests {
 
     use super::*;
     use reliquary_archiver::export::fribbels;
+    use reliquary_archiver::export::gacha::Banner;
     use crate::warps::stats::{Featured, RateUps};
 
     #[tokio::test]
@@ -1148,6 +1151,38 @@ mod tests {
         worker.handle(Command::Sync(801234567)).await;
         worker.handle(Command::UseLink("https://example.com/no-key-here".into())).await;
         assert_eq!(*busy.lock().unwrap(), vec![None, None]);
+    }
+
+    #[tokio::test]
+    async fn banners_the_game_describes_are_shown_as_they_come_in() {
+        const UID: u32 = 801234567;
+        let shown = Arc::new(Mutex::new(Vec::new()));
+        let heard = shown.clone();
+        let mut worker = Worker::new(
+            Store::open_in_memory().unwrap(),
+            Arc::new(move |update| {
+                if let Update::Summary(summary) = update {
+                    let banners: Vec<u32> = summary.banners.iter().map(|b| b.gacha_id).collect();
+                    heard.lock().unwrap().push((summary.uid, banners));
+                }
+            }),
+        );
+        // As on login: the account is shown first, then the game describes its banners
+        worker.handle(Command::Show(UID)).await;
+        let banner = Banner {
+            gacha_id: 2142,
+            begin: crate::warps::from_second(1_700_000_000),
+            end: None,
+            rate_up: vec![1006, 1105],
+        };
+        worker
+            .handle(Command::Capture(Captured {
+                uid: UID,
+                event: CaptureEvent::Banners(vec![banner]),
+                live: false,
+            }))
+            .await;
+        assert_eq!(*shown.lock().unwrap(), [(UID, vec![]), (UID, vec![2142])]);
     }
 
     #[tokio::test]
