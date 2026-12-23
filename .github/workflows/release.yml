@@ -14,7 +14,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: moonrepo/setup-rust@v1
+      - uses: dtolnay/rust-toolchain@stable
       - name: Install toml-cli
         run: cargo install toml-cli
       - name: Update Cargo.toml with new version
@@ -52,7 +52,6 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: moonrepo/setup-rust@v1
       - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
