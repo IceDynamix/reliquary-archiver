@@ -557,12 +557,20 @@ fn stage(s: &Ui, view: &View, [width, height]: [f32; 2], fit: Fit, cx: &Cx<Ui>) 
         && let Some(main) = art.layer(Layer::Main).and_then(MainLayer::of)
     {
         let (k, ox, oy) = art_transform(&main, [width, height], fit);
-        let order = [Layer::Back, Layer::Main, Layer::Front, Layer::Front2];
-        let images = order.map(|layer| {
-            art.layer(layer)
-                .filter(|placed| placed.on_screen.is_some())
-                .and_then(|_| s.art.as_ref()?.get(Art::Layer(item, layer)))
-        });
+        // A second background takes the character's place in the entrance, and the character the
+        // front's, as the game has them. Without one the others keep theirs
+        let order: Vec<Layer> = [Layer::Back, Layer::Back2, Layer::Main, Layer::Front, Layer::Front2]
+            .into_iter()
+            .filter(|&layer| layer != Layer::Back2 || art.layer(layer).is_some())
+            .collect();
+        let images: Vec<_> = order
+            .iter()
+            .map(|&layer| {
+                art.layer(layer)
+                    .filter(|placed| placed.on_screen.is_some())
+                    .and_then(|_| s.art.as_ref()?.get(Art::Layer(item, layer)))
+            })
+            .collect();
         // The layers come in together, so the art arrives whole rather than a piece at a time
         if order
             .iter()
