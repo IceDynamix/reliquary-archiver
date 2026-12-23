@@ -91,8 +91,8 @@ pub struct Options {
     pub test_controller: bool,
 }
 
-/// Shows the window and captures from `tap` until the app quits
-pub fn run(tap: Tap, options: Options) {
+/// Shows the window and captures from `taps` until the app quits
+pub fn run(taps: Vec<Tap>, options: Options) {
     let spec = AppSpec {
         min_size: Some((420.0, 620.0 + TITLEBAR)),
         scenes: cfg_select! {
@@ -210,7 +210,7 @@ pub fn run(tap: Tap, options: Options) {
         ui.has_tray = tray.is_some();
         let services = Services::start(handle, services::Start {
             rt,
-            tap,
+            taps,
             settings_file,
             ws_port: settings.ws_port,
             tray,
@@ -302,11 +302,11 @@ fn keep_on_screen(window: &rune::WindowHandle, handle: &AppHandle<Ui>) {
 async fn forward_worker(
     app: AppHandle<Ui>,
     manager: Arc<Mutex<MultiAccountManager>>,
-    tap: Tap,
+    taps: Vec<Tap>,
     captures: broadcast::Sender<Captured>,
     warps: WarpService,
 ) {
-    let mut events = pin!(worker::archiver_worker(manager.clone(), tap));
+    let mut events = pin!(worker::archiver_worker(manager.clone(), taps));
     // Every packet is reported, the window only needs to hear about the first one
     let mut traffic = false;
 

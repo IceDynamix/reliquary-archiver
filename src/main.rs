@@ -233,15 +233,15 @@ async fn run(args: Args) {
     #[cfg(feature = "gui")]
     if gui_mode {
         // The GUI taps traffic for as long as it runs, recordings are opened from inside it
-        let tap = match source_spec {
-            SourceSpec::Tap(tap) => tap,
+        let taps = match source_spec {
+            SourceSpec::Taps(taps) => taps,
             SourceSpec::Replay(_) => {
                 error!("The GUI can't be started with a capture file, open it from the GUI or add --headless");
                 return;
             }
         };
 
-        gui::run(tap, gui::Options {
+        gui::run(taps, gui::Options {
             needs_admin: needs_admin(),
             no_update: args.no_update,
             ui_args: args.ui.clone().unwrap_or_default(),

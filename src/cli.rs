@@ -40,7 +40,7 @@ impl TryFrom<&Args> for SourceSpec {
         if let Some(path) = &args.pcap {
             // A pipe's packets arrive as they're written, so it's tapped rather than replayed
             if crate::capture::pipe::is_pipe(path) {
-                return Ok(Tap::PcapPipe(path.clone()).into());
+                return Ok(SourceSpec::Taps(vec![Tap::PcapPipe(path.clone())]));
             }
 
             return Ok(Replay::Pcap(path.clone()).into());
@@ -51,7 +51,7 @@ impl TryFrom<&Args> for SourceSpec {
             return Ok(Replay::Etl(path.clone()).into());
         }
 
-        Ok(Tap::devices().into())
+        Ok(SourceSpec::Taps(Tap::available()))
     }
 }
 
