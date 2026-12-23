@@ -67,7 +67,6 @@ pub fn dialog(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
     };
     let spec = Sheet {
         key: "settings",
-        kicker: "Archiver",
         title: "Settings",
         width,
         close: |s| {
@@ -191,6 +190,17 @@ fn window(s: &Ui, t: &Theme) -> El {
         if let Some(error) = &s.run_on_start_error {
             section = section.child(error_note(format!("Couldn't update: {error}"), t));
         }
+    }
+
+    if cfg!(feature = "pktmon") {
+        section = section.child(toggle(
+            "start-as-admin",
+            "Start as administrator",
+            Some("Works without Npcap, but Windows asks every time"),
+            s.settings.start_as_admin,
+            |s| s.settings_mut(|s| s.start_as_admin = !s.start_as_admin),
+            t,
+        ));
     }
     section
 }

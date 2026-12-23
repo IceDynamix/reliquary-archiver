@@ -599,36 +599,23 @@ pub fn tile(w: f32, h: f32, look: TileLook, content: Option<El>) -> El {
 /// What a sheet is called and how it closes
 pub struct Sheet {
     pub key: &'static str,
-    pub kicker: &'static str,
     pub title: &'static str,
     pub width: f32,
     pub close: fn(&mut Ui),
 }
 
-/// A plate over a dimmed window, with a kicker and title, closed by its ring button, Escape or a
-/// click beside it
+/// A plate over a dimmed window, with a title, closed by its ring button, Escape or a click
+/// beside it
 pub fn sheet(sheet: Sheet, body: El, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
-    let Sheet {
-        key,
-        kicker: kicker_text,
-        title,
-        width,
-        close,
-    } = sheet;
+    let Sheet { key, title, width, close } = sheet;
     let header = row()
         .w_full()
         .px(22.0)
         .pt(18.0)
         .pb(14.0)
         .gap(12.0)
-        .items_start()
-        .child(
-            col()
-                .grow(1.0)
-                .gap(2.0)
-                .child(kicker(kicker_text, t.accent))
-                .child(text(title).font(theme::HEADLINE).color(t.text)),
-        )
+        .center_y()
+        .child(text(title).font(theme::HEADLINE).color(t.text).grow(1.0))
         .child(ring_button(&format!("{key}-close"), &super::icons::CLOSE, "Close", false, t, close));
     let panel = plate(&format!("{key}-sheet"), cx, t)
         .w_full()

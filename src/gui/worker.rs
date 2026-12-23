@@ -7,7 +7,7 @@ use futures::{Stream, StreamExt, stream};
 use tracing::{error, info, instrument, warn};
 
 use crate::accounts::MultiAccountManager;
-use crate::capture::Tap;
+use crate::capture::{Tap, open_taps};
 use crate::session::{CaptureSession, SessionEvent};
 
 #[derive(Debug, Clone)]
@@ -30,9 +30,9 @@ fn stream_channel<T>(size: usize, f: impl AsyncFnOnce(mpsc::Sender<T>)) -> impl 
 }
 
 #[instrument(skip_all)]
-pub fn archiver_worker(manager: Arc<Mutex<MultiAccountManager>>, tap: Tap) -> impl Stream<Item = WorkerEvent> {
+pub fn archiver_worker(manager: Arc<Mutex<MultiAccountManager>>, taps: Vec<Tap>) -> impl Stream<Item = WorkerEvent> {
     stream_channel(100, |output: mpsc::Sender<WorkerEvent>| async move {
-        let capture = tokio::spawn(tap_capture(manager, output, tap));
+        let capture = tokio::spawn(tap_capture(manager, output, taps));
         // Without this a panic would end the capture silently while the window stays open
         if capture.await.is_err_and(|e| e.is_panic()) {
             error!("the packet capture panicked and has stopped, please restart the application");
@@ -40,14 +40,14 @@ pub fn archiver_worker(manager: Arc<Mutex<MultiAccountManager>>, tap: Tap) -> im
     })
 }
 
-/// Captures from `tap` until the window stops listening on `output`
+/// Captures from `taps` until the window stops listening on `output`
 #[instrument(skip_all)]
-async fn tap_capture(manager: Arc<Mutex<MultiAccountManager>>, mut output: mpsc::Sender<WorkerEvent>, tap: Tap) {
+async fn tap_capture(manager: Arc<Mutex<MultiAccountManager>>, mut output: mpsc::Sender<WorkerEvent>, taps: Vec<Tap>) {
     // The GUI keeps capturing for as long as it runs, a single bad packet shouldn't cost it a network interface
     let mut session = CaptureSession::new(manager, false);
 
-    // The tap reopens itself whenever it fails, so this only ends if the tap is done for good
-    let mut packets = tap.open();
+    // Taps reopen themselves whenever they fail, so this only ends if they're all done for good
+    let mut packets = open_taps(&taps);
 
     info!("instructions: go to main menu screen and go to the \"Click to Start\" screen");
 

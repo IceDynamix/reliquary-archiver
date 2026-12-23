@@ -206,6 +206,8 @@ pub struct Settings {
     pub close_to_tray: bool,
     /// Launch the application on Windows startup
     pub run_on_start: bool,
+    /// Ask for administrator rights as soon as the app starts, for capturing with pktmon
+    pub start_as_admin: bool,
     /// Start without showing the window
     pub start_minimized: bool,
     /// Port for the WebSocket server (0 = auto-assign)
@@ -250,6 +252,7 @@ impl Default for Settings {
             always_update: false,
             close_to_tray: false,
             run_on_start: false,
+            start_as_admin: false,
             start_minimized: false,
             ws_port: 23313,
             window: None,

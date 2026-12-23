@@ -21,7 +21,7 @@ const WARP_CONFIG_URL: &str = "https://starrailstation.com/api/v1/warp_config";
 fn main() {
     println!("cargo:rerun-if-changed=Cargo.toml");
 
-    // `pktmon_only`: pktmon is the capture backend, pcap is preferred when both are built in
+    // `pktmon_only`: pktmon is the only capture backend, and it needs administrator rights
     println!("cargo::rustc-check-cfg=cfg(pktmon_only)");
     if env::var_os("CARGO_FEATURE_PKTMON").is_some() && env::var_os("CARGO_FEATURE_PCAP").is_none() {
         println!("cargo::rustc-cfg=pktmon_only");

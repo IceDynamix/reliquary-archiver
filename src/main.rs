@@ -18,7 +18,7 @@ mod gui;
 #[cfg(windows)]
 mod update;
 
-#[cfg(pktmon_only)]
+#[cfg(feature = "pktmon")]
 mod elevation;
 
 mod accounts;
@@ -108,6 +108,12 @@ struct Args {
     #[arg(long, hide = true, num_args = 0.., allow_hyphen_values = true)]
     ui: Option<Vec<String>>,
 
+    /// Started by another instance to get administrator rights, so it doesn't ask for them again:
+    /// with UAC turned off the new instance may not have them either
+    #[cfg(feature = "pktmon")]
+    #[arg(long, hide = true)]
+    elevated: bool,
+
     /// Open the GUI with a second window that puts it into any state, capturing nothing. Only in
     /// debug builds
     #[cfg(all(feature = "gui", debug_assertions))]
@@ -184,7 +190,8 @@ fn parse_args() -> Args {
     Args::parse()
 }
 
-/// Whether capturing needs administrator rights the program doesn't have
+/// Whether capturing needs administrator rights the program doesn't have. With both backends built
+/// in it doesn't: pcap captures alone then
 fn needs_admin() -> bool {
     #[cfg(pktmon_only)]
     return !elevation::is_admin();
@@ -227,19 +234,32 @@ async fn run(args: Args) {
         }
     };
 
+    // Without Npcap only pktmon is left. The GUI explains both ways out, the CLI asks right away
+    #[cfg(all(feature = "pcap", feature = "pktmon"))]
+    if !gui_mode
+        && let SourceSpec::Taps(taps) = &source_spec
+        && let [capture::Tap::Pcap] = taps[..]
+        && !capture::pcap_works()
+    {
+        elevation::prompt_and_escalate();
+        return;
+    }
+
     #[cfg(feature = "gui")]
     if gui_mode {
         // The GUI taps traffic for as long as it runs, recordings are opened from inside it
-        let tap = match source_spec {
-            SourceSpec::Tap(tap) => tap,
+        let taps = match source_spec {
+            SourceSpec::Taps(taps) => taps,
             SourceSpec::Replay(_) => {
                 error!("The GUI can't be started with a capture file, open it from the GUI or add --headless");
                 return;
             }
         };
 
-        gui::run(tap, gui::Options {
+        gui::run(taps, gui::Options {
             needs_admin: needs_admin(),
+            #[cfg(feature = "pktmon")]
+            can_ask_for_admin: !args.elevated && !elevation::is_admin(),
             no_update: args.no_update,
             ui_args: args.ui.clone().unwrap_or_default(),
             #[cfg(debug_assertions)]

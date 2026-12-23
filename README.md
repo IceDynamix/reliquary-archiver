@@ -8,8 +8,9 @@ made to be used with [fribbels hsr optimizer](https://github.com/fribbels/hsr-op
 
 ## run
 
-- If on Linux, or you know you want to use pcap (if you don't know what this means, you don't need to worry about it), follow the [pcap instructions](#pcap-instructions) at the bottom
 - Download latest release from [here](https://github.com/IceDynamix/reliquary-archiver/releases/)
+    - on Windows it needs either Npcap or administrator rights, and offers both when you start it. if you go with admin, turn on "Start as administrator" in the settings to skip that step
+    - to use Npcap, or if on Linux, follow the [pcap instructions](#pcap-instructions) at the bottom
 - **Launch the game and get to this screen. Do not go into the game yet**
   ![main menu start screen](./hsr_hyperdrive.jpg)
 - run the archiver and wait until it says "Log in to the game"
@@ -32,7 +33,7 @@ Troubleshooting:
 alternatively, if you already have a packet capture file:
 
 - click "Open capture file"
-- select a `.pcap` or `.pcapng` file (pcap version), or an `.etl` file (pktmon version)
+- select a `.pcap`, `.pcapng` or `.etl` file
 - click "Save" once it says "Archive ready"
 
 ### warps
@@ -90,6 +91,7 @@ to output logs to a file, provide `--log-path <path>`. file logs will always be 
 - If building on Linux, there is also a dependency on `libwayland-dev`
 - `cargo build --features gui` / `cargo run --features gui`
     - without `--features gui` you get the command line version
+- on Windows, `--features gui,pktmon` builds in both pcap and pktmon. run it as administrator and it captures with both at once, otherwise it only uses pcap
 
 note that the necessary resource files are downloaded in the build script (`build.rs`) and compiled into the binary.
 

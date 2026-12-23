@@ -16,24 +16,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: moonrepo/setup-rust@v1
-      - name: Build pcap Windows exe
-        run: cargo build --verbose --no-default-features --features pcap,stream,gui
+      - name: Build Windows exe
+        run: cargo build --verbose --no-default-features --features pcap,pktmon,stream,gui
       - name: Test with the window
-        run: cargo test --no-default-features --features pcap,stream,gui
-      - name: Move pcap exe
-        run: mv -Force target/debug/reliquary-archiver.exe target/debug/reliquary-archiver-pcap-x64.exe
+        run: cargo test --no-default-features --features pcap,pktmon,stream,gui
       - uses: actions/upload-artifact@v4
         with:
-          name: reliquary-archiver-pcap-x64
-          path: target/debug/reliquary-archiver-pcap-x64.exe
-      - name: Build pktmon Windows exe
-        run: cargo build --verbose --no-default-features --features pktmon,stream,gui
-      - name: Move pktmon exe
-        run: mv -Force target/debug/reliquary-archiver.exe target/debug/reliquary-archiver-pktmon-x64.exe
-      - uses: actions/upload-artifact@v4
-        with:
-          name: reliquary-archiver-pktmon-x64
-          path: target/debug/reliquary-archiver-pktmon-x64.exe
+          name: reliquary-archiver-x64
+          path: target/debug/reliquary-archiver.exe
+      - name: Check with only pcap
+        run: cargo check --verbose --all-targets --no-default-features --features pcap,stream,gui
+      - name: Check with only pktmon
+        run: cargo check --verbose --all-targets --no-default-features --features pktmon,stream,gui
 
   build-linux:
     runs-on: ubuntu-latest

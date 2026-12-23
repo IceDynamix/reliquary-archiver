@@ -38,12 +38,7 @@ pub fn dialogs(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
     if let Some(editing) = &s.warps.editing {
         let spec = Sheet {
             key: "correct",
-            kicker: "Correct the history",
-            title: match editing.place {
-                Place::At => "Pity at this pull",
-                Place::After if editing.anchor == POOL_START => "Before the first pull",
-                Place::After => "Pity now",
-            },
+            title: "Pity Correction",
             width: 440.0,
             close: |s| s.warps.editing = None,
         };
@@ -73,14 +68,11 @@ fn correction_body(editing: &Editing, t: &Theme) -> El {
     };
 
     let explain = match editing.place {
-        Place::At => format!(
-            "{}: the pulls before it the history is missing count towards its pity.",
-            editing.subject
-        ),
+        Place::At => format!("The pity you got {} at.", editing.subject),
         Place::After if editing.anchor == POOL_START => {
-            "What the counters were when the history starts, for pulls older than it has.".to_string()
+            "Your pity before the first pull in your history. This will change the pity on your oldest pulls.".to_string()
         }
-        Place::After => "Sets the pity from the latest pull on. The pulls before it keep theirs.".to_string(),
+        Place::After => "Your pity right now. This won't change the pity on past pulls.".to_string(),
     };
     let mut body = col()
         .w_full()
@@ -96,7 +88,7 @@ fn correction_body(editing: &Editing, t: &Theme) -> El {
             body = body.child(number("correct-pity", label, &editing.pity5, |e| &mut e.pity5));
             if editing.rate_up {
                 const OUTCOMES: [(Option<Outcome>, &str); 4] = [
-                    (None, "Worked out"),
+                    (None, "Auto"),
                     (Some(Outcome::Won), "Won"),
                     (Some(Outcome::Lost), "Lost"),
                     (Some(Outcome::Guaranteed), "Guaranteed"),
@@ -124,7 +116,7 @@ fn correction_body(editing: &Editing, t: &Theme) -> El {
                 .child(number("correct-pity5", "5-star pity", &editing.pity5, |e| &mut e.pity5))
                 .child(number("correct-pity4", "4-star pity", &editing.pity4, |e| &mut e.pity4));
             if editing.rate_up {
-                const GUARANTEES: [(Option<bool>, &str); 3] = [(None, "Worked out"), (Some(false), "50/50"), (Some(true), "Guaranteed")];
+                const GUARANTEES: [(Option<bool>, &str); 3] = [(None, "Auto"), (Some(false), "50/50"), (Some(true), "Guaranteed")];
                 let labels = GUARANTEES.map(|(_, label)| label);
                 let picked = GUARANTEES.iter().position(|(g, _)| *g == editing.guarantee5);
                 body = body.child(

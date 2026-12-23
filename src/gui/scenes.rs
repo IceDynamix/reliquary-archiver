@@ -64,6 +64,14 @@ pub const SCENES: &[Scene] = &[
             at: Instant::now(),
         });
     }),
+    ("npcap-opened", |s| {
+        running(s, 0);
+        s.capture.error = Some(CaptureError {
+            message: CAPTURE_ERROR.into(),
+            at: Instant::now(),
+        });
+        s.capture.npcap_opened = true;
+    }),
     ("needs-admin", |s| {
         running(s, 0);
         s.needs_admin = true;
@@ -220,7 +228,8 @@ pub const SCENES: &[Scene] = &[
         s.warps.accounts.push(802345678);
         s.warps.import_list = Some(Some(1));
     }),
-    // Correcting the pity of the latest 5 star, and setting the pity now
+    // Correcting the pity of the latest 5 star, and setting the pity now and before the
+    // first pull
     ("warp-correct", |s| {
         warp_screen(s, WarpPage::History);
         let five = s.warps_summary().and_then(|summary| summary.pool(Pool::Character)).and_then(|stats| stats.fives[0].row);
@@ -231,6 +240,10 @@ pub const SCENES: &[Scene] = &[
     ("warp-set-pity", |s| {
         warp_screen(s, WarpPage::History);
         s.edit_counters(Pool::Character, false);
+    }),
+    ("warp-set-pity-before", |s| {
+        warp_screen(s, WarpPage::History);
+        s.edit_counters(Pool::Character, true);
     }),
     ("warps-syncing", |s| {
         linked(s);

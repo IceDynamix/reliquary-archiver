@@ -40,7 +40,7 @@ pub struct Services {
 pub struct Start {
     pub rt: Handle,
     /// Where packets are captured from
-    pub tap: Tap,
+    pub taps: Vec<Tap>,
     pub settings_file: SettingsFile,
     /// The port the WebSocket server opens first
     pub ws_port: u16,
@@ -80,7 +80,7 @@ impl Services {
     pub fn start(app: AppHandle<Ui>, start: Start) -> Services {
         let Start {
             rt,
-            tap,
+            taps,
             settings_file,
             ws_port,
             tray,
@@ -104,7 +104,7 @@ impl Services {
         if needs_admin {
             warn!("not capturing, administrator rights are needed");
         } else {
-            rt.spawn(super::forward_worker(app.clone(), manager.clone(), tap, captures, warps.clone()));
+            rt.spawn(super::forward_worker(app.clone(), manager.clone(), taps, captures, warps.clone()));
         }
         rt.spawn(super::forward_logs(app.clone()));
 
@@ -251,11 +251,11 @@ impl Services {
 
     /// Starts another instance with administrator rights. Returns whether it did: the user can say no
     pub fn start_as_admin(&self) -> bool {
-        #[cfg(pktmon_only)]
+        #[cfg(feature = "pktmon")]
         return crate::elevation::escalate_to_admin()
             .inspect_err(|e| error!(%e, "failed to restart as administrator"))
             .is_ok();
-        #[cfg(not(pktmon_only))]
+        #[cfg(not(feature = "pktmon"))]
         false
     }
 }

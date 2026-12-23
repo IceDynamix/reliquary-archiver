@@ -82,6 +82,10 @@ thread_local! {
 pub struct Options {
     /// Capturing needs administrator rights the app doesn't have, so it won't start
     pub needs_admin: bool,
+    /// Administrator rights can be asked for: the app doesn't have them, and wasn't just started
+    /// to get them
+    #[cfg(feature = "pktmon")]
+    pub can_ask_for_admin: bool,
     /// Updates were turned off from the command line
     pub no_update: bool,
     /// Flags for Rune's own tooling, such as `--snap` for headless snapshots
@@ -91,8 +95,8 @@ pub struct Options {
     pub test_controller: bool,
 }
 
-/// Shows the window and captures from `tap` until the app quits
-pub fn run(tap: Tap, options: Options) {
+/// Shows the window and captures from `taps` until the app quits
+pub fn run(taps: Vec<Tap>, options: Options) {
     let spec = AppSpec {
         min_size: Some((420.0, 620.0 + TITLEBAR)),
         scenes: cfg_select! {
@@ -162,6 +166,16 @@ pub fn run(tap: Tap, options: Options) {
     let (settings, settings_file) = settings::load();
     let rt = tokio::runtime::Handle::current();
 
+    // Before anything is on screen or the live sync port is open. If the user says no the app goes
+    // on without. Rune's tooling never asks
+    #[cfg(feature = "pktmon")]
+    if settings.start_as_admin && options.can_ask_for_admin && options.ui_args.is_empty() {
+        match crate::elevation::escalate_to_admin() {
+            Ok(()) => return,
+            Err(e) => tracing::warn!(%e, "going on without administrator rights"),
+        }
+    }
+
     // Open where the window was last time. Rune's tooling (snapshots, scripts) draws at its own
     // size, the same on every machine
     let frame = settings.window.filter(|_| options.ui_args.is_empty());
@@ -210,7 +224,7 @@ pub fn run(tap: Tap, options: Options) {
         ui.has_tray = tray.is_some();
         let services = Services::start(handle, services::Start {
             rt,
-            tap,
+            taps,
             settings_file,
             ws_port: settings.ws_port,
             tray,
@@ -302,11 +316,11 @@ fn keep_on_screen(window: &rune::WindowHandle, handle: &AppHandle<Ui>) {
 async fn forward_worker(
     app: AppHandle<Ui>,
     manager: Arc<Mutex<MultiAccountManager>>,
-    tap: Tap,
+    taps: Vec<Tap>,
     captures: broadcast::Sender<Captured>,
     warps: WarpService,
 ) {
-    let mut events = pin!(worker::archiver_worker(manager.clone(), tap));
+    let mut events = pin!(worker::archiver_worker(manager.clone(), taps));
     // Every packet is reported, the window only needs to hear about the first one
     let mut traffic = false;
 
