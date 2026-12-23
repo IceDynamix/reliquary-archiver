@@ -1294,8 +1294,8 @@ mod tests {
         let said: Vec<&str> = notices.iter().map(|(n, _)| n.as_str()).collect();
         assert!(said[0].starts_with("Exported the warp history: 2 pulls to "));
         assert_eq!(said[1..3], [
-            "Imported the warp history: 2 new pulls, 0 already kept",
-            "Imported the warp history: 0 new pulls, 2 already kept"
+            "Imported the warp history: 2 new pulls, 0 already saved",
+            "Imported the warp history: 0 new pulls, 2 already saved"
         ]);
         assert!(notices[3].1 && notices[3].0.starts_with("Those are another account's warps"));
     }

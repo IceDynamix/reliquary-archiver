@@ -94,7 +94,7 @@ impl Notice {
             Notice::KeyRefused(_) => "The authkey was refused",
             Notice::SyncFailed { .. } => "Couldn't sync warps",
             Notice::Synced { .. } => "Warps synced",
-            Notice::KeepFailed(_) => "Couldn't keep the synced warps",
+            Notice::KeepFailed(_) => "Couldn't save the synced warps",
             Notice::BackupEmpty => "The backup has no warps in it",
             Notice::Unreadable { .. } | Notice::NotAHistory(_) => "Couldn't import that file",
             Notice::ProfileOfAnotherAccount { .. } => "That profile is another account's",
@@ -107,7 +107,7 @@ impl Notice {
             Notice::PullsOfAnotherAccount { .. } => "Those are another account's warps",
             Notice::CsvImported { .. } => "Imported the warp history",
             Notice::CsvImportFailed(_) => "Couldn't import the CSV",
-            Notice::CorrectionFailed(_) => "Couldn't keep the change",
+            Notice::CorrectionFailed(_) => "Couldn't save the change",
         }
     }
 
@@ -121,7 +121,7 @@ impl Notice {
             Notice::NoKeyToSync => "Open Warp → View Details in the game while the archiver runs".into(),
             Notice::KeyOfAnotherAccount { other } => format!("It belongs to UID {other}"),
             Notice::SyncFailed { error, retrying: true } => {
-                format!("{error}. What synced so far is kept, the rest is tried again in a few minutes.")
+                format!("{error}. What synced so far is saved, the rest is tried again in a few minutes.")
             }
             Notice::SyncFailed { error, retrying: false } => error.to_string(),
             Notice::Synced { added, confirmed, waiting } => {
@@ -152,12 +152,12 @@ impl Notice {
             }
             Notice::Unreadable { path: None, error } => error.clone(),
             Notice::ProfileOfAnotherAccount { uid } => format!("Pull IDs don't match UID {uid}"),
-            Notice::SrsImported { new, known } => format!("{new} new pulls, {known} already kept"),
+            Notice::SrsImported { new, known } => format!("{new} new pulls, {known} already saved"),
             Notice::Exported { pulls, path } => format!("{pulls} pulls to {}", path.display()),
             Notice::NotAHistory(error) => format!("It isn't a warp history: {error}"),
             Notice::PullsOfAnotherAccount { pull, uid } => format!("Pull {pull} doesn't match UID {uid}"),
             Notice::CsvImported { new, known, without_id } => {
-                let mut detail = format!("{new} new pulls, {known} already kept");
+                let mut detail = format!("{new} new pulls, {known} already saved");
                 if *without_id > 0 {
                     detail.push_str(&format!(", {without_id} without an id skipped (the game's history fills those in)"));
                 }
