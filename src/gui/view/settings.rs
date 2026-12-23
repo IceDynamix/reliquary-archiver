@@ -191,6 +191,17 @@ fn window(s: &Ui, t: &Theme) -> El {
             section = section.child(error_note(format!("Couldn't update: {error}"), t));
         }
     }
+
+    if cfg!(feature = "pktmon") {
+        section = section.child(toggle(
+            "start-as-admin",
+            "Start as administrator",
+            Some("Works without Npcap, but Windows asks every time"),
+            s.settings.start_as_admin,
+            |s| s.settings_mut(|s| s.start_as_admin = !s.start_as_admin),
+            t,
+        ));
+    }
     section
 }
 

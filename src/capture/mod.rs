@@ -138,6 +138,13 @@ impl From<Replay> for SourceSpec {
     }
 }
 
+/// Whether pcap can capture, which on Windows takes Npcap. pcap looks for it once and remembers
+/// the answer, so this doesn't change while the program runs
+#[cfg(all(feature = "pcap", feature = "pktmon"))]
+pub fn pcap_works() -> bool {
+    pcap::PcapBackend.list_devices().is_ok()
+}
+
 /// What a tap has to report while it runs
 #[derive(Debug)]
 enum TapEvent {

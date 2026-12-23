@@ -19,8 +19,6 @@ mod gui;
 mod update;
 
 #[cfg(feature = "pktmon")]
-// With pcap built in too, the program goes on without administrator rights
-#[cfg_attr(not(pktmon_only), allow(dead_code))]
 mod elevation;
 
 mod accounts;
@@ -109,6 +107,12 @@ struct Args {
     #[cfg(feature = "gui")]
     #[arg(long, hide = true, num_args = 0.., allow_hyphen_values = true)]
     ui: Option<Vec<String>>,
+
+    /// Started by another instance to get administrator rights, so it doesn't ask for them again:
+    /// with UAC turned off the new instance may not have them either
+    #[cfg(feature = "pktmon")]
+    #[arg(long, hide = true)]
+    elevated: bool,
 
     /// Open the GUI with a second window that puts it into any state, capturing nothing. Only in
     /// debug builds
@@ -230,6 +234,17 @@ async fn run(args: Args) {
         }
     };
 
+    // Without Npcap only pktmon is left. The GUI explains both ways out, the CLI asks right away
+    #[cfg(all(feature = "pcap", feature = "pktmon"))]
+    if !gui_mode
+        && let SourceSpec::Taps(taps) = &source_spec
+        && let [capture::Tap::Pcap] = taps[..]
+        && !capture::pcap_works()
+    {
+        elevation::prompt_and_escalate();
+        return;
+    }
+
     #[cfg(feature = "gui")]
     if gui_mode {
         // The GUI taps traffic for as long as it runs, recordings are opened from inside it
@@ -243,6 +258,8 @@ async fn run(args: Args) {
 
         gui::run(taps, gui::Options {
             needs_admin: needs_admin(),
+            #[cfg(feature = "pktmon")]
+            can_ask_for_admin: !args.elevated && !elevation::is_admin(),
             no_update: args.no_update,
             ui_args: args.ui.clone().unwrap_or_default(),
             #[cfg(debug_assertions)]

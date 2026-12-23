@@ -81,6 +81,10 @@ fn settings_open_from_the_header_and_switches_change_them() {
     assert!(rt.state.settings.close_to_tray);
     click(&mut rt, "start-minimized/switch");
     assert!(rt.state.settings.start_minimized);
+    if cfg!(feature = "pktmon") {
+        click(&mut rt, "start-as-admin/switch");
+        assert!(rt.state.settings.start_as_admin);
+    }
 }
 
 #[test]

@@ -6,20 +6,23 @@ pub fn is_admin() -> bool {
     unsafe { windows::Win32::UI::Shell::IsUserAnAdmin().into() }
 }
 
-/// Explains why administrative privileges are needed and offers to restart the application with them
+/// Explains why administrator rights are needed and offers to restart the application with them
 pub fn prompt_and_escalate() {
     println!();
     println!("===========================================================================================================");
-    println!("                       Administrative privileges are required to capture packets");
+    println!("                          Administrator rights are needed to capture packets");
     println!("===========================================================================================================");
     println!();
-    println!("Reliquary Archiver now uses PacketMonitor (pktmon) to capture the game traffic instead of npcap on Windows");
-    println!("Due to the way pktmon works, it requires running the application as an administrator");
+    println!("Without Npcap, the archiver captures with Windows's own pktmon, which only works for administrators.");
     println!();
-    println!("If you don't feel comfortable running the application as an administrator, you can download the pcap");
-    println!("version of Reliquary Archiver from the GitHub releases page.");
+    if cfg!(pktmon_only) {
+        println!("If you'd rather not, install Npcap from https://npcap.com and use the archiver from");
+        println!("https://github.com/IceDynamix/reliquary-archiver/releases/latest instead.");
+    } else {
+        println!("If you'd rather not, install Npcap from https://npcap.com and start the archiver again.");
+    }
     println!();
-    if confirm("Would you like to restart the application with elevated privileges? (Y/n): ") {
+    if confirm("Restart as administrator? (Y/n): ") {
         if let Err(e) = escalate_to_admin() {
             error!("Failed to escalate privileges: {}", e);
         }
@@ -43,6 +46,9 @@ fn confirm(msg: &str) -> bool {
     input.starts_with("y") || input.is_empty()
 }
 
+/// The argument that tells an instance it was started for administrator rights (`Args::elevated`)
+const ELEVATED: &str = "--elevated";
+
 /// Starts the application again with administrator rights. This instance goes on, for the caller to end
 pub fn escalate_to_admin() -> Result<(), Box<dyn std::error::Error>> {
     use std::os::windows::ffi::OsStrExt;
@@ -52,7 +58,12 @@ pub fn escalate_to_admin() -> Result<(), Box<dyn std::error::Error>> {
     use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow, SW_SHOWNORMAL};
     use windows::core::{PCWSTR, w};
 
-    let args_str = command_line(std::env::args_os().skip(1).map(|arg| arg.to_string_lossy().into_owned()));
+    let args = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .filter(|arg| arg != ELEVATED);
+    // First, as `--ui` takes everything after it
+    let args_str = command_line(std::iter::once(ELEVATED.to_string()).chain(args));
 
     let exe_path = std::env::current_exe()?
         .as_os_str()

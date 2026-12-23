@@ -82,6 +82,10 @@ thread_local! {
 pub struct Options {
     /// Capturing needs administrator rights the app doesn't have, so it won't start
     pub needs_admin: bool,
+    /// Administrator rights can be asked for: the app doesn't have them, and wasn't just started
+    /// to get them
+    #[cfg(feature = "pktmon")]
+    pub can_ask_for_admin: bool,
     /// Updates were turned off from the command line
     pub no_update: bool,
     /// Flags for Rune's own tooling, such as `--snap` for headless snapshots
@@ -161,6 +165,16 @@ pub fn run(taps: Vec<Tap>, options: Options) {
 
     let (settings, settings_file) = settings::load();
     let rt = tokio::runtime::Handle::current();
+
+    // Before anything is on screen or the live sync port is open. If the user says no the app goes
+    // on without. Rune's tooling never asks
+    #[cfg(feature = "pktmon")]
+    if settings.start_as_admin && options.can_ask_for_admin && options.ui_args.is_empty() {
+        match crate::elevation::escalate_to_admin() {
+            Ok(()) => return,
+            Err(e) => tracing::warn!(%e, "going on without administrator rights"),
+        }
+    }
 
     // Open where the window was last time. Rune's tooling (snapshots, scripts) draws at its own
     // size, the same on every machine

@@ -147,11 +147,15 @@ impl CaptureSession {
             GamePacket::Connection(ConnectionPacket::HandshakeEstablished { conv_id }) => {
                 info!(conv_id, "detected connection established");
 
-                if cfg!(all(feature = "pcap", windows, not(feature = "pktmon"))) {
-                    info!(
-                        "If the program gets stuck at this point for longer than 10 seconds, please try the pktmon release from https://github.com/IceDynamix/reliquary-archiver/releases/latest"
-                    );
+                // pcap alone misses packets on some machines that pktmon sees
+                #[cfg(all(feature = "pcap", feature = "pktmon"))]
+                if !crate::elevation::is_admin() {
+                    info!("if it gets stuck here for longer than 10 seconds, run the archiver as administrator");
                 }
+                #[cfg(all(feature = "pcap", windows, not(feature = "pktmon")))]
+                info!(
+                    "if it gets stuck here for longer than 10 seconds, run the release from https://github.com/IceDynamix/reliquary-archiver/releases/latest as administrator"
+                );
 
                 events.push(SessionEvent::ConnectionEstablished);
 
