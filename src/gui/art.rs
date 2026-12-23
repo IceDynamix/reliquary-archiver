@@ -103,6 +103,8 @@ pub enum Layer {
     /// A blurred backdrop for the whole screen
     Backdrop,
     Back,
+    /// A second background, over the first: 1317's banner has two
+    Back2,
     /// The character or light cone
     Main,
     /// Before the character. For a light cone, its card's shadow
@@ -120,6 +122,7 @@ impl Layer {
         Some(match name {
             "backdrop" => Layer::Backdrop,
             "bg" => Layer::Back,
+            "bg2" => Layer::Back2,
             "avatar" | "light_cone" => Layer::Main,
             "front" => Layer::Front,
             "front2" => Layer::Front2,
@@ -1213,7 +1216,9 @@ mod tests {
     const MANIFEST: &[u8] = br#"{"game":{"build":"b"},"banners":{"character":{"1511":{"layers":[
             {"layer":"backdrop","file":"characters/1511/backdrop.jxl"},
             {"layer":"avatar","file":"characters/1511/avatar.jxl","canvas":[2048,2048],"rect":[2,191,1958,1715],"canvas_on_screen":[585.8,-161.2,1382.4,1382.4]},
-            {"layer":"tab_selected","file":"characters/1511/tab_selected.jxl"}
+            {"layer":"tab_selected","file":"characters/1511/tab_selected.jxl"},
+            {"layer":"bg2","file":"characters/1511/bg2.jxl","canvas":[2048,2048],"rect":[147,12,1739,1842],"canvas_on_screen":[539.0,-184.0,1290.0,1290.0]},
+            {"layer":"one of a later version","file":"characters/1511/later.jxl"}
         ],"panel":{"fill":{"color":[0.16,0.11,0.41,1],"gradient":{"colors":[[0.75,0.01,0,1],[0.2,0,0,1]],"angle":-110}},
             "fade":{"color":[0.06,0.94,1,1]},
             "pattern":{"color":[0.06,0.04,0.16,0.05],"pattern":"patterns/decopatternpixeleater.jxl","tile":[69.33,61.33]}},
@@ -1349,6 +1354,9 @@ mod tests {
         let banner = &manifest.banners[&1511];
         assert_eq!(banner.layer(Layer::Main).unwrap().rect, [2.0, 191.0, 1958.0, 1715.0]);
         assert!(banner.layer(Layer::Backdrop).unwrap().on_screen.is_none());
+        assert_eq!(banner.layer(Layer::Back2).unwrap().file, "characters/1511/bg2.jxl");
+        // A layer it doesn't know is left out
+        assert_eq!(banner.layers.len(), 4);
         // Without its main layer placed, only a banner's backdrop and tickets are kept
         let cone = &manifest.banners[&23048];
         assert!(!cone.placed());

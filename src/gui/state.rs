@@ -1064,7 +1064,7 @@ impl Ui {
                     let pattern = banner.surface.as_ref().is_some_and(|s| s.pattern.is_some());
                     // A light cone's banner has only the backdrop and the card's shadow
                     let layers: &[Layer] = if banner.placed() {
-                        &[Layer::Backdrop, Layer::Back, Layer::Main, Layer::Front, Layer::Front2]
+                        &[Layer::Backdrop, Layer::Back, Layer::Back2, Layer::Main, Layer::Front, Layer::Front2]
                     } else if light_cone {
                         &[Layer::Backdrop, Layer::Front]
                     } else {
