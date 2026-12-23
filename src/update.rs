@@ -16,17 +16,9 @@ pub fn skip_next_check() {
 
 const REPO_OWNER: &str = "IceDynamix";
 const REPO_NAME: &str = "reliquary-archiver";
-const TARGET: &str = "x64";
-
-fn identifier() -> Option<&'static str> {
-    if cfg!(feature = "pcap") {
-        Some("pcap")
-    } else if cfg!(feature = "pktmon") {
-        Some("pktmon")
-    } else {
-        None
-    }
-}
+/// What a release file's name has to contain to be installed: any exe will do, a release has one
+/// build. Up to 0.20.0 it was "x64" and either "pcap" or "pktmon", whichever was built in
+const TARGET: &str = ".exe";
 
 fn configure_builder() -> self_update::backends::github::UpdateBuilder {
     let mut builder = self_update::backends::github::Update::configure();
@@ -36,9 +28,6 @@ fn configure_builder() -> self_update::backends::github::UpdateBuilder {
         .bin_name(REPO_NAME)
         .target(TARGET)
         .current_version(cargo_crate_version!());
-    if let Some(id) = identifier() {
-        builder.identifier(id);
-    }
     builder
 }
 
@@ -97,10 +86,9 @@ pub fn check_for_update() -> Result<Option<String>, BoxError> {
         .build()?
         .fetch()?;
 
-    let identifier = identifier();
     let current_version = cargo_crate_version!();
 
-    let latest_release = releases.iter().find(|r| r.asset_for(TARGET, identifier).is_some());
+    let latest_release = releases.iter().find(|r| r.asset_for(TARGET, None).is_some());
 
     let latest_release = match latest_release {
         Some(r) => r,
@@ -124,4 +112,33 @@ pub fn spawn_updated_version() -> Result<(), BoxError> {
     command.spawn()?;
 
     std::process::exit(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use self_update::update::{Release, ReleaseAsset};
+
+    use super::*;
+
+    #[test]
+    fn any_exe_in_a_release_is_an_update() {
+        let picked = |names: &[&str]| {
+            let assets = names
+                .iter()
+                .map(|name| ReleaseAsset {
+                    name: name.to_string(),
+                    download_url: String::new(),
+                })
+                .collect();
+            let release = Release {
+                assets,
+                ..Default::default()
+            };
+            release.asset_for(TARGET, None).map(|asset| asset.name)
+        };
+        let exe = Some("reliquary-archiver.exe".to_string());
+        assert_eq!(picked(&["reliquary-archiver-linux-x64", "reliquary-archiver.exe"]), exe);
+        assert!(picked(&["reliquary-archiver-pcap-x64.exe", "reliquary-archiver-pktmon-x64.exe"]).is_some());
+        assert_eq!(picked(&["reliquary-archiver-linux-x64"]), None);
+    }
 }
