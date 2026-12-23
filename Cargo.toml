@@ -32,7 +32,7 @@ rustls = { optional = true, version = "0.23", default-features = false, features
 # Read warp history links, and find them in the game's web cache
 url = { optional = true, version = "2.5" }
 regex = { optional = true, version = "1.11" }
-reliquary = { git = "https://github.com/IceDynamix/reliquary", tag = "v25.0.1", features = [
+reliquary = { git = "https://github.com/IceDynamix/reliquary", tag = "v26.0.0", features = [
     "proto-rqa",
     "proto-auth",
 ] }
@@ -95,7 +95,7 @@ windows-registry = { optional = true, version = "0.6.1" }
 
 [build-dependencies]
 ureq = { version = "2.12.1", features = ["json"] }
-reliquary = { git = "https://github.com/IceDynamix/reliquary", tag = "v25.0.1", features = [
+reliquary = { git = "https://github.com/IceDynamix/reliquary", tag = "v26.0.0", features = [
     "proto-rqa",
     "proto-auth",
 ] }
