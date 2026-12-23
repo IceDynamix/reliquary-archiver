@@ -175,9 +175,9 @@ fn ways_to_capture(s: &Ui, t: &Theme) -> Headline {
             "Set up once",
             // What sets it apart from the other way, when there is one
             if cfg!(feature = "pktmon") {
-                "Npcap is free. With it, Windows won't ask for permission."
+                "With Npcap, the archiver doesn't need admin."
             } else {
-                "Npcap is a free program from npcap.com."
+                "Get the installer from npcap.com."
             },
             pill("install-npcap", "Install Npcap", Pill::Primary).build(t, |s, _| {
                 super::open_url(NPCAP_URL);
