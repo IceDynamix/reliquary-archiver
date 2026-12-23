@@ -1508,7 +1508,7 @@ dependencies = [
  "jni-sys",
  "log",
  "simd_cesu8",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "windows-link 0.100.0",
 ]
 
@@ -2156,9 +2156,9 @@ dependencies = [
 
 [[package]]
 name = "pxfm"
-version = "0.2.2"
+version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f"
+checksum = "ea015e6c901a4b227b5ac92585b059d1720fe90df351638af4557da4823a5aca"
 
 [[package]]
 name = "qoi"
@@ -2207,7 +2207,7 @@ dependencies = [
  "rustc-hash",
  "rustls",
  "socket2",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "tokio",
  "tracing",
  "web-time",
@@ -2230,7 +2230,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "slab",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "tinyvec",
  "tracing",
  "web-time",
@@ -2403,14 +2403,14 @@ dependencies = [
  "reliquary-proc-macro",
  "serde",
  "serde_json",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "tracing",
  "twox-hash",
 ]
 
 [[package]]
 name = "reliquary-archiver"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "async-stream",
  "axum",
@@ -2550,7 +2550,7 @@ version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "353b74f9810d5b085b6c42c9d86a5f0fdb795553235cdd48753b32e3809d18a7"
 dependencies = [
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
 ]
 
 [[package]]
@@ -3820,11 +3820,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.22"
+version = "2.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b7327c14fbbaded77b23f1429185cf047428534ba6ca9f748e5cc2dcafc32ba"
+checksum = "9db61b622b9f55b89547fe01fd3aa62b9a706d134861ddb1756ee1ddab6749e2"
 dependencies = [
- "thiserror-impl 2.0.22",
+ "thiserror-impl 2.0.23",
 ]
 
 [[package]]
@@ -3840,9 +3840,9 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.22"
+version = "2.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b986a5e7f7af45e778b1dfb9aa98546d812c3bb6b7250d58fefc5014e90b8e7b"
+checksum = "647b465dac7ed29b9fc76840e98499e8923b0a8f4c559590c8a5aead4a78422b"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4137,7 +4137,7 @@ dependencies = [
  "log",
  "rand 0.9.5",
  "sha1",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
 ]
 
 [[package]]
