@@ -495,6 +495,22 @@ fn blocking_stream(read: impl FnOnce(&mut dyn FnMut(Packet) -> bool) + Send + 's
     ReceiverStream::new(rx).boxed()
 }
 
+/// Puts a synthetic Ethernet header in front of an IP packet, for sources without a link layer
+/// (mobile broadband modems and some VPNs). `None` if it's neither IPv4 nor IPv6.
+fn frame_ip_packet(packet: &[u8]) -> Option<Vec<u8>> {
+    let ethertype: u16 = match packet.first()? >> 4 {
+        4 => 0x0800,
+        6 => 0x86DD,
+        _ => return None,
+    };
+
+    let mut frame = Vec::with_capacity(14 + packet.len());
+    frame.extend_from_slice(&[0; 12]); // MAC addresses
+    frame.extend_from_slice(&ethertype.to_be_bytes());
+    frame.extend_from_slice(packet);
+    Some(frame)
+}
+
 /// Derives a stable source id from whatever identifies the source, like a device name or a file path
 fn source_id(key: impl std::hash::Hash) -> u64 {
     use std::hash::{DefaultHasher, Hasher};
