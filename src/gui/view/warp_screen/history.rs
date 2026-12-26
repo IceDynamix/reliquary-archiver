@@ -7,7 +7,7 @@
 //! another warp shows that warp's history, and scrolling back up past their top returns to the
 //! page over them.
 
-use rune::{Color, Cx, El, Icon, SurfaceFit, Tx, col, el, row, text};
+use rune::{Color, Cx, El, Icon, SurfaceFit, Tx, col, el, row};
 use rune_kit::{IconButton, IconButtonVariant, PopupItem, PopupList, ScrollBar, ScrollBarStyle, TextInput};
 
 use super::{COUNT, GAP, View, figure, label, outcome_color, outcome_suffix, rise, scrolling};
@@ -16,8 +16,9 @@ use crate::gui::icons;
 use crate::gui::state::{PageScroll, Ui, WarpPage, leave_wheel};
 use crate::gui::theme::{self, Theme};
 use crate::gui::view::format::{ago, clock, grouped, local, percent, utc};
-use crate::gui::view::parts::{Pill, dot_sep, kicker, option_row, pill, rule, submit_on_enter, tab, ticket_on};
+use crate::gui::view::parts::{Pill, dot_sep, kicker, option_row, pill, rule, submit_on_enter, tab, text, ticket_on};
 use crate::gui::view::warps::five_keys;
+use crate::i18n::t;
 use crate::warps::service::{NO_ACCOUNT, Summary};
 use crate::warps::stats::{Correction, Highlight, Outcome, POOL_START, Place};
 
@@ -78,7 +79,7 @@ fn import_uid_field(s: &Ui, t: &Theme, layer: &mut Vec<El>) -> El {
     let open = s.warps.import_list.is_some() && !accounts.is_empty();
     let highlighted = s.warps.import_list.flatten().and_then(|i| accounts.get(i));
     let mut field = TextInput::new(&s.warps.import_uid)
-        .label("Import into UID")
+        .label(crate::i18n::t("Import into UID"))
         .placeholder("UID")
         .auto_complete(rune::AutoComplete::List)
         .active_descendant(highlighted.map(|uid| format!("import-uid-list-option-{uid}")))
@@ -96,7 +97,7 @@ fn import_uid_field(s: &Ui, t: &Theme, layer: &mut Vec<El>) -> El {
         field = field.trailing(
             IconButton::new(chevron)
                 .variant(IconButtonVariant::Ghost)
-                .label("Accounts")
+                .label(crate::i18n::t("Accounts"))
                 .on_press(|s: &mut Ui| s.toggle_import_list())
                 .build(&t.kit)
                 // Open, the button would take a pressed fill, the chevron already says so
@@ -113,7 +114,7 @@ fn import_uid_field(s: &Ui, t: &Theme, layer: &mut Vec<El>) -> El {
         let current = s.import_target();
         PopupList::new("import-uid-list", "import-uid")
             .side(rune::Side::Bottom)
-            .label("Accounts")
+            .label(crate::i18n::t("Accounts"))
             .open(true)
             .width(IMPORT_UID_W)
             // The rows' text lines up with the field's
@@ -229,7 +230,7 @@ fn heading(view: &View, t: &Theme) -> El {
     if stats.played5 > 0 {
         figures.push(figure(
             percent(stats.won5 as f64 / stats.played5 as f64),
-            &format!("won {} of {} 50/50s", stats.won5, stats.played5),
+            &t!("won {won} of {played} 50/50s", won = stats.won5, played = stats.played5),
             t,
         ));
     }
@@ -242,7 +243,7 @@ fn heading(view: &View, t: &Theme) -> El {
                 .w_full()
                 .gap(10.0)
                 .center_y()
-                .child(kicker(&format!("{} warp", label(view.pool)), view.accent))
+                .child(kicker(&t!("{pool} warp", pool = crate::i18n::tr(label(view.pool))), view.accent))
                 .child(dot_sep(t))
                 .child(kicker("History", t.muted))
                 .child(el().grow(1.0))
@@ -261,13 +262,14 @@ fn set_pity_link(view: &View, t: &Theme) -> El {
         .build(t, move |s: &mut Ui, _| s.edit_counters(pool, false))
         .h(28.0)
         .my(-6.0)
-        .help("Set the pity and guarantee from now on, when the history is missing pulls")
+        .help(crate::i18n::t("Set the pity and guarantee from now on, when the history is missing pulls"))
 }
 
 /// A button down to the import and export page from the history's heading. How complete the history is
 /// shows on that page, so the button stays quiet
 fn import_export_link(t: &Theme) -> El {
-    page_link("history-to-import-export", "Import / Export", None, WarpPage::ImportExport, t).help("Import a backup, or export the history")
+    page_link("history-to-import-export", "Import / Export", None, WarpPage::ImportExport, t)
+        .help(crate::i18n::t("Import a backup, or export the history"))
 }
 
 /// A quiet button in a page's heading to the page `to`, no taller than the heading's line
@@ -315,9 +317,9 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
     let live = if five.confirmed {
         ""
     } else {
-        "  ·  seen live, not in the game's history yet"
+        "  ·  实时记录，尚未出现在游戏历史中"
     };
-    let edited = if five.correction.is_some() { "  ·  corrected" } else { "" };
+    let edited = if five.correction.is_some() { "  ·  已修正" } else { "" };
 
     let inner = MEDALLION - 6.0;
     let mut face = el()
@@ -340,7 +342,15 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
         .pb(14.0)
         .gap(5.0)
         .items_center()
-        .help(format!("{name}  ·  pity {}{outcome}  ·  {when}{live}{edited}", five.pity));
+        .help(t!(
+            "{name}  ·  pity {pity}{outcome}  ·  {when}{live}{edited}",
+            name = name,
+            pity = five.pity,
+            outcome = outcome,
+            when = when,
+            live = live,
+            edited = edited
+        ));
     if let Some(row) = five.row {
         let pool = view.pool;
         cell = cell
@@ -396,7 +406,14 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
         // Newest first: what was set after a pull comes above it
         if let Some(set) = set_after {
             let row = pull.row.unwrap_or(POOL_START);
-            rows.push(marker(&format!("set-after-{i}"), &format!("Pity set to {}", describe(set)), pool, row, i == 0, t));
+            rows.push(marker(
+                &format!("set-after-{i}"),
+                &t!("Pity set to {set}", set = describe(set)),
+                pool,
+                row,
+                i == 0,
+                t,
+            ));
         }
         let tint = match pull.rarity {
             5 => outcome_color(*outcome, t),
@@ -424,7 +441,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
                     .min_w(0.0),
             );
         if pull.id.is_none() {
-            line = line.child(super::live_badge(t.warn).help("Not yet in the game's history"));
+            line = line.child(super::live_badge(t.warn).help(crate::i18n::t("Not yet in the game's history")));
         }
         if correction.is_some() {
             line = line.child(edited_mark(t));
@@ -447,7 +464,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
                 .radius(6.0)
                 .hover(t.text.alpha(0.05))
                 .cursor(rune::Cursor::Pointer)
-                .help("Correct its pity or 50/50")
+                .help(crate::i18n::t("Correct its pity or 50/50"))
                 .on_press(move |s: &mut Ui| s.edit_pull(pool, row));
         }
         rows.push(line);
@@ -455,7 +472,14 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
     // At the oldest end: what was carried in, or that it may not be the start
     if stats.recent.len() <= shown {
         if let Some(carried) = &stats.carried_in {
-            rows.push(marker("carried-in", &format!("Before the first pull: {}", describe(carried)), pool, POOL_START, false, t));
+            rows.push(marker(
+                "carried-in",
+                &t!("Before the first pull: {set}", set = describe(carried)),
+                pool,
+                POOL_START,
+                false,
+                t,
+            ));
         } else if stats.starts_unknown {
             rows.push(
                 row()
@@ -501,8 +525,8 @@ fn marker(key: &str, words: &str, pool: crate::warps::Pool, anchor: i64, latest:
     let remove = el()
         .key("remove")
         .role("button")
-        .label("Remove")
-        .help("Remove this correction")
+        .label(crate::i18n::t("Remove"))
+        .help(crate::i18n::t("Remove this correction"))
         .focusable(true)
         .size(22.0, 22.0)
         .radius(11.0)
@@ -542,8 +566,8 @@ fn describe(set: &Correction) -> String {
         parts.push(format!("4★ {pity}"));
     }
     match set.guarantee5 {
-        Some(true) => parts.push("guaranteed".into()),
-        Some(false) => parts.push("50/50".into()),
+        Some(true) => parts.push(t("guaranteed").into()),
+        Some(false) => parts.push(t("50/50").into()),
         None => {}
     }
     parts.join("  ·  ")
@@ -551,7 +575,7 @@ fn describe(set: &Correction) -> String {
 
 /// Marks a pity or outcome the user corrected
 fn edited_mark(t: &Theme) -> El {
-    rune::icon(&icons::EDIT, 11.0).color(t.faint).help("Corrected by hand")
+    rune::icon(&icons::EDIT, 11.0).color(t.faint).help(crate::i18n::t("Corrected by hand"))
 }
 
 /// `content` in a column of the history that [`scrolling`] scrolls itself, with a scroll bar that
@@ -573,18 +597,18 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
     let usable = summary.key.as_ref().is_some_and(|key| key.usable(now));
 
     let key_detail = match &summary.key {
-        Some(key) if key.usable(now) => format!(
-            "Authkey from {}, {} · valid ~24h",
-            origin_label(key.origin),
-            ago(now, key.obtained_at)
+        Some(key) if key.usable(now) => t!(
+            "Authkey from {origin}, {ago} · valid ~24h",
+            origin = origin_label(key.origin),
+            ago = ago(now, key.obtained_at)
         ),
-        Some(_) => "The authkey has expired. Open Warp → View Details in the game for a new one.".to_string(),
-        None => "Open Warp → View Details in the game to sync.".to_string(),
+        Some(_) => crate::i18n::t("The authkey has expired. Open Warp → View Details in the game for a new one.").to_string(),
+        None => crate::i18n::t("Open Warp → View Details in the game to sync.").to_string(),
     };
     let mut detail = col().gap(3.0).child(text(key_detail).font(theme::SMALL).color(t.muted).wrap());
     if let Some(at) = summary.last_sync {
         let at = ago(now, at);
-        detail = detail.child(text(format!("Last synced {at}")).font(theme::SMALL).color(t.faint));
+        detail = detail.child(text(t!("Last synced {at}", at = at)).font(theme::SMALL).color(t.faint));
     }
     if let Some(error) = &summary.last_error {
         detail = detail.child(text(error.clone()).font(theme::SMALL).color(t.bad).wrap());
@@ -595,8 +619,8 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
         .build(t, |s: &mut Ui, _| s.sync_warps());
 
     let link_field = TextInput::new(&s.warps.link_edit)
-        .label("Warp history link")
-        .placeholder("Paste a warp history link")
+        .label(crate::i18n::t("Warp history link"))
+        .placeholder(crate::i18n::t("Paste a warp history link"))
         .on_edit(|s: &mut Ui| &mut s.warps.link_edit)
         .on_key(submit_on_enter(Ui::use_history_link))
         .build(&t.kit)
@@ -620,21 +644,22 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
                 .build(t, |s: &mut Ui, _| s.find_cached_key()),
         );
 
-    let mut completeness = vec![format!(
-        "{} pulls in {} requests",
-        grouped(summary.total),
-        grouped(summary.requests)
+    let mut completeness = vec![t!(
+        "{pulls} pulls in {requests} requests",
+        pulls = grouped(summary.total),
+        requests = grouped(summary.requests)
     )];
     if summary.unconfirmed > 0 {
-        let when = summary.next_look.map_or(String::new(), |at| format!(" (next check {})", clock(at)));
-        completeness.push(format!("{} pending{when}", summary.unconfirmed));
+        let when = summary.next_look.map_or(String::new(), |at| t!(" (next check {time})", time = clock(at)));
+        completeness.push(t!("{n} pending{when}", n = summary.unconfirmed, when = when));
     }
     let gap_note = match summary.missing_requests() {
         Some(0) => Some(("Complete".to_string(), t.good)),
         Some(missing) => Some((
-            format!(
-                "{missing} of {} requests missing. Import a Star Rail Station backup to fill in older pulls.",
-                grouped(summary.request_counter.unwrap_or_default() as usize + 1)
+            t!(
+                "{missing} of {total} requests missing. Import a Star Rail Station backup to fill in older pulls.",
+                missing = missing,
+                total = grouped(summary.request_counter.unwrap_or_default() as usize + 1)
             ),
             t.warn,
         )),
@@ -732,8 +757,8 @@ fn profile_picker(pick: &crate::gui::state::ProfilePick, t: &Theme) -> El {
     let rows = pick.profiles.iter().map(|profile| {
         let latest = profile
             .latest
-            .map_or(String::new(), |at| format!(" · latest {}", utc(at, "%Y-%m-%d")));
-        let fits = if profile.fits { "" } else { " · another account's" };
+            .map_or(String::new(), |at| t!(" · latest {date}", date = utc(at, "%Y-%m-%d")));
+        let fits = if profile.fits { "" } else { crate::i18n::t(" · another account's") };
         let key = profile.key.clone();
         row()
             .key(format!("profile-{}", profile.key))
@@ -747,7 +772,12 @@ fn profile_picker(pick: &crate::gui::state::ProfilePick, t: &Theme) -> El {
                     .gap(2.0)
                     .child(text(profile.name.clone()).font(theme::LABEL).color(t.text).truncate())
                     .child(
-                        text(format!("{} pulls{latest}{fits}", grouped(profile.pulls)))
+                        text(t!(
+                            "{pulls} pulls{latest}{fits}",
+                            pulls = grouped(profile.pulls),
+                            latest = latest,
+                            fits = fits
+                        ))
                             .font(theme::SMALL)
                             .color(if profile.fits { t.muted } else { t.bad }),
                     ),
@@ -767,7 +797,10 @@ fn profile_picker(pick: &crate::gui::state::ProfilePick, t: &Theme) -> El {
             .border(1.0, t.accent_line)
             .child(kicker("Which profile is this account?", t.accent))
             .child(
-                text(format!("Several profiles could match UID {}. Duplicates are skipped.", pick.uid))
+                text(t!(
+                    "Several profiles could match UID {uid}. Duplicates are skipped.",
+                    uid = pick.uid
+                ))
                     .font(theme::SMALL)
                     .color(t.muted)
                     .wrap(),
@@ -785,8 +818,8 @@ fn profile_picker(pick: &crate::gui::state::ProfilePick, t: &Theme) -> El {
 fn origin_label(origin: crate::warps::store::KeyOrigin) -> &'static str {
     use crate::warps::store::KeyOrigin;
     match origin {
-        KeyOrigin::Capture => "the game",
-        KeyOrigin::Cache => "the game's cache",
-        KeyOrigin::Link => "a pasted link",
+        KeyOrigin::Capture => t("the game"),
+        KeyOrigin::Cache => t("the game's cache"),
+        KeyOrigin::Link => t("a pasted link"),
     }
 }

@@ -19,6 +19,10 @@ pub struct Database {
     pub relic_main_affix_config: RelicMainAffixConfigMap,
     pub relic_sub_affix_config: RelicSubAffixConfigMap,
     pub text_map: TextMap,
+    /// The game's text in Simplified Chinese, for the names the warp screen shows when the
+    /// interface speaks Chinese
+    #[cfg(feature = "warps")]
+    pub text_map_chs: TextMap,
 }
 
 pub fn get_database() -> &'static Database {
@@ -57,6 +61,8 @@ impl Database {
             relic_main_affix_config: config!("RelicMainAffixConfig.json"),
             relic_sub_affix_config: config!("RelicSubAffixConfig.json"),
             text_map: config!("TextMapEN.json"),
+            #[cfg(feature = "warps")]
+            text_map_chs: config!("TextMapCHS.json"),
         }
     }
 
@@ -66,18 +72,20 @@ impl Database {
             Some(cfg) => cfg.EquipmentName.lookup(&self.text_map).map(|s| s.to_string()),
             None => self.lookup_avatar_name(item_id),
         }?;
-        // Names carry the game's markup, like "Silver Wolf LV.<unbreak>999</unbreak>"
-        let mut plain = String::with_capacity(name.len());
-        let mut in_tag = false;
-        for c in name.chars() {
-            match c {
-                '<' => in_tag = true,
-                '>' if in_tag => in_tag = false,
-                c if !in_tag => plain.push(c),
-                _ => {}
-            }
-        }
-        Some(plain)
+        Some(without_markup(&name))
+    }
+
+    /// The Simplified Chinese name of a character or light cone that can be pulled from a warp,
+    /// for the window when it speaks Chinese. None when the data doesn't know the item; a
+    /// trailblazer is named 开拓者 rather than the text map's `{NICKNAME}` placeholder
+    #[cfg(feature = "warps")]
+    pub fn warp_item_name_zh(&self, item_id: u32) -> Option<String> {
+        let name = match self.equipment_config.get(&item_id) {
+            Some(cfg) => cfg.EquipmentName.lookup(&self.text_map_chs).map(|s| s.to_string()),
+            None if Self::is_trailblazer(item_id) => Some("开拓者".to_owned()),
+            None => self.avatar_config.get(&item_id)?.AvatarName.lookup(&self.text_map_chs).map(|s| s.to_string()),
+        }?;
+        Some(without_markup(&name))
     }
 
     /// The star rating of a character or light cone that can be pulled from a warp
@@ -111,6 +119,43 @@ impl Database {
         } else {
             let cfg = self.avatar_config.get(&avatar_id)?;
             cfg.AvatarName.lookup(&self.text_map).map(|s| s.to_string())
+        }
+    }
+}
+
+/// A name without the game's markup, like "Silver Wolf LV.<unbreak>999</unbreak>"
+fn without_markup(name: &str) -> String {
+    let mut plain = String::with_capacity(name.len());
+    let mut in_tag = false;
+    for c in name.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' if in_tag => in_tag = false,
+            c if !in_tag => plain.push(c),
+            _ => {}
+        }
+    }
+    plain
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(feature = "warps")]
+    #[test]
+    fn warped_items_have_chinese_names_as_well_as_english() {
+        let db = get_database();
+        assert_eq!(db.warp_item_name(1006).as_deref(), Some("Silver Wolf"));
+        assert_eq!(db.warp_item_name_zh(1006).as_deref(), Some("银狼"));
+        assert_eq!(db.warp_item_name_zh(1003).as_deref(), Some("姬子"));
+        assert_eq!(db.warp_item_name_zh(23000).as_deref(), Some("银河铁道之夜"));
+        // A trailblazer is named rather than showing the text map's `{NICKNAME}` placeholder
+        assert_eq!(db.warp_item_name_zh(8001).as_deref(), Some("开拓者"));
+        // Chinese names lose the game's markup too
+        for id in [1006, 1003, 1506, 23000] {
+            let name = db.warp_item_name_zh(id).unwrap_or_default();
+            assert!(!name.contains('<') && !name.contains('>'), "markup left in {name:?}");
         }
     }
 }

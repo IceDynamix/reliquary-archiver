@@ -11,14 +11,19 @@ use rune_kit::{Kit, PaletteSeed};
 
 use super::settings::Accent;
 
-/// The interface face, and the weights the app uses of it
+/// The interface face, and the weights the app uses of it. Barlow Semi Condensed is a Latin face:
+/// Noto Sans SC (subset to the glyphs the interface uses, OFL licensed) supplies the Chinese
+/// characters and takes over for the weights Barlow doesn't carry
 pub const FONTS: &[&[u8]] = &[
     include_bytes!("../../assets/fonts/BarlowSemiCondensed-Regular.ttf"),
     include_bytes!("../../assets/fonts/BarlowSemiCondensed-Medium.ttf"),
     include_bytes!("../../assets/fonts/BarlowSemiCondensed-SemiBold.ttf"),
+    include_bytes!("../../assets/fonts/NotoSansSC-Regular.ttf"),
+    include_bytes!("../../assets/fonts/NotoSansSC-SemiBold.ttf"),
 ];
-/// Barlow for the interface, the system's monospace font for logs and addresses
-pub const FAMILIES: (&str, &str) = ("Barlow Semi Condensed", "ui-monospace");
+/// Barlow for the interface with Noto Sans SC behind it for what Barlow lacks (Chinese), and the
+/// system's monospace font with the same fallback for logs and addresses
+pub const FAMILIES: (&str, &str) = ("Barlow Semi Condensed, Noto Sans SC", "ui-monospace, Noto Sans SC");
 
 pub struct Theme {
     pub kit: Kit,

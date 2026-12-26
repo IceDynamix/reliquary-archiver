@@ -55,7 +55,7 @@ pub struct Start {
 /// The Save dialog for an export
 pub fn export_dialog() -> FileDialogOptions {
     FileDialogOptions {
-        title: "Save export".into(),
+        title: crate::i18n::t("Save export").into(),
         file_name: Some(
             jiff::ZonedDateTime::now()
                 .strftime("archive_output-%Y-%m-%dT%H-%M-%S.json")
@@ -63,16 +63,16 @@ pub fn export_dialog() -> FileDialogOptions {
         ),
         ..Default::default()
     }
-    .filter("JSON files", &["json"])
+    .filter(crate::i18n::t("JSON files"), &["json"])
 }
 
 /// The Open dialog for a capture file
 pub fn capture_file_dialog() -> FileDialogOptions {
     FileDialogOptions {
-        title: "Open capture file".into(),
+        title: crate::i18n::t("Open capture file").into(),
         ..Default::default()
     }
-    .filter("Packet captures", &Replay::file_extensions())
+    .filter(crate::i18n::t("Packet captures"), &Replay::file_extensions())
 }
 
 impl Services {
@@ -174,7 +174,10 @@ impl Services {
                 s.reading_file = false;
                 s.notify_error(
                     "Can't read that file",
-                    format!("{name} isn't a capture file this version can read"),
+                    crate::i18n::t!(
+                        "{name} isn't a capture file this version can read",
+                        name = name
+                    ),
                     tx,
                 );
             });
@@ -229,7 +232,7 @@ impl Services {
                         app.update(|_, tx| tx.relaunch());
                         return;
                     }
-                    Ok(false) => "The update reported no changes".to_string(),
+                    Ok(false) => crate::i18n::t("The update reported no changes").to_string(),
                     Err(e) => e.to_string(),
                 };
                 error!(%error, "failed to update");
@@ -245,7 +248,7 @@ impl Services {
         #[cfg(not(windows))]
         {
             let _ = enabled;
-            Err("Only available on Windows".into())
+            Err(crate::i18n::t("Only available on Windows").into())
         }
     }
 

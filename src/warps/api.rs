@@ -62,12 +62,22 @@ pub enum ApiError {
 impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ApiError::Expired => write!(f, "the authkey has expired"),
-            ApiError::Rejected(message) => write!(f, "the authkey was refused ({message})"),
-            ApiError::Throttled => write!(f, "the server asks to slow down"),
-            ApiError::Network(message) => write!(f, "couldn't reach the server: {message}"),
-            ApiError::Malformed(message) => write!(f, "the server's answer didn't make sense: {message}"),
-            ApiError::Other(code, message) => write!(f, "the server said {message} ({code})"),
+            ApiError::Expired => f.write_str(crate::i18n::t("the authkey has expired")),
+            ApiError::Rejected(message) => f.write_str(&crate::i18n::t!(
+                "the authkey was refused ({message})",
+                message = message
+            )),
+            ApiError::Throttled => f.write_str(crate::i18n::t("the server asks to slow down")),
+            ApiError::Network(message) => {
+                f.write_str(&crate::i18n::t!("couldn't reach the server: {message}", message = message))
+            }
+            ApiError::Malformed(message) => f.write_str(&crate::i18n::t!(
+                "the server's answer didn't make sense: {message}",
+                message = message
+            )),
+            ApiError::Other(code, message) => {
+                f.write_str(&crate::i18n::t!("the server said {message} ({code})", message = message, code = code))
+            }
         }
     }
 }

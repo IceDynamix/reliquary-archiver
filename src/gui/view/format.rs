@@ -1,5 +1,7 @@
 //! Numbers, times and words as the window writes them
 
+use crate::i18n::t;
+
 /// A whole number with its thousands set apart, 7418 as 7,418
 pub fn grouped(n: impl std::fmt::Display) -> String {
     let digits = n.to_string();
@@ -51,10 +53,10 @@ pub fn utc(at: jiff::Timestamp, format: &str) -> String {
 pub fn ago(now: jiff::Timestamp, then: jiff::Timestamp) -> String {
     let seconds = (now.as_second() - then.as_second()).max(0);
     match seconds {
-        0..60 => "just now".to_string(),
-        60..3600 => format!("{} min ago", seconds / 60),
-        3600..86400 => format!("{} h ago", seconds / 3600),
-        86400..604800 => format!("{} days ago", seconds / 86400),
+        0..60 => t("just now").to_string(),
+        60..3600 => t!("{n} min ago", n = seconds / 60),
+        3600..86400 => t!("{n} h ago", n = seconds / 3600),
+        86400..604800 => t!("{n} days ago", n = seconds / 86400),
         _ => utc(then, "%Y-%m-%d"),
     }
 }

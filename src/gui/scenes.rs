@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use super::settings::{Accent, Anchor, BackgroundFill, ImageFit};
 use super::state::{Account, CaptureError, Funds, Inventory, LiveSync, Notice, Panel, ProfilePick, Roster, Screen, Ui, Update, WarpPage};
 use crate::warps::Pool;
+use crate::i18n::t;
 use crate::warps::service::{KeyState, ProfileChoice, PoolBanner, Summary};
 use crate::warps::stats::{Featured, RateUps, pool_stats};
 
@@ -77,7 +78,7 @@ pub const SCENES: &[Scene] = &[
         s.needs_admin = true;
     }),
     ("sync-failed", |s| {
-        s.sync = LiveSync::Failed("Address already in use".into());
+        s.sync = LiveSync::Failed(t("Address already in use").into());
     }),
     ("update", |s| {
         running(s, 0);
@@ -100,7 +101,10 @@ pub const SCENES: &[Scene] = &[
         s.has_tray = true;
         s.panel = Some(Panel::Settings);
         s.port.edit.replace_text("80");
-        s.port.error = Some("Port 80 is in use. Close other copies or choose another port.".into());
+        s.port.error = Some(t!(
+            "Port {port} is in use. Close other copies or choose another port.",
+            port = 80
+        ));
     }),
     ("logs", |s| {
         running(s, 0);
@@ -248,7 +252,11 @@ pub const SCENES: &[Scene] = &[
     ("warps-syncing", |s| {
         linked(s);
         warps(s, false);
-        s.warps.busy = Some("Syncing Character warps… 120".into());
+        s.warps.busy = Some(t!(
+            "Syncing {label} warps… {done}",
+            label = t("Character"),
+            done = 120
+        ));
     }),
     ("warp-screen", |s| warp_screen(s, WarpPage::Banner)),
     // The warps popover, with shards switched off

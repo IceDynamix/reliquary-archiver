@@ -22,10 +22,20 @@ pub enum RegistryError {
 impl fmt::Display for RegistryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::OpenKey(e) => write!(f, "Couldn't open the startup programs list: {e}"),
-            Self::ExePath(e) => write!(f, "Couldn't find where the app is: {e}"),
-            Self::Add(e) => write!(f, "Couldn't add the app to the startup programs: {e}"),
-            Self::Remove(e) => write!(f, "Couldn't remove the app from the startup programs: {e}"),
+            Self::OpenKey(e) => f.write_str(&crate::i18n::t!("Couldn't open the startup programs list: {error}", error = e)),
+            Self::ExePath(e) => f.write_str(&crate::i18n::t!("Couldn't find where the app is: {error}", error = e)),
+            Self::Add(e) => {
+                f.write_str(&crate::i18n::t!(
+                    "Couldn't add the app to the startup programs: {error}",
+                    error = e
+                ))
+            }
+            Self::Remove(e) => {
+                f.write_str(&crate::i18n::t!(
+                    "Couldn't remove the app from the startup programs: {error}",
+                    error = e
+                ))
+            }
         }
     }
 }

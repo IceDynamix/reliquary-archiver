@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use super::api::ApiError;
+use crate::i18n::t;
 
 /// Something the warp service did, or couldn't do, that the user should hear about
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,31 +84,31 @@ impl Notice {
 
     pub fn title(&self) -> &'static str {
         match self {
-            Notice::NoCachedKey(_) => "No authkey found",
-            Notice::NotAHistoryLink => "That isn't a warp history link",
-            Notice::NoWarps => "No warps on this account",
-            Notice::KeyExpired => "The authkey has expired",
-            Notice::KeyFailed(_) => "The authkey didn't work",
-            Notice::KeySaveFailed(_) => "Couldn't save the authkey",
-            Notice::NoKeyToSync => "No authkey to sync with",
-            Notice::KeyOfAnotherAccount { .. } => "That authkey belongs to another account",
-            Notice::KeyRefused(_) => "The authkey was refused",
-            Notice::SyncFailed { .. } => "Couldn't sync warps",
-            Notice::Synced { .. } => "Warps synced",
-            Notice::KeepFailed(_) => "Couldn't save the synced warps",
-            Notice::BackupEmpty => "The backup has no warps in it",
-            Notice::Unreadable { .. } | Notice::NotAHistory(_) => "Couldn't import that file",
-            Notice::ProfileOfAnotherAccount { .. } => "That profile is another account's",
-            Notice::SrsImported { .. } => "Imported from Star Rail Station",
-            Notice::SrsImportFailed(_) => "Couldn't import the backup",
-            Notice::ExportUnreadable(_) => "Couldn't read the warps to export",
-            Notice::Exported { .. } => "Exported the warp history",
-            Notice::ExportFailed { .. } => "Couldn't write the CSV",
-            Notice::NoPullsWithIds => "The file has no warps with ids in it",
-            Notice::PullsOfAnotherAccount { .. } => "Those are another account's warps",
-            Notice::CsvImported { .. } => "Imported the warp history",
-            Notice::CsvImportFailed(_) => "Couldn't import the CSV",
-            Notice::CorrectionFailed(_) => "Couldn't save the change",
+            Notice::NoCachedKey(_) => t("No authkey found"),
+            Notice::NotAHistoryLink => t("That isn't a warp history link"),
+            Notice::NoWarps => t("No warps on this account"),
+            Notice::KeyExpired => t("The authkey has expired"),
+            Notice::KeyFailed(_) => t("The authkey didn't work"),
+            Notice::KeySaveFailed(_) => t("Couldn't save the authkey"),
+            Notice::NoKeyToSync => t("No authkey to sync with"),
+            Notice::KeyOfAnotherAccount { .. } => t("That authkey belongs to another account"),
+            Notice::KeyRefused(_) => t("The authkey was refused"),
+            Notice::SyncFailed { .. } => t("Couldn't sync warps"),
+            Notice::Synced { .. } => t("Warps synced"),
+            Notice::KeepFailed(_) => t("Couldn't save the synced warps"),
+            Notice::BackupEmpty => t("The backup has no warps in it"),
+            Notice::Unreadable { .. } | Notice::NotAHistory(_) => t("Couldn't import that file"),
+            Notice::ProfileOfAnotherAccount { .. } => t("That profile is another account's"),
+            Notice::SrsImported { .. } => t("Imported from Star Rail Station"),
+            Notice::SrsImportFailed(_) => t("Couldn't import the backup"),
+            Notice::ExportUnreadable(_) => t("Couldn't read the warps to export"),
+            Notice::Exported { .. } => t("Exported the warp history"),
+            Notice::ExportFailed { .. } => t("Couldn't write the CSV"),
+            Notice::NoPullsWithIds => t("The file has no warps with ids in it"),
+            Notice::PullsOfAnotherAccount { .. } => t("Those are another account's warps"),
+            Notice::CsvImported { .. } => t("Imported the warp history"),
+            Notice::CsvImportFailed(_) => t("Couldn't import the CSV"),
+            Notice::CorrectionFailed(_) => t("Couldn't save the change"),
         }
     }
 
@@ -115,30 +116,34 @@ impl Notice {
         Some(match self {
             Notice::NoWarps | Notice::BackupEmpty | Notice::NoPullsWithIds => return None,
             Notice::NoCachedKey(why) => why.clone(),
-            Notice::NotAHistoryLink => "It needs to have an authkey in it".into(),
-            Notice::KeyExpired => NEW_KEY_HINT.into(),
+            Notice::NotAHistoryLink => t("It needs to have an authkey in it").into(),
+            Notice::KeyExpired => t(NEW_KEY_HINT).into(),
             Notice::KeyFailed(error) | Notice::KeyRefused(error) => error.to_string(),
-            Notice::NoKeyToSync => "Open Warp → View Details in the game while the archiver runs".into(),
-            Notice::KeyOfAnotherAccount { other } => format!("It belongs to UID {other}"),
+            Notice::NoKeyToSync => t("Open Warp → View Details in the game while the archiver runs").into(),
+            Notice::KeyOfAnotherAccount { other } => t!("It belongs to UID {other}", other = other),
             Notice::SyncFailed { error, retrying: true } => {
-                format!("{error}. What synced so far is saved, the rest is tried again in a few minutes.")
+                t!(
+                    "{error}. What synced so far is saved, the rest is tried again in a few minutes.",
+                    error = error
+                )
             }
             Notice::SyncFailed { error, retrying: false } => error.to_string(),
             Notice::Synced { added, confirmed, waiting } => {
                 let mut parts = Vec::new();
                 if *added > 0 {
-                    parts.push(format!("{added} new pulls"));
+                    parts.push(t!("{n} new pulls", n = added));
                 }
                 if *confirmed > 0 {
-                    parts.push(format!("{confirmed} live pulls confirmed"));
+                    parts.push(t!("{n} live pulls confirmed", n = confirmed));
                 }
                 if *waiting > 0 {
-                    parts.push(format!("{waiting} still waiting for the history"));
+                    parts.push(t!("{n} still waiting for the history", n = waiting));
                 }
                 if parts.is_empty() {
-                    "Already up to date".to_string()
+                    t("Already up to date").to_string()
                 } else {
-                    parts.join(", ")
+                    let separator = if crate::i18n::current() == crate::i18n::Language::Chinese { "，" } else { ", " };
+                    parts.join(separator)
                 }
             }
             Notice::KeySaveFailed(error)
@@ -151,15 +156,26 @@ impl Notice {
                 format!("{}: {error}", path.display())
             }
             Notice::Unreadable { path: None, error } => error.clone(),
-            Notice::ProfileOfAnotherAccount { uid } => format!("Pull IDs don't match UID {uid}"),
-            Notice::SrsImported { new, known } => format!("{new} new pulls, {known} already saved"),
-            Notice::Exported { pulls, path } => format!("{pulls} pulls to {}", path.display()),
-            Notice::NotAHistory(error) => format!("It isn't a warp history: {error}"),
-            Notice::PullsOfAnotherAccount { pull, uid } => format!("Pull {pull} doesn't match UID {uid}"),
+            Notice::ProfileOfAnotherAccount { uid } => {
+                t!("Pull IDs don't match UID {uid}", uid = uid)
+            }
+            Notice::SrsImported { new, known } => {
+                t!("{new} new pulls, {known} already saved", new = new, known = known)
+            }
+            Notice::Exported { pulls, path } => {
+                t!("{pulls} pulls to {path}", pulls = pulls, path = path.display())
+            }
+            Notice::NotAHistory(error) => t!("It isn't a warp history: {error}", error = error),
+            Notice::PullsOfAnotherAccount { pull, uid } => {
+                t!("Pull {pull} doesn't match UID {uid}", pull = pull, uid = uid)
+            }
             Notice::CsvImported { new, known, without_id } => {
-                let mut detail = format!("{new} new pulls, {known} already saved");
+                let mut detail = t!("{new} new pulls, {known} already saved", new = new, known = known);
                 if *without_id > 0 {
-                    detail.push_str(&format!(", {without_id} without an id skipped (the game's history fills those in)"));
+                    detail.push_str(&t!(
+                        ", {n} without an id skipped (the game's history fills those in)",
+                        n = without_id
+                    ));
                 }
                 detail
             }

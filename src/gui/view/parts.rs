@@ -6,11 +6,22 @@
 //! than outlines, a line offset outside a panel for an accent, neutral chrome with one accent
 //! color, gold for progress, sentence case.
 
-use rune::{Color, Cx, El, Icon, LineCap, Path, Shape, Tx, col, el, icon, row, text};
+use rune::{Color, Cx, El, Icon, LineCap, Path, Shape, Tx, col, el, icon, row};
 
 use super::format::sentence;
 use crate::gui::state::Ui;
 use crate::gui::theme::{self, Theme};
+
+/// Text as the window shows it: `rune::text` with the string translated when the interface speaks
+/// Chinese and the catalog knows it. Everything the window draws goes through here, so a static
+/// label is translated in one place instead of at every call site
+pub fn text(content: impl rune::IntoTextStr) -> El {
+    let content = content.into_text_str();
+    match crate::i18n::lookup(&content) {
+        Some(chinese) => rune::text(chinese),
+        None => rune::text(content),
+    }
+}
 
 /// The corners of the card that leads its screen: sharp at the top left and bottom right,
 /// generous at the other two, as the game rounds its big panels. Kept to one card a screen so it
@@ -266,6 +277,8 @@ impl PillButton<'_> {
             Pill::Secondary => (wash(t), t.text, t.text.alpha(0.06)),
             Pill::Quiet => (Color::TRANSPARENT, t.accent, t.accent.alpha(0.1)),
         };
+        let label = crate::i18n::tr(label);
+        let label = label.as_ref();
         let mut pill = row()
             .key(key)
             .role("button")
@@ -319,6 +332,8 @@ pub fn submit_on_enter(submit: fn(&mut Ui)) -> impl Fn(&mut Ui, &rune::KeyEvent,
 
 /// A round icon button
 pub fn ring_button(key: &str, glyph: &'static Icon, name: &str, active: bool, t: &Theme, on_press: impl Fn(&mut Ui) + 'static) -> El {
+    let name = crate::i18n::tr(name);
+    let name = name.as_ref();
     el().key(key)
         .role("button")
         .label(name)
@@ -337,6 +352,8 @@ pub fn ring_button(key: &str, glyph: &'static Icon, name: &str, active: bool, t:
 
 /// A small entrance: an icon, a label and a chevron in a pill, like the game's side entries
 pub fn entry(key: &str, glyph: &'static Icon, label: &str, t: &Theme) -> El {
+    let label = crate::i18n::tr(label);
+    let label = label.as_ref();
     row()
         .key(key)
         .role("button")
@@ -608,6 +625,8 @@ pub struct Sheet {
 /// beside it
 pub fn sheet(sheet: Sheet, body: El, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
     let Sheet { key, title, width, close } = sheet;
+    let title = crate::i18n::tr(title);
+    let title = title.as_ref();
     let header = row()
         .w_full()
         .px(22.0)

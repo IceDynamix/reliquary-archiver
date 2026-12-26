@@ -1,13 +1,14 @@
 //! The logs sheet, for when something goes wrong: the latest lines, how much detail to log, and
 //! the whole log to copy or save for a bug report.
 
-use rune::{Cx, El, ScrollSpec, Span, Tx, col, rich, row, text};
+use rune::{Cx, El, ScrollSpec, Span, Tx, col, rich, row};
 use rune_kit::SegmentedControl;
 use tracing::level_filters::LevelFilter;
 
-use super::parts::{Pill, Sheet, kicker, pill, sheet};
+use super::parts::{Pill, Sheet, kicker, pill, sheet, text};
 use crate::gui::state::{LOG_TAIL, Panel, Ui};
 use crate::gui::theme::{self, Theme};
+use crate::i18n::t;
 
 const LEVELS: [(LevelFilter, &str); 3] = [
     (LevelFilter::INFO, "Info"),
@@ -19,7 +20,7 @@ pub fn dialog(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
     if s.panel != Some(Panel::Logs) {
         return;
     }
-    let labels = LEVELS.map(|(_, label)| label);
+    let labels: Vec<String> = LEVELS.iter().map(|(_, label)| crate::i18n::tr(label).into_owned()).collect();
     let level = LEVELS.iter().position(|(level, _)| *level == s.log_level);
 
     let controls = row()
@@ -31,7 +32,7 @@ pub fn dialog(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
         .child(kicker("Detail", t.muted))
         .child(
             SegmentedControl::new(&labels, level)
-                .label("Detail")
+                .label(crate::i18n::t("Detail"))
                 .fit()
                 .on_pick(|s: &mut Ui, i, _| s.set_log_level(LEVELS[i].0))
                 .build(&t.kit)
@@ -63,7 +64,10 @@ pub fn dialog(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
         .child(controls)
         .child(log)
         .child(
-            text(format!("Last {LOG_TAIL} lines. Copy or save the full log for bug reports."))
+            text(t!(
+                "Last {lines} lines. Copy or save the full log for bug reports.",
+                lines = LOG_TAIL
+            ))
                 .font(theme::SMALL)
                 .color(t.faint)
                 .wrap(),

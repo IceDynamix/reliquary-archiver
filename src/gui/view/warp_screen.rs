@@ -20,14 +20,14 @@
 
 use rune::{
     Color, Cx, Easing, Edge, El, LoopSpec, Spring, SpringPair, Stagger, StaggerFrom, SurfaceFit, TextStyle, Transition, Tx, col, el, icon,
-    row, text,
+    row,
 };
 
 pub use self::edits::dialogs;
 use self::framing::{MainLayer, art_transform};
 use super::format::{grouped, local, percent};
 use super::parts::{
-    PILL_HEIGHT, Pill, check_medallion, chip, kicker, lead_ticket_on, medallion, perforation, pill, ring_button, rule, status_dot, tab, track_link,
+    PILL_HEIGHT, Pill, check_medallion, chip, kicker, lead_ticket_on, medallion, perforation, pill, ring_button, rule, status_dot, tab, text, track_link,
 };
 use super::warps::{SyncStatus, five_keys};
 use rune_kit::{ControlSize, Placement, Popover, Switch};
@@ -37,6 +37,7 @@ use crate::gui::icons;
 use crate::gui::settings::WarpFunds;
 use crate::gui::state::{Funds, PageScroll, Roster, Ui, WarpPage, snap_wheel, turn_page};
 use crate::gui::theme::{self, Theme};
+use crate::i18n::t;
 use crate::warps::odds::{self, Rates};
 use crate::warps::service::{PoolBanner, Summary};
 use crate::warps::stats::{Highlight, Outcome, PoolStats};
@@ -207,16 +208,16 @@ fn outcome_color(outcome: Outcome, t: &Theme) -> Color {
 /// How a 5 star's 50/50 went, when there's something to say
 fn outcome_words(outcome: Outcome) -> Option<&'static str> {
     match outcome {
-        Outcome::Won => Some("won the 50/50"),
-        Outcome::Guaranteed => Some("guaranteed"),
-        Outcome::Lost => Some("lost the 50/50"),
+        Outcome::Won => Some(t("won the 50/50")),
+        Outcome::Guaranteed => Some(t("guaranteed")),
+        Outcome::Lost => Some(t("lost the 50/50")),
         Outcome::Unknown | Outcome::None => None,
     }
 }
 
 /// [`outcome_words`] to follow a 5 star's pity: `, won the 50/50`, or nothing
 fn outcome_suffix(outcome: Outcome) -> String {
-    outcome_words(outcome).map_or(String::new(), |words| format!(", {words}"))
+    outcome_words(outcome).map_or(String::new(), |words| t!(", {words}", words = words))
 }
 
 /// Everything the screen shows of one pool
@@ -271,7 +272,7 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
 
     let Some(summary) = s.warps_summary() else {
         let message = match (&s.warps.unavailable, s.warps_uid()) {
-            (Some(error), _) => format!("The warp database couldn't be opened: {error}"),
+            (Some(error), _) => t!("The warp database couldn't be opened: {error}", error = error),
             (None, None) => "Reading the banners…".to_string(),
             (None, Some(_)) => "Reading your warps…".to_string(),
         };
@@ -732,11 +733,16 @@ fn rail(s: &Ui, summary: &Summary, selected: Pool, fit: Fit, t: &Theme) -> El {
         row()
             .key(format!("rail-{}", pool.gacha_type()))
             .role("tab")
-            .label(label(pool))
+            .label(crate::i18n::t(label(pool)))
             .help(if stats.finished() {
-                format!("{} warp, finished", label(pool))
+                t!("{pool} warp, finished", pool = crate::i18n::t(label(pool)))
             } else {
-                format!("{} warp, pity {} of {}", label(pool), stats.pity5, pool.hard_pity())
+                t!(
+                    "{pool} warp, pity {pity} of {hard}",
+                    pool = crate::i18n::t(label(pool)),
+                    pity = stats.pity5,
+                    hard = pool.hard_pity()
+                )
             })
             .focusable(true)
             .cursor(rune::Cursor::Pointer)
@@ -1005,7 +1011,7 @@ fn budget_chip(s: &Ui, pool: Pool, funds: Funds, t: &Theme, layer: &mut Vec<El>)
     let pill = chip(t)
         .key("warp-budget")
         .role("button")
-        .label("Warps")
+        .label(crate::i18n::t("Warps"))
         .pl(8.0)
         .pr(14.0)
         .gap(6.0)
@@ -1019,7 +1025,7 @@ fn budget_chip(s: &Ui, pool: Pool, funds: Funds, t: &Theme, layer: &mut Vec<El>)
 
     let fund = |key: &'static str, id: u32, name: &'static str, amount: u32, on: bool, flip: fn(&mut WarpFunds)| {
         let switch = Switch::new(on)
-            .label(name)
+            .label(crate::i18n::t(name))
             .hide_label()
             .control_size(ControlSize::Small)
             .on_toggle(move |s: &mut Ui| flip(&mut s.settings.warp_funds))
@@ -1058,11 +1064,11 @@ fn budget_chip(s: &Ui, pool: Pool, funds: Funds, t: &Theme, layer: &mut Vec<El>)
                 .w_full()
                 .center_y()
                 .child(text("Total").font(theme::BODY).color(t.muted).grow(1.0))
-                .child(text(format!("{} warps", grouped(budget.warps))).font(theme::BODY).color(t.text)),
+                .child(text(t!("{n} warps", n = grouped(budget.warps))).font(theme::BODY).color(t.text)),
         );
     Popover::new("warp-funds")
         .trigger(pill)
-        .title("Warps")
+        .title(crate::i18n::t("Warps"))
         .open(s.warps.funds_open)
         .placement(Placement::BottomEnd)
         .on_close(|s: &mut Ui| s.warps.funds_open = false)
@@ -1078,7 +1084,7 @@ fn account_chip(s: &Ui, t: &Theme, layer: &mut Vec<El>) -> El {
     let mut sync = row()
         .key("warp-status")
         .role("button")
-        .label("Sync")
+        .label(crate::i18n::t("Sync"))
         .h_full()
         .center_y()
         .gap(8.0)
@@ -1087,7 +1093,7 @@ fn account_chip(s: &Ui, t: &Theme, layer: &mut Vec<El>) -> El {
         .focusable(true)
         .cursor(rune::Cursor::Pointer)
         .hover(t.text.alpha(0.06))
-        .help(format!("{}. Press to sync", status.long()))
+        .help(t!("{status}. Press to sync", status = status.long()))
         .on_press(|s: &mut Ui| s.sync_warps())
         .child(status_dot(status.tone().ink(t), s.warps.busy.is_some(), 8.0, t))
         .child(text(status.short()).font(theme::SMALL).color(t.muted).truncate().max_w(170.0));
@@ -1147,7 +1153,7 @@ fn banner_card(s: &Ui, view: &View, running: &[&PoolBanner], width: f32, cx: &Cx
                 .pt(12.0)
                 .pb(16.0)
                 .cursor(rune::Cursor::Pointer)
-                .help("The whole history")
+                .help(crate::i18n::t("The whole history"))
                 .on_press(|s: &mut Ui| turn_page(s)),
         );
     rise(card, 0.05)
@@ -1202,7 +1208,7 @@ fn banner_line(s: &Ui, view: &View, running: &[&PoolBanner], t: &Theme) -> El {
         None if view.pool.has_rate_up() => ("No rate-up banner seen yet".into(), None),
         None => match view.pool {
             Pool::Standard => ("Every standard 5-star".into(), None),
-            _ => (format!("{} warp", label(view.pool)), None),
+            _ => (t!("{pool} warp", pool = crate::i18n::tr(label(view.pool))), None),
         },
     };
     let mut top = row()
@@ -1271,7 +1277,7 @@ fn finished_block(view: &View, t: &Theme) -> El {
                 .pb(10.0)
                 .gap(8.0)
                 .child(big_pill("Finished", t.gold))
-                .child(text(format!("of {total} warps")).font(theme::LABEL).color(t.muted)),
+                .child(text(t!("of {total} warps", total = total)).font(theme::LABEL).color(t.muted)),
         )
 }
 
@@ -1310,7 +1316,7 @@ fn pity_block(view: &View, cx: &Cx<Ui>, t: &Theme) -> El {
                 .pb(10.0)
                 .gap(8.0)
                 .children(state.map(|(words, tint)| big_pill(words, tint)))
-                .child(text(format!("of {} pity", rates.hard)).font(theme::LABEL).color(t.muted)),
+                .child(text(t!("of {hard} pity", hard = rates.hard)).font(theme::LABEL).color(t.muted)),
         );
 
     // The meter: gold for the warps spent, faintly gold through soft pity. No knob at the pity, so
@@ -1350,26 +1356,30 @@ fn pity_block(view: &View, cx: &Cx<Ui>, t: &Theme) -> El {
             )
             .child(tick(w - 2.0, t.muted))
             .child(label(0.0, "0".into(), t.faint))
-            .child(label(w - 80.0, format!("Hard {}", rates.hard), t.muted).justify_end());
+            .child(label(w - 80.0, t!("Hard {hard}", hard = rates.hard), t.muted).justify_end());
         if let Some(from) = soft_pity {
             let ink = if in_soft { gold } else { t.muted };
             // Centered on its tick, or as near as the hard pity's label leaves room for
             let x = (w * soft).min(w - 64.0);
             meter = meter
                 .child(tick(w * soft, ink))
-                .child(label(x - 40.0, format!("Soft {from}"), ink).justify_center());
+                .child(label(x - 40.0, t!("Soft {from}", from = from), ink).justify_center());
         }
     }
 
     let to_hard = rates.hard.saturating_sub(stats.pity5);
     let left = match soft_pity {
-        Some(_) if in_soft => "In soft pity".to_string(),
-        Some(from) => format!("{} to soft pity, {to_hard} to hard pity", from - 1 - stats.pity5),
-        None => format!("{to_hard} to hard pity"),
+        Some(_) if in_soft => crate::i18n::t("In soft pity").to_string(),
+        Some(from) => t!(
+            "{left} to soft pity, {to_hard} to hard pity",
+            left = from - 1 - stats.pity5,
+            to_hard = to_hard
+        ),
+        None => t!("{to_hard} to hard pity", to_hard = to_hard),
     };
     let four = match stats.guarantee4 {
-        Some(true) => "  ·  next 4-star featured",
-        Some(false) => "  ·  next 4-star a 50/50",
+        Some(true) => crate::i18n::t("  ·  next 4-star featured"),
+        Some(false) => crate::i18n::t("  ·  next 4-star a 50/50"),
         None => "",
     };
     col()
@@ -1379,9 +1389,11 @@ fn pity_block(view: &View, cx: &Cx<Ui>, t: &Theme) -> El {
         .child(number)
         .child(meter.mt(6.0))
         .child(
-            text(format!(
-                "{left}  ·  4-star within {}{four}",
-                FOUR_STAR_PITY.saturating_sub(stats.pity4).max(1)
+            text(t!(
+                "{left}  ·  4-star within {within}{four}",
+                left = left,
+                within = FOUR_STAR_PITY.saturating_sub(stats.pity4).max(1),
+                four = four
             ))
             .font(theme::SMALL)
             .color(t.faint)
@@ -1408,16 +1420,16 @@ fn odds_row(view: &View, t: &Theme) -> El {
             if let Some(featured) = &featured {
                 let name = view
                     .featured
-                    .map_or("the featured one".to_string(), |(item, _)| view.summary.name(item));
+                    .map_or(crate::i18n::t("the featured one").to_string(), |(item, _)| view.summary.name(item));
                 // A long name gives way, so the figure after it stays on the card
                 figures.push(figure(percent(odds::within(featured, budget.warps)), &name, t).shrink());
             }
             let note = if budget.warps >= worst {
-                "covered".to_string()
+                crate::i18n::t("covered").to_string()
             } else {
-                format!("{} short", grouped(worst - budget.warps))
+                t!("{n} short", n = grouped(worst - budget.warps))
             };
-            figures.push(figure(grouped(worst), &format!("at most, {note}"), t));
+            figures.push(figure(grouped(worst), &t!("at most, {note}", note = note), t));
         }
         None => {
             figures.push(figure(format!("~{:.0}", odds::expected(&five)), "to a 5-star", t));
@@ -1506,8 +1518,12 @@ fn targets(view: &View, t: &Theme) -> Option<El> {
                 .gap(6.0)
                 .items_center()
                 .help(match next {
-                    Some(i) => format!("{}: about {:.0} warps on average", level(copy), odds::expected(&costs[i])),
-                    None if copy <= have => format!("{}: owned", level(copy)),
+                    Some(i) => t!(
+                        "{level}: about {n} warps on average",
+                        level = level(copy),
+                        n = format!("{:.0}", odds::expected(&costs[i]))
+                    ),
+                    None if copy <= have => t!("{level}: owned", level = level(copy)),
                     None => level(copy),
                 })
                 .child(mark)
@@ -1515,10 +1531,10 @@ fn targets(view: &View, t: &Theme) -> Option<El> {
         );
     }
     let owned_words = match owned {
-        Some(0) => "Not owned yet".to_string(),
-        Some(c) if c >= most => format!("{} maxed", level(c)),
-        Some(c) => format!("You have {}", level(c)),
-        None => "Log in to see owned copies".to_string(),
+        Some(0) => crate::i18n::t("Not owned yet").to_string(),
+        Some(c) if c >= most => t!("{level} maxed", level = level(c)),
+        Some(c) => t!("You have {level}", level = level(c)),
+        None => crate::i18n::t("Log in to see owned copies").to_string(),
     };
     Some(
         col()
@@ -1541,12 +1557,16 @@ fn name_tags(view: &View, item: u32, t: &Theme) -> El {
         "Featured 5-star".to_string()
     } else {
         view.stats.fives.first().map_or("5-star".into(), |f| {
-            format!("Latest 5-star  ·  pity {}{}", f.pity, outcome_suffix(f.outcome))
+            t!(
+                "Latest 5-star  ·  pity {pity}{outcome}",
+                pity = f.pity,
+                outcome = outcome_suffix(f.outcome)
+            )
         })
     };
     let owned = view.roster.map(|r| r.copies(item)).map(|c| match c {
         0 => "Not owned".to_string(),
-        c => format!("Owned  ·  {}", view.pool.copy_level(c)),
+        c => t!("Owned  ·  {level}", level = view.pool.copy_level(c)),
     });
     // Plain strips of color for the name and the tags under it, so they read over the art
     let strip = |content: El, tint: Color| row().min_h(26.0).px(12.0).center_y().fill(tint).child(content);
@@ -1598,10 +1618,12 @@ fn history_strip(view: &View, width: f32, t: &Theme) -> El {
             .w(bar_w)
             .h(4.0 + (tall - 4.0) * (five.pity as f32 / hard).min(1.0))
             .fill(outcome_color(five.outcome, t).alpha(if five.confirmed { 0.78 } else { 0.4 }))
-            .help(format!(
-                "{}  ·  pity {}{outcome}  ·  {when}",
-                view.summary.name(five.item_id),
-                five.pity
+            .help(t!(
+                "{name}  ·  pity {pity}{outcome}  ·  {when}",
+                name = view.summary.name(five.item_id),
+                pity = five.pity,
+                outcome = outcome,
+                when = when
             ))
             .transition(
                 Transition::offset(0.0, 10.0)
@@ -1613,15 +1635,15 @@ fn history_strip(view: &View, width: f32, t: &Theme) -> El {
 
     let mut summary_words = Vec::new();
     if let Some(avg) = stats.avg_pity5 {
-        summary_words.push(format!("avg {avg:.0}"));
+        summary_words.push(t!("avg {avg}", avg = format!("{avg:.0}")));
     }
     if stats.played5 > 0 {
-        summary_words.push(format!("won {} of {}", stats.won5, stats.played5));
+        summary_words.push(t!("won {won} of {played}", won = stats.won5, played = stats.played5));
     }
-    summary_words.push(format!("{} warps", grouped(stats.total)));
+    summary_words.push(t!("{n} warps", n = grouped(stats.total)));
     let summary_words: Vec<String> = std::iter::once(match stats.count5 {
-        1 => "1 5-star".to_string(),
-        n => format!("{n} 5-stars"),
+        1 => crate::i18n::t("1 5-star").to_string(),
+        n => t!("{n} 5-stars", n = n),
     })
     .chain(summary_words)
     .collect();
@@ -1682,20 +1704,24 @@ fn session_row(s: &Ui, view: &View, t: &Theme) -> Option<El> {
     for recent in view.summary.session(s.warps.session_start) {
         warps += 1;
         if recent.pull.rarity == 5 {
-            fives.push_str(&format!("  ·  {} at {}", view.summary.name(recent.pull.item_id), recent.pity));
+            fives.push_str(&t!(
+                "  ·  {name} at {pity}",
+                name = view.summary.name(recent.pull.item_id),
+                pity = recent.pity
+            ));
             if let Some(words) = outcome_words(recent.outcome) {
-                fives.push_str(&format!(" ({words})"));
+                fives.push_str(&t!(" ({words})", words = words));
             }
         }
     }
     if warps == 0 {
         return None;
     }
-    let words = format!(
-        "This session  ·  {} warp{}{fives}",
-        grouped(warps),
-        if warps == 1 { "" } else { "s" }
-    );
+    let words = if warps == 1 {
+        t!("This session  ·  {n} warp{extras}", n = grouped(warps), extras = fives)
+    } else {
+        t!("This session  ·  {n} warps{extras}", n = grouped(warps), extras = fives)
+    };
     let waiting = view.summary.unconfirmed;
     Some(rise(
         row()
@@ -1706,7 +1732,7 @@ fn session_row(s: &Ui, view: &View, t: &Theme) -> Option<El> {
             .child(live_badge(view.accent))
             .child(text(words).font(theme::SMALL).color(t.text).truncate().grow(1.0).min_w(0.0))
             .children((waiting > 0).then(|| {
-                text(format!("{waiting} waiting for the game's history"))
+                text(t!("{waiting} waiting for the game's history", waiting = waiting))
                     .font(theme::SMALL)
                     .color(t.faint)
             })),
@@ -1730,12 +1756,17 @@ pub(super) fn live_badge(tint: Color) -> El {
 fn ends(end: jiff::Timestamp) -> String {
     let left = end.as_second() - jiff::Timestamp::now().as_second();
     if left <= 0 {
-        return format!("Ended {}", local(end, "%b %-d"));
+        let date = if crate::i18n::current() == crate::i18n::Language::Chinese {
+            local(end, "%m月%d日")
+        } else {
+            local(end, "%b %-d")
+        };
+        return t!("Ended {date}", date = date);
     }
     let (days, hours) = (left / 86400, left % 86400 / 3600);
     if days > 0 {
-        format!("{days}d {hours}h left")
+        t!("{days}d {hours}h left", days = days, hours = hours)
     } else {
-        format!("{hours}h {}m left", left % 3600 / 60)
+        t!("{hours}h {minutes}m left", hours = hours, minutes = left % 3600 / 60)
     }
 }

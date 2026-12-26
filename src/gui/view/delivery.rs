@@ -2,12 +2,13 @@
 //! export file for its import. Laid out like the game's detail band: a gold title, what it means,
 //! and the action past a divider.
 
-use rune::{Cx, El, Tx, col, row, text};
+use rune::{Cx, El, Tx, col, row};
 
-use super::parts::{Pill, Tone, option_row, perforation, pill, status_dot, tab, ticket};
+use super::parts::{Pill, Tone, option_row, perforation, pill, status_dot, tab, text, ticket};
 use crate::gui::icons;
 use crate::gui::state::{LiveSync, Panel, Stage, Ui};
 use crate::gui::theme::{self, Theme};
+use crate::i18n::t;
 
 pub fn view(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> El {
     ticket("delivery", &["delivery-perforation"], cx, t)
@@ -23,8 +24,12 @@ fn live_sync(s: &Ui, t: &Theme) -> El {
         LiveSync::Starting => ("Starting…".to_string(), Tone::Quiet, None),
         LiveSync::Running { port, clients: 0 } => ("Waiting for the optimizer".to_string(), Tone::Quiet, Some(*port)),
         LiveSync::Running { port, clients: 1 } => ("Optimizer connected".to_string(), Tone::Good, Some(*port)),
-        LiveSync::Running { port, clients } => (format!("{clients} optimizer tabs connected"), Tone::Good, Some(*port)),
-        LiveSync::Failed(error) => (format!("Couldn't start: {error}"), Tone::Bad, None),
+        LiveSync::Running { port, clients } => (
+            t!("{clients} optimizer tabs connected", clients = clients),
+            Tone::Good,
+            Some(*port),
+        ),
+        LiveSync::Failed(error) => (t!("Couldn't start: {error}", error = error), Tone::Bad, None),
         LiveSync::Closed => ("Paused for update".to_string(), Tone::Quiet, None),
     };
 

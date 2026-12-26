@@ -25,6 +25,7 @@ mod accounts;
 mod capture;
 mod cli;
 mod dirs;
+mod i18n;
 mod logging;
 mod merge;
 mod session;
@@ -67,6 +68,12 @@ struct Args {
     /// How verbose the output should be, can be set up to 3 times. Has no effect if RUST_LOG is set
     #[arg(short, long, action = clap::ArgAction::Count)]
     verbose: u8,
+
+    /// Language of the interface and messages: en or zh-CN. Defaults to the saved setting in the
+    /// window, or the system language
+    #[cfg_attr(not(feature = "gui"), allow(dead_code))]
+    #[arg(long, value_enum)]
+    lang: Option<i18n::Language>,
 
     /// Path to output log to
     #[arg(short, long)]
@@ -129,6 +136,9 @@ compile_error!("The \"pktmon\" capture backend is only available on windows");
 
 #[tokio::main]
 async fn main() {
+    // Before the arguments are parsed, so --help and parse errors speak the chosen language
+    i18n::bootstrap();
+
     color_eyre::install().unwrap();
 
     let old_hook = std::panic::take_hook();
@@ -262,6 +272,7 @@ async fn run(args: Args) {
             can_ask_for_admin: !args.elevated && !elevation::is_admin(),
             no_update: args.no_update,
             ui_args: args.ui.clone().unwrap_or_default(),
+            language: args.lang,
             #[cfg(debug_assertions)]
             test_controller: args.test_controller,
         });

@@ -207,6 +207,13 @@ impl Summary {
     }
 
     pub fn name(&self, item_id: u32) -> String {
+        // The stored names are the English the data uses; the window shows the Chinese name when
+        // it speaks Chinese and the data has one, and falls back to English otherwise
+        if crate::i18n::current() == crate::i18n::Language::Chinese
+            && let Some(chinese) = get_database().warp_item_name_zh(item_id)
+        {
+            return chinese;
+        }
         self.names.get(&item_id).cloned().unwrap_or_else(|| item_name(item_id))
     }
 
@@ -303,7 +310,7 @@ impl WarpService {
         rt.spawn(async move {
             let Some(path) = path else {
                 error!("there's no folder to keep the warp database in");
-                report(Update::Unavailable("There's no folder to keep it in".into()));
+                report(Update::Unavailable(crate::i18n::t("There's no folder to keep it in").into()));
                 return;
             };
             let opened = {
@@ -324,7 +331,11 @@ impl WarpService {
                 }
                 Ok(Err(e)) => {
                     error!(%e, "couldn't open the warp database");
-                    report(Update::Unavailable(format!("Couldn't open {}: {e}", path.display())));
+                    report(Update::Unavailable(crate::i18n::t!(
+                        "Couldn't open {path}: {error}",
+                        path = path.display(),
+                        error = e
+                    )));
                 }
                 Err(e) => error!(%e, "opening the warp database stopped"),
             }
@@ -476,7 +487,7 @@ impl Worker {
 
     /// A key whose account isn't known yet: find out whose it is from the history
     async fn adopt_key(&mut self, key: HistoryKey, origin: KeyOrigin) {
-        self.busy(Some("Checking the authkey…".into()));
+        self.busy(Some(crate::i18n::t("Checking the authkey…").into()));
         let result = api::probe(&key).await;
         self.busy(None);
         match result {
@@ -666,7 +677,7 @@ impl Worker {
     }
 
     async fn import_srs(&mut self, path: PathBuf, uid: u32, profile: Option<String>) {
-        self.busy(Some("Reading the backup…".into()));
+        self.busy(Some(crate::i18n::t("Reading the backup…").into()));
         let profiles = {
             let path = path.clone();
             blocking(move || srs::read(&path)).await
@@ -869,7 +880,13 @@ async fn fetch(key: HistoryKey, pools: &[Pool], known: &HashSet<i64>, progress: 
             .pool(
                 pool,
                 |id| known.contains(&id),
-                |count| busy(Some(format!("Syncing {label} warps… {}", before + count))),
+                |count| {
+                    busy(Some(crate::i18n::t!(
+                        "Syncing {label} warps… {done}",
+                        label = crate::i18n::tr(label),
+                        done = before + count
+                    )))
+                },
             )
             .await;
         match result {

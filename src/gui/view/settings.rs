@@ -1,16 +1,17 @@
 //! The settings sheet. Every change applies and saves at once, except the port, which is only
 //! saved once the server could open it.
 
-use rune::{Color, Cx, Drag, El, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Color, Cx, Drag, El, ScrollSpec, Tx, col, el, icon, row};
 use rune_kit::{ControlSize, SegmentedControl, Switch, TextInput};
 
-use super::parts::{Pill, Sheet, TileLook, kicker, pill, sheet, submit_on_enter, tile};
+use super::parts::{Pill, Sheet, TileLook, kicker, pill, sheet, submit_on_enter, text, tile};
 use crate::gui::background::Grab;
 use crate::gui::background::preview::Stage;
 use crate::gui::icons;
 use crate::gui::settings::{Accent, Anchor, BackgroundFill, ImageFit, Settings, ThemeMode};
 use crate::gui::state::{Panel, Ui, Update};
 use crate::gui::theme::{self, Theme};
+use crate::i18n::LanguagePreference;
 
 pub fn dialog(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
     if s.panel != Some(Panel::Settings) {
@@ -109,7 +110,7 @@ fn setting_row(label: &str, detail: Option<String>, control: El, t: &Theme) -> E
 /// A setting that's on or off: a [`setting_row`] with a switch
 fn toggle(key: &'static str, label: &'static str, description: Option<&str>, on: bool, toggle: fn(&mut Ui), t: &Theme) -> El {
     let switch = Switch::new(on)
-        .label(label)
+        .label(crate::i18n::t(label))
         .hide_label()
         .control_size(ControlSize::Small)
         .on_toggle(toggle)
@@ -131,7 +132,7 @@ fn error_note(content: impl rune::IntoTextStr, t: &Theme) -> El {
 fn live_sync(s: &Ui, t: &Theme) -> El {
     let k = &t.kit;
     let field = TextInput::new(&s.port.edit)
-        .label("Port")
+        .label(crate::i18n::t("Port"))
         .placeholder("23313")
         .width(Some(120.0))
         .invalid(s.port.error.is_some())
@@ -146,7 +147,7 @@ fn live_sync(s: &Ui, t: &Theme) -> El {
 
     let note = match (&s.port.error, s.port.pending) {
         (Some(error), _) => error_note(error.clone(), t),
-        (None, Some(port)) => note(format!("Switching to port {port}…"), t),
+        (None, Some(port)) => note(crate::i18n::t!("Switching to port {port}…", port = port), t),
         (None, None) => note("Port 0 picks a free port.", t),
     };
 
@@ -188,7 +189,7 @@ fn window(s: &Ui, t: &Theme) -> El {
             t,
         ));
         if let Some(error) = &s.run_on_start_error {
-            section = section.child(error_note(format!("Couldn't update: {error}"), t));
+            section = section.child(error_note(crate::i18n::t!("Couldn't update: {error}", error = error), t));
         }
     }
 
@@ -206,7 +207,7 @@ fn window(s: &Ui, t: &Theme) -> El {
 }
 
 /// The fit modes in the order the settings offer them, with their labels
-const FITS: [(ImageFit, &str); 5] = [
+const FITS: [(ImageFit, &'static str); 5] = [
     (ImageFit::Cover, "Cover"),
     (ImageFit::Contain, "Fit"),
     (ImageFit::Fill, "Stretch"),
@@ -215,25 +216,41 @@ const FITS: [(ImageFit, &str); 5] = [
 ];
 
 /// The theme modes in the order the settings offer them, with their labels
-const MODES: [(ThemeMode, &str); 3] = [
+const MODES: [(ThemeMode, &'static str); 3] = [
     (ThemeMode::System, "System"),
     (ThemeMode::Dark, "Dark"),
     (ThemeMode::Light, "Light"),
 ];
 
 fn appearance(s: &Ui, t: &Theme) -> El {
-    let labels = MODES.map(|(_, label)| label);
+    let labels: Vec<String> = MODES.iter().map(|(_, label)| crate::i18n::tr(label).into_owned()).collect();
     let mode = MODES.iter().position(|(mode, _)| *mode == s.settings.theme);
+    let language_labels: Vec<String> = LanguagePreference::ALL
+        .iter()
+        .map(|choice| crate::i18n::tr(choice.label()).into_owned())
+        .collect();
+    let language = LanguagePreference::ALL.iter().position(|choice| *choice == s.settings.language);
     section("appearance-settings", "Appearance", t)
         .child(setting_row(
             "Theme",
             None,
             SegmentedControl::new(&labels, mode)
-                .label("Theme")
+                .label(crate::i18n::t("Theme"))
                 .fit()
                 .on_pick(|s: &mut Ui, i, _| s.settings_mut(|s| s.theme = MODES[i].0))
                 .build(&t.kit)
                 .key("theme-mode"),
+            t,
+        ))
+        .child(setting_row(
+            "Language",
+            None,
+            SegmentedControl::new(&language_labels, language)
+                .label(crate::i18n::t("Language"))
+                .fit()
+                .on_pick(|s: &mut Ui, i, _| s.settings_mut(|s| s.language = LanguagePreference::ALL[i]))
+                .build(&t.kit)
+                .key("language-mode"),
             t,
         ))
         .child(setting_row(
@@ -265,8 +282,8 @@ fn accent_picker(current: Accent, t: &Theme) -> El {
             .items_center()
             .justify_end()
             .role("radio")
-            .label(accent.label())
-            .help(accent.label())
+            .label(crate::i18n::t(accent.label()))
+            .help(crate::i18n::t(accent.label()))
             .checked(selected)
             .focusable(true)
             .radius(4.0)
@@ -287,7 +304,7 @@ fn accent_picker(current: Accent, t: &Theme) -> El {
     row()
         .key("accent-picker")
         .role("radiogroup")
-        .label("Accent")
+        .label(crate::i18n::t("Accent"))
         .focus_group()
         .focus_follows()
         .gap(2.0)
@@ -313,7 +330,7 @@ fn anchor_picker(current: Anchor, t: &Theme) -> El {
             .center()
             .radius(4.0)
             .role("radio")
-            .label(anchor.label())
+            .label(crate::i18n::t(anchor.label()))
             .checked(selected)
             .focusable(true)
             .hover(t.accent.alpha(0.12))
@@ -328,7 +345,7 @@ fn anchor_picker(current: Anchor, t: &Theme) -> El {
     col()
         .key("card-anchor")
         .role("radiogroup")
-        .label("Card position")
+        .label(crate::i18n::t("Card position"))
         .focus_group()
         .focus_follows()
         // The cards jump to the picked spot rather than fading across
@@ -359,10 +376,10 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
         section = section.child(note("Loading…", t));
     }
     if let Some(error) = error {
-        section = section.child(error_note(format!("Couldn't load that image: {error}"), t));
+        section = section.child(error_note(crate::i18n::t!("Couldn't load that image: {error}", error = error), t));
     }
 
-    let labels = FITS.map(|(_, label)| label);
+    let labels: Vec<String> = FITS.iter().map(|(_, label)| crate::i18n::tr(label).into_owned()).collect();
     let fit = FITS.iter().position(|(fit, _)| *fit == s.settings.image_fit);
     let opacity = s.settings.background_opacity;
     let zoom = s.settings.background_zoom;
@@ -406,7 +423,7 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
             "Fit",
             None,
             SegmentedControl::new(&labels, fit)
-                .label("Background fit")
+                .label(crate::i18n::t("Background fit"))
                 .fit()
                 .on_pick(|s: &mut Ui, i, _| s.set_image_fit(FITS[i].0))
                 .build(&t.kit)
@@ -441,9 +458,16 @@ fn slider_row(
 ) -> El {
     // The button's room is kept when it's hidden, so the slider doesn't jump
     const RESET: f32 = 24.0;
+    // In a phrase such as "Background zoom", the name is the English word in lower case, or the
+    // translated name when the interface speaks Chinese
+    let name_inline = if crate::i18n::current() == crate::i18n::Language::Chinese {
+        crate::i18n::tr(name).into_owned()
+    } else {
+        name.to_lowercase()
+    };
     let reset = match default {
         Some(default) => {
-            let name = format!("Reset {} to {default}", name.to_lowercase());
+            let name = crate::i18n::t!("Reset {name} to {default}", name = name_inline, default = default);
             el().key(format!("{key}-reset"))
                 .role("button")
                 .label(&name)
@@ -463,7 +487,7 @@ fn slider_row(
         .gap(12.0)
         .center_y()
         .child(text(name).font(theme::BODY).color(t.text).w(64.0))
-        .child(slider(key, &format!("Background {}", name.to_lowercase()), along, set, step, t).grow(1.0))
+        .child(slider(key, &crate::i18n::t!("Background {name}", name = name_inline), along, set, step, t).grow(1.0))
         .child(
             row()
                 .gap(2.0)
@@ -613,7 +637,7 @@ fn placement(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> Option<El> {
         .fill(t.well)
         .border(1.0, t.line)
         .role("slider")
-        .label("Where the image sits in the window")
+        .label(crate::i18n::t("Where the image sits in the window"))
         .focusable(true)
         .child(beyond)
         .child(shown)
@@ -779,7 +803,7 @@ fn fill_picker(s: &Ui, room: f32, t: &Theme) -> Option<El> {
             .w(tile_w)
             .gap(5.0)
             .role("radio")
-            .label(fill.label())
+            .label(crate::i18n::t(fill.label()))
             .checked(on)
             .focusable(true)
             .cursor(rune::Cursor::Pointer)
@@ -824,7 +848,7 @@ fn fill_picker(s: &Ui, room: f32, t: &Theme) -> Option<El> {
         .child(
             col()
                 .role("radiogroup")
-                .label("Around the image")
+                .label(crate::i18n::t("Around the image"))
                 .focus_group()
                 .focus_follows()
                 .gap(10.0)
@@ -889,12 +913,19 @@ fn slider(
 fn updates(s: &Ui, t: &Theme) -> El {
     let version = env!("CARGO_PKG_VERSION");
     let (status, error) = match &s.update {
-        Update::Idle => (format!("Version {version}"), false),
-        Update::Checking => ("Checking for updates…".to_string(), false),
-        Update::UpToDate => (format!("Version {version} is the latest"), false),
-        Update::Available { version: latest } => (format!("Version {latest} available (you have {version})"), false),
-        Update::Installing => ("Installing…".to_string(), false),
-        Update::Failed(e) => (format!("Couldn't update: {e}"), true),
+        Update::Idle => (crate::i18n::t!("Version {version}", version = version), false),
+        Update::Checking => (crate::i18n::t("Checking for updates…").to_string(), false),
+        Update::UpToDate => (crate::i18n::t!("Version {version} is the latest", version = version), false),
+        Update::Available { version: latest } => (
+            crate::i18n::t!(
+                "Version {latest} available (you have {version})",
+                latest = latest,
+                version = version
+            ),
+            false,
+        ),
+        Update::Installing => (crate::i18n::t("Installing…").to_string(), false),
+        Update::Failed(e) => (crate::i18n::t!("Couldn't update: {error}", error = e), true),
     };
     let action = match &s.update {
         Update::Available { .. } => pill("update-action", "Update", Pill::Primary).build(t, |s, _| s.install_update()),
@@ -941,7 +972,7 @@ fn color_picker(s: &Ui, room: f32, t: &Theme) -> El {
     }
     let swatches = swatches.into_iter().map(rune_kit::Hsv::from_color);
     let mut picker = rune_kit::ColorPicker::new(s.background_color(t.bg))
-        .label("Color around the image")
+        .label(crate::i18n::t("Color around the image"))
         .size(room, 132.0)
         .swatches(swatches)
         .on_change(|s: &mut Ui, hsv, _| s.set_background_color(hsv))
@@ -971,7 +1002,7 @@ fn dropper(s: &Ui, room: f32, t: &Theme) -> Option<El> {
         .clip_rounded(6.0)
         .border(2.0, t.accent)
         .role("button")
-        .label("Pick a color from the image")
+        .label(crate::i18n::t("Pick a color from the image"))
         .cursor(rune::Cursor::Crosshair)
         .pixels(image.pixels())
         .on_drag(|s: &mut Ui, drag: &mut Drag, _: &mut Tx| {
