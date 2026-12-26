@@ -2,13 +2,14 @@
 //! top, the status and delivery plates anchored where the user put them, and capture files and
 //! help along the bottom. Settings and logs open over it as sheets.
 
-use parts::{Pill, pill, plate, ring_button};
-use rune::{Cx, El, Tx, col, el, icon, row, text};
+use parts::{Pill, pill, plate, ring_button, text};
+use rune::{Cx, El, Tx, col, el, icon, row};
 
 use super::settings::{ImageFit, ThemeMode};
 use super::state::{Notice, Panel, Screen, Ui, Update};
 use super::theme::{self, Theme};
 use super::{background, icons};
+use crate::i18n::t;
 
 mod delivery;
 mod format;
@@ -207,7 +208,7 @@ fn header(s: &Ui, t: &Theme) -> El {
                 .gap(1.0)
                 .child(text("Reliquary Archiver").font(theme::TITLE).color(t.text))
                 .child(
-                    text(concat!("Version ", env!("CARGO_PKG_VERSION")))
+                    text(t!("Version {version}", version = env!("CARGO_PKG_VERSION")))
                         .font(theme::SMALL)
                         .color(t.muted),
                 ),
@@ -225,7 +226,7 @@ fn header(s: &Ui, t: &Theme) -> El {
 
 fn update_banner(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> Option<El> {
     let (title, actions) = match &s.update {
-        Update::Available { version } if !s.update_dismissed => (format!("Version {version} is available"), vec![
+        Update::Available { version } if !s.update_dismissed => (t!("Version {version} is available", version = version), vec![
             pill("update-later", "Later", Pill::Quiet).build(t, |s, _| s.update_dismissed = true),
             pill("update-now", "Update", Pill::Primary)
                 .glyph(&icons::ARROW_UP)
@@ -263,7 +264,8 @@ fn footer(s: &Ui, t: &Theme) -> El {
     } else {
         "Open capture file"
     };
-    let mut open_file = parts::entry("open-capture-file", &icons::FOLDER, label, t).help("Load a Wireshark or pktmon capture");
+    let mut open_file = parts::entry("open-capture-file", &icons::FOLDER, label, t)
+        .help(crate::i18n::t("Load a Wireshark or pktmon capture"));
     if s.reading_file {
         open_file = open_file.disabled(true).opacity(0.5);
     } else {

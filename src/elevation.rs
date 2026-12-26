@@ -10,19 +10,28 @@ pub fn is_admin() -> bool {
 pub fn prompt_and_escalate() {
     println!();
     println!("===========================================================================================================");
-    println!("                          Administrator rights are needed to capture packets");
+    println!("{}", crate::i18n::t("Administrator rights are needed to capture packets"));
     println!("===========================================================================================================");
     println!();
-    println!("Without Npcap, the archiver captures with Windows's own pktmon, which only works for administrators.");
+    println!(
+        "{}",
+        crate::i18n::t("Without Npcap, the archiver captures with Windows's own pktmon, which only works for administrators.")
+    );
     println!();
     if cfg!(pktmon_only) {
-        println!("If you'd rather not, install Npcap from https://npcap.com and use the archiver from");
+        println!(
+            "{}",
+            crate::i18n::t("If you'd rather not, install Npcap from https://npcap.com and use the archiver from")
+        );
         println!("https://github.com/IceDynamix/reliquary-archiver/releases/latest instead.");
     } else {
-        println!("If you'd rather not, install Npcap from https://npcap.com and start the archiver again.");
+        println!(
+            "{}",
+            crate::i18n::t("If you'd rather not, install Npcap from https://npcap.com and start the archiver again.")
+        );
     }
     println!();
-    if confirm("Restart as administrator? (Y/n): ") {
+    if confirm(crate::i18n::t("Restart as administrator? (Y/n): ")) {
         if let Err(e) = escalate_to_admin() {
             error!("Failed to escalate privileges: {}", e);
         }

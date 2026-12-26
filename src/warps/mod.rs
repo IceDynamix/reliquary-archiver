@@ -149,8 +149,11 @@ impl Pool {
     /// What having `copies` of a 5 star (at least 1) is called: S1 for a light cone, E0 for a
     /// character
     pub fn copy_level(self, copies: u32) -> String {
+        let chinese = crate::i18n::current() == crate::i18n::Language::Chinese;
         if self.is_light_cone() {
-            format!("S{copies}")
+            if chinese { format!("叠{copies}") } else { format!("S{copies}") }
+        } else if chinese {
+            format!("{}魂", copies.saturating_sub(1))
         } else {
             format!("E{}", copies.saturating_sub(1))
         }
@@ -298,4 +301,3 @@ mod tests {
         assert!(Uid(100000001).is_mainland() && !Uid(602857786).is_mainland());
     }
 }
-

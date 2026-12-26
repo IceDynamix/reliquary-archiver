@@ -6,6 +6,17 @@ json output format is based on the format of [HSR-Scanner](https://github.com/ke
 
 made to be used with [fribbels hsr optimizer](https://github.com/fribbels/hsr-optimizer)
 
+## 简体中文界面
+
+界面提供英文与简体中文两种语言，**默认跟随系统语言**：
+
+- Windows 读取用户的显示语言（`GetUserDefaultUILanguage`）；Linux / macOS 依次读取 `LC_ALL`、`LC_MESSAGES`、`LANGUAGE`、`LANG`（macOS 同时参考 `AppleLanguages`）。
+- 系统语言为任意中文区域（如 `zh-CN`、`zh_CN.UTF-8`、`zh-TW`、`zh-Hans`）时使用简体中文，其余语言使用英文。
+- 在 **Settings → Appearance → Language** 中可以选择「跟随系统 / English / 简体中文」。切换会立即生效，并保存到 `settings.json` 的 `language` 字段（`System` / `English` / `Chinese`）。
+- 命令行可用 `--lang en` 或 `--lang zh-CN` 临时覆盖本次运行的语言（对无界面模式和 `--ui --snap` 截图同样有效，优先于保存的设置）；当设置里选择「跟随系统」时，环境变量 `RELIQUARY_ARCHIVER_LANG` 也能指定语言。
+- 已汉化的范围包括主窗口、状态与投递卡片、设置、日志面板、跃迁记录界面（卡池、历史、导入导出、保底修正，以及卡池名、角色 / 光锥名、星魂 / 叠影记号）、提示通知、托盘菜单、文件对话框及命令行的用户提示。跃迁中的角色与光锥名称取自游戏数据的简体中文文本表（`TextMapCHS.json`，随构建下载）；数据键、导出格式（含 CSV 内的名称）、CSV 列名与文件名保持英文；诊断日志保持英文原文，便于搜索与提交问题；缺少译文的字符串会回退到英文。
+- 中文使用随程序附带的 [Noto Sans SC](https://fonts.google.com/noto/specimen/Noto+Sans+SC) 子集（SIL OFL 1.1，许可证见 `assets/fonts/OFL-NotoSansSC.txt`），与原有的 Barlow Semi Condensed 组成字体回退链。
+
 ## run
 
 - Download latest release from [here](https://github.com/IceDynamix/reliquary-archiver/releases/)

@@ -48,9 +48,11 @@ pub enum CaptureError {
 impl Display for CaptureError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            CaptureError::Device(e) => write!(f, "could not open capture source: {e}"),
-            CaptureError::Filter(e) => write!(f, "could not apply capture filter: {e}"),
-            CaptureError::Capture(e) => write!(f, "capture failed: {e}"),
+            CaptureError::Device(e) => f.write_str(&crate::i18n::t!("could not open capture source: {error}", error = e)),
+            CaptureError::Filter(e) => {
+                f.write_str(&crate::i18n::t!("could not apply capture filter: {error}", error = e))
+            }
+            CaptureError::Capture(e) => f.write_str(&crate::i18n::t!("capture failed: {error}", error = e)),
         }
     }
 }

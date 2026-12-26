@@ -384,9 +384,11 @@ impl Editing {
             if text.is_empty() {
                 return Ok(None);
             }
-            let value: u32 = text.parse().map_err(|_| format!("{text} isn't a number"))?;
+            let value: u32 = text
+                .parse()
+                .map_err(|_| crate::i18n::t!("{text} isn't a number", text = text))?;
             if value == 0 || value > most {
-                return Err(format!("A pity is from 1 to {most}"));
+                return Err(crate::i18n::t!("A pity is from 1 to {most}", most = most));
             }
             Ok((value != shown || was.is_some()).then_some(value))
         };
@@ -595,7 +597,15 @@ impl Ui {
 
     /// Changes the settings and saves them if that changed them
     pub fn settings_mut(&mut self, change: impl FnOnce(&mut Settings)) {
+        let language = self.settings.language;
         change(&mut self.settings);
+        // A language picked in the sheet shows at once, and the tray's menu follows it
+        if self.settings.language != language {
+            crate::i18n::set(self.settings.language.resolve());
+            if let Some(tray) = self.services.as_mut().and_then(|services| services.tray.as_mut()) {
+                tray.refresh_language();
+            }
+        }
         if let Some(services) = &self.services {
             services.save_settings(&self.settings);
         }
@@ -877,8 +887,8 @@ impl Ui {
         };
         let latest = stats.recent.first().and_then(|r| r.pull.row);
         let (anchor, subject) = match latest {
-            Some(row) if !carried_in => (row, "Pity now".to_string()),
-            _ => (POOL_START, "Before the first pull".to_string()),
+            Some(row) if !carried_in => (row, crate::i18n::t("Pity now").to_string()),
+            _ => (POOL_START, crate::i18n::t("Before the first pull").to_string()),
         };
         let existing = match anchor {
             POOL_START => stats.carried_in.clone(),
@@ -1154,12 +1164,15 @@ impl Ui {
 
     pub fn sync_warps(&mut self) {
         if let Some(uid) = self.warps_uid() {
-            self.warp_command_busy(WarpCommand::Sync(uid), "Syncing…");
+            self.warp_command_busy(WarpCommand::Sync(uid), crate::i18n::t("Syncing…"));
         }
     }
 
     pub fn find_cached_key(&mut self) {
-        self.warp_command_busy(WarpCommand::FindCachedKey, "Looking in the game's cache…");
+        self.warp_command_busy(
+            WarpCommand::FindCachedKey,
+            crate::i18n::t("Looking in the game's cache…"),
+        );
     }
 
     pub fn use_history_link(&mut self) {
@@ -1168,17 +1181,17 @@ impl Ui {
             return;
         }
         self.warps.link_edit.replace_text("");
-        self.warp_command_busy(WarpCommand::UseLink(link), "Checking the link…");
+        self.warp_command_busy(WarpCommand::UseLink(link), crate::i18n::t("Checking the link…"));
     }
 
     /// Asks for a Star Rail Station backup, then imports it into the account typed in to import into
     pub fn import_srs(&mut self, tx: &mut Tx) {
         let options = |_| {
             FileDialogOptions {
-                title: "Import a Star Rail Station backup".into(),
+                title: crate::i18n::t("Import a Star Rail Station backup").into(),
                 ..Default::default()
             }
-            .filter("Star Rail Station backups", &["dat"])
+            .filter(crate::i18n::t("Star Rail Station backups"), &["dat"])
         };
         self.warp_file(tx, Dialog::Open, options, |s, path, uid| {
             s.warps.choose = None;
@@ -1190,7 +1203,7 @@ impl Ui {
     pub fn export_warps_csv(&mut self, tx: &mut Tx) {
         let options = |uid| {
             FileDialogOptions {
-                title: "Export the warp history".into(),
+                title: crate::i18n::t("Export the warp history").into(),
                 file_name: Some(
                     jiff::ZonedDateTime::now()
                         .strftime(&format!("warps-{uid}-%Y-%m-%d.csv"))
@@ -1198,7 +1211,7 @@ impl Ui {
                 ),
                 ..Default::default()
             }
-            .filter("CSV files", &["csv"])
+            .filter(crate::i18n::t("CSV files"), &["csv"])
         };
         self.warp_file(tx, Dialog::Save, options, |s, path, uid| {
             s.warp_command(WarpCommand::ExportCsv { path, uid });
@@ -1210,10 +1223,10 @@ impl Ui {
     pub fn import_warps_csv(&mut self, tx: &mut Tx) {
         let options = |_| {
             FileDialogOptions {
-                title: "Import a warp history".into(),
+                title: crate::i18n::t("Import a warp history").into(),
                 ..Default::default()
             }
-            .filter("CSV files", &["csv"])
+            .filter(crate::i18n::t("CSV files"), &["csv"])
         };
         self.warp_file(tx, Dialog::Open, options, |s, path, uid| {
             s.warp_command(WarpCommand::ImportCsv { path, uid });
@@ -1278,7 +1291,10 @@ impl Ui {
 
     pub fn sync_failed(&mut self, error: ServerError) {
         let error = match error {
-            ServerError::PortInUse(port) => format!("Port {port} is in use. Close other copies or choose another port."),
+            ServerError::PortInUse(port) => crate::i18n::t!(
+                "Port {port} is in use. Close other copies or choose another port.",
+                port = port
+            ),
             ServerError::Other(error) => error,
         };
         // A server that was already running keeps running on its old port
@@ -1300,7 +1316,10 @@ impl Ui {
     pub fn apply_port(&mut self) {
         let text = self.port.edit.text.trim();
         let Ok(port) = text.parse::<u16>() else {
-            self.port.error = Some(format!("\"{text}\" isn't a port, use a number from 0 to 65535"));
+            self.port.error = Some(crate::i18n::t!(
+                "\"{text}\" isn't a port, use a number from 0 to 65535",
+                text = text
+            ));
             return;
         };
         if matches!(self.sync, LiveSync::Running { port: running, .. } if running == port) {
@@ -1425,7 +1444,7 @@ impl Ui {
 
     pub fn save_logs(&mut self, tx: &mut Tx) {
         let options = FileDialogOptions {
-            title: "Save logs".into(),
+            title: crate::i18n::t("Save logs").into(),
             file_name: Some("reliquary-archiver-log.txt".into()),
             ..Default::default()
         };
@@ -1469,10 +1488,10 @@ impl Ui {
 
     pub fn choose_background(&mut self, tx: &mut Tx) {
         let options = FileDialogOptions {
-            title: "Choose a background image".into(),
+            title: crate::i18n::t("Choose a background image").into(),
             ..Default::default()
         }
-        .filter("Images", &BACKGROUND_EXTENSIONS);
+        .filter(crate::i18n::t("Images"), &BACKGROUND_EXTENSIONS);
         tx.open_file(options, |s: &mut Ui, result, tx| {
             if let Some(path) = s.dialog_path(result, tx) {
                 s.settings_mut(|settings| settings.background_image = path.to_string_lossy().into_owned());

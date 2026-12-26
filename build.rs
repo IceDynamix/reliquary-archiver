@@ -51,6 +51,9 @@ fn main() {
     save_text_map(&text_hashes, "EN");
 
     if env::var_os("CARGO_FEATURE_WARPS").is_some() {
+        // The names the warp screen shows follow the interface's language, so the warps build
+        // carries the Simplified Chinese text map as well
+        save_text_map(&text_hashes, "CHS");
         download_warp_banners();
     }
 

@@ -24,11 +24,11 @@ use crate::warps::service::{Command as WarpCommand, Tone, Update, WarpService};
 pub async fn run(args: Args, source: SourceSpec) {
     match capture(&args, &source).await {
         Some(export) => write_output(args.output, &export),
-        None => warn!("skipped writing output"),
+        None => warn!("{}", crate::i18n::t("skipped writing output")),
     }
 
     if let Some(log_path) = args.log_path {
-        info!("wrote logs to {}", log_path.display());
+        info!("{}", crate::i18n::t!("wrote logs to {path}", path = log_path.display()));
     }
 }
 
@@ -66,10 +66,20 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
         let (selected_tx, selected_rx) = tokio::sync::watch::channel::<Option<u32>>(None);
         let captures = tokio::sync::broadcast::channel(100).0;
 
-        info!("WebSocket server starting on port {}...", args.websocket_port);
+        info!(
+            "{}",
+            crate::i18n::t!("WebSocket server starting on port {port}…", port = args.websocket_port)
+        );
         let server = crate::websocket::start_websocket_server(args.websocket_port, manager.clone(), captures.clone(), selected_rx);
         if let Err(e) = server.await {
-            error!("Could not start the WebSocket server on port {}: {}", args.websocket_port, e);
+            error!(
+                "{}",
+                crate::i18n::t!(
+                    "Could not start the WebSocket server on port {port}: {error}",
+                    port = args.websocket_port,
+                    error = e
+                )
+            );
             return None;
         }
 
@@ -87,7 +97,7 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
     let mut packets = match source.open() {
         Ok(packets) => packets.fuse(),
         Err(e) => {
-            error!("Cannot start capturing: {}", e);
+            error!("{}", crate::i18n::t!("Cannot start capturing: {error}", error = e));
             return None;
         }
     };
@@ -95,15 +105,18 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
     let timeout = if !source.is_tap() {
         None
     } else if streaming {
-        info!("WebSocket streaming enabled - capture will run until manually stopped");
+        info!("{}", crate::i18n::t("WebSocket streaming enabled - capture will run until manually stopped"));
         None
     } else {
-        info!("listening with a timeout of {} seconds...", args.timeout);
+        info!("{}", crate::i18n::t!("listening with a timeout of {seconds} seconds…", seconds = args.timeout));
         Some(Duration::from_secs(args.timeout))
     };
 
     if source.is_tap() {
-        info!("instructions: go to main menu screen and go to the \"Click to Start\" screen");
+        info!(
+            "{}",
+            crate::i18n::t("instructions: go to main menu screen and go to the \"Click to Start\" screen")
+        );
     }
 
     pin!(
@@ -153,7 +166,11 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
                     if let Some((selected, captures)) = &stream {
                         if matches!(captured.event, CaptureEvent::LoggedIn) {
                             selected.send(Some(captured.uid)).ok();
-                            info!(uid = captured.uid, "Auto-selected account for WebSocket streaming");
+                            info!(
+                                uid = captured.uid,
+                                "{}",
+                                crate::i18n::t("Auto-selected account for WebSocket streaming")
+                            );
                         }
                         captures.send(captured).ok();
                     }
@@ -162,12 +179,15 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
                     let _ = captured;
                 }
                 SessionEvent::LoginFinished if !streaming => {
-                    info!("detected login end, assume initialization is finished");
+                    info!("{}", crate::i18n::t("detected login end, assume initialization is finished"));
                     break 'recv;
                 }
                 SessionEvent::DecryptionKeyMissing => {
                     warn!(
-                        "This game version is not supported yet. It usually takes a few days for Reliquary Archiver to get updated for new versions. Please try again at a later point."
+                        "{}",
+                        crate::i18n::t(
+                            "This game version is not supported yet. It usually takes a few days for Reliquary Archiver to get updated for new versions. Please try again at a later point."
+                        )
                     );
                     break 'recv;
                 }
@@ -177,7 +197,7 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
 
         // Check if initialized for early exit in non-streaming mode
         if !streaming && session.is_initialized().await {
-            info!("retrieved all relevant packets, stop listening");
+            info!("{}", crate::i18n::t("retrieved all relevant packets, stop listening"));
             break 'recv;
         }
     }
@@ -195,7 +215,7 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
 #[cfg(feature = "warps")]
 fn log_warp_update(update: Update) {
     match update {
-        Update::Unavailable(why) => warn!("not keeping warps: {why}"),
+        Update::Unavailable(why) => warn!("{}", crate::i18n::t!("not keeping warps: {why}", why = why)),
         Update::Notice(notice) => {
             let title = notice.title();
             let detail = notice.detail().map(|detail| format!(": {detail}")).unwrap_or_default();
@@ -223,21 +243,28 @@ fn write_output(output: Option<PathBuf>, export: &Export) {
         .to_string();
     let mut output_file = output.unwrap_or_else(|| PathBuf::from(&default_name));
 
-    info!("exporting collected data");
+    info!("{}", crate::i18n::t("exporting collected data"));
     loop {
         match write_json(&output_file, export) {
             Ok(()) => {
                 let written_to = output_file.canonicalize().unwrap_or(output_file);
-                info!("wrote output to {}", written_to.display());
+                info!("{}", crate::i18n::t!("wrote output to {path}", path = written_to.display()));
                 return;
             }
             Err(e) => {
-                error!("Failed to write to {}: {}", output_file.display(), e);
+                error!(
+                    "{}",
+                    crate::i18n::t!(
+                        "Failed to write to {path}: {error}",
+                        path = output_file.display(),
+                        error = e
+                    )
+                );
 
                 match pick_alternative_path(&default_name) {
                     Some(new_path) => output_file = new_path,
                     None => {
-                        error!("No alternative path selected, aborting write");
+                        error!("{}", crate::i18n::t("No alternative path selected, aborting write"));
                         return;
                     }
                 }
@@ -255,9 +282,9 @@ fn write_json(path: &Path, export: &Export) -> Result<(), Box<dyn Error>> {
 #[cfg(all(windows, feature = "gui"))]
 fn pick_alternative_path(file_name: &str) -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .set_title("Select output file location")
+        .set_title(crate::i18n::t("Select output file location"))
         .set_file_name(file_name)
-        .add_filter("JSON files", &["json"])
+        .add_filter(crate::i18n::t("JSON files"), &["json"])
         .save_file()
 }
 

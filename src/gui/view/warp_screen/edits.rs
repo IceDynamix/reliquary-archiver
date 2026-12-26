@@ -1,12 +1,13 @@
 //! What the user changes on the warp screen: which account it shows, and corrections to the pity
 //! and 50/50s where the history is missing pulls.
 
-use rune::{Cx, El, Tx, col, el, row, text};
+use rune::{Cx, El, Tx, col, el, row};
 use rune_kit::{SegmentedControl, Select, TextInput};
 
 use crate::gui::state::{Editing, Ui, parse_uid};
 use crate::gui::theme::{self, Theme};
-use crate::gui::view::parts::{Pill, Sheet, pill, sheet, submit_on_enter};
+use crate::gui::view::parts::{Pill, Sheet, pill, sheet, submit_on_enter, text};
+use crate::i18n::t;
 use crate::warps::stats::{Outcome, POOL_START, Place};
 
 /// Picks the account the warp screen shows, among those with warps kept and those logged in this
@@ -19,7 +20,7 @@ pub fn account_switcher(s: &Ui, t: &Theme, layer: &mut Vec<El>) -> Option<El> {
     let options: Vec<String> = uids.iter().map(|uid| format!("UID {uid}")).collect();
     let current = s.warps_uid().map(|uid| format!("UID {uid}"));
     let switcher = Select::new("warp-account", &options)
-        .label("Account")
+        .label(crate::i18n::t("Account"))
         .current(current.as_deref())
         .open(s.warps.switcher_open)
         .on_toggle(|s: &mut Ui| s.warps.switcher_open = !s.warps.switcher_open)
@@ -51,7 +52,7 @@ pub fn dialogs(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
 fn correction_body(editing: &Editing, t: &Theme) -> El {
     let number = |key: &'static str, label: &'static str, edit: &rune::TextEdit, field: fn(&mut Editing) -> &mut rune::TextEdit| {
         let input = TextInput::new(edit)
-            .label(label)
+            .label(crate::i18n::t(label))
             .on_edit(move |s: &mut Ui| {
                 field(s.warps.editing.as_mut().expect("the sheet is open while it's edited"))
             })
@@ -68,11 +69,12 @@ fn correction_body(editing: &Editing, t: &Theme) -> El {
     };
 
     let explain = match editing.place {
-        Place::At => format!("The pity you got {} at.", editing.subject),
+        Place::At => t!("The pity you got {subject} at.", subject = editing.subject),
         Place::After if editing.anchor == POOL_START => {
-            "Your pity before the first pull in your history. This will change the pity on your oldest pulls.".to_string()
+            crate::i18n::t("Your pity before the first pull in your history. This will change the pity on your oldest pulls.")
+                .to_string()
         }
-        Place::After => "Your pity right now. This won't change the pity on past pulls.".to_string(),
+        Place::After => crate::i18n::t("Your pity right now. This won't change the pity on past pulls.").to_string(),
     };
     let mut body = col()
         .w_full()
@@ -93,12 +95,15 @@ fn correction_body(editing: &Editing, t: &Theme) -> El {
                     (Some(Outcome::Lost), "Lost"),
                     (Some(Outcome::Guaranteed), "Guaranteed"),
                 ];
-                let labels = OUTCOMES.map(|(_, label)| label);
+                let labels: Vec<String> = OUTCOMES
+                    .iter()
+                    .map(|(_, label)| crate::i18n::tr(label).into_owned())
+                    .collect();
                 let picked = OUTCOMES.iter().position(|(outcome, _)| *outcome == editing.outcome);
                 body = body.child(
                     col().w_full().gap(6.0).child(text("50/50").font(theme::BODY).color(t.text)).child(
                         SegmentedControl::new(&labels, picked)
-                            .label("How its 50/50 went")
+                            .label(crate::i18n::t("How its 50/50 went"))
                             .fit()
                             .on_pick(|s: &mut Ui, i, _| {
                                 if let Some(editing) = s.warps.editing.as_mut() {
@@ -117,12 +122,15 @@ fn correction_body(editing: &Editing, t: &Theme) -> El {
                 .child(number("correct-pity4", "4-star pity", &editing.pity4, |e| &mut e.pity4));
             if editing.rate_up {
                 const GUARANTEES: [(Option<bool>, &str); 3] = [(None, "Auto"), (Some(false), "50/50"), (Some(true), "Guaranteed")];
-                let labels = GUARANTEES.map(|(_, label)| label);
+                let labels: Vec<String> = GUARANTEES
+                    .iter()
+                    .map(|(_, label)| crate::i18n::tr(label).into_owned())
+                    .collect();
                 let picked = GUARANTEES.iter().position(|(g, _)| *g == editing.guarantee5);
                 body = body.child(
                     col().w_full().gap(6.0).child(text("Next 5-star").font(theme::BODY).color(t.text)).child(
                         SegmentedControl::new(&labels, picked)
-                            .label("Whether the next 5-star is guaranteed")
+                            .label(crate::i18n::t("Whether the next 5-star is guaranteed"))
                             .fit()
                             .on_pick(|s: &mut Ui, i, _| {
                                 if let Some(editing) = s.warps.editing.as_mut() {

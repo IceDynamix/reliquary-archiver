@@ -32,7 +32,9 @@ impl Display for ServerError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ServerError::PortInUse(_) => {
-                f.write_str("Address already in use, please close any other instances of the application or try another address")
+            f.write_str(crate::i18n::t(
+                "Address already in use, please close any other instances of the application or try another address",
+            ))
             }
             ServerError::Other(e) => f.write_str(e),
         }

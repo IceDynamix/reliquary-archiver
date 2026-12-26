@@ -1,14 +1,15 @@
 //! The warp tracker's plate on the main window: each warp's pity, and the way into the warp screen
 //! (see [`super::warp_screen`]), which has the rest.
 
-use rune::{Cx, El, col, el, icon, row, text};
+use rune::{Cx, El, col, el, icon, row};
 
 use super::format::{ago, clock, grouped};
-use super::parts::{Tone, kicker, status_dot, stub_perforation, tab, ticket_on};
+use super::parts::{Tone, kicker, status_dot, stub_perforation, tab, text, ticket_on};
 use super::warp_screen::label;
 use crate::gui::icons;
 use crate::gui::state::Ui;
 use crate::gui::theme::{self, Theme};
+use crate::i18n::t;
 use crate::warps::Pool;
 use crate::warps::stats::{Highlight, PoolStats};
 
@@ -32,7 +33,7 @@ pub fn plate_view(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> El {
     let stub = col()
         .key("open-warps")
         .role("button")
-        .label("Open the warp screen")
+        .label(crate::i18n::t("Open the warp screen"))
         .focusable(true)
         .w(STUB)
         .self_stretch()
@@ -176,26 +177,32 @@ impl SyncStatus {
     /// In words
     pub fn long(&self) -> String {
         match self {
-            SyncStatus::Unavailable(error) => format!("Can't save warps: {error}"),
+            SyncStatus::Unavailable(error) => t!("Can't save warps: {error}", error = error),
             SyncStatus::Busy(words) => words.clone(),
-            SyncStatus::LoggedOut => "Log in, or add your UID on the warp screen".to_string(),
+            SyncStatus::LoggedOut => t("Log in, or add your UID on the warp screen").to_string(),
             SyncStatus::Pending { count, next } => {
-                let when = next.map_or(String::new(), |at| format!(" · next check {}", clock(at)));
-                format!("{count} pulls pending{when}")
+                let when = next.map_or(String::new(), |at| t!(" · next check {time}", time = clock(at)));
+                t!("{count} pulls pending{when}", count = count, when = when)
             }
-            SyncStatus::PendingKey { count } => format!("{count} pulls pending · open Warp → View Details to sync"),
-            SyncStatus::Synced { ago } => format!("Synced {ago}"),
-            SyncStatus::Tracking => "Tracking new warps".to_string(),
-            SyncStatus::Kept { total } => format!("{} pulls · open Warp → View Details to sync", grouped(total)),
-            SyncStatus::Reading => "Reading your warps…".to_string(),
+            SyncStatus::PendingKey { count } => t!(
+                "{count} pulls pending · open Warp → View Details to sync",
+                count = count
+            ),
+            SyncStatus::Synced { ago } => t!("Synced {ago}", ago = ago),
+            SyncStatus::Tracking => t("Tracking new warps").to_string(),
+            SyncStatus::Kept { total } => t!(
+                "{pulls} pulls · open Warp → View Details to sync",
+                pulls = grouped(total)
+            ),
+            SyncStatus::Reading => t("Reading your warps…").to_string(),
         }
     }
 
     /// In a couple of words, for the warp screen's header
     pub fn short(&self) -> String {
         match self {
-            SyncStatus::Pending { count, .. } | SyncStatus::PendingKey { count } => format!("{count} waiting"),
-            SyncStatus::LoggedOut => "Not logged in".to_string(),
+            SyncStatus::Pending { count, .. } | SyncStatus::PendingKey { count } => t!("{count} waiting", count = count),
+            SyncStatus::LoggedOut => t("Not logged in").to_string(),
             other => {
                 let long = other.long();
                 long.split(" · ").next().unwrap_or(&long).to_string()

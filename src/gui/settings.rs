@@ -199,6 +199,8 @@ pub struct Settings {
     pub card_anchor: Anchor,
     pub theme: ThemeMode,
     pub accent: Accent,
+    /// What language the interface speaks; the system's unless chosen otherwise
+    pub language: crate::i18n::LanguagePreference,
     /// Install updates without asking
     pub always_update: bool,
     /// Closing the window leaves the app running in the system tray
@@ -249,6 +251,7 @@ impl Default for Settings {
             card_anchor: Anchor::default(),
             theme: ThemeMode::default(),
             accent: Accent::default(),
+            language: crate::i18n::LanguagePreference::default(),
             always_update: false,
             close_to_tray: false,
             run_on_start: false,
@@ -509,6 +512,19 @@ mod tests {
         // Older files have no theme or accent, they get the defaults
         assert_eq!(settings.theme, ThemeMode::System);
         assert_eq!(settings.accent, Accent::Gold);
+        // Settings written before the language choice existed follow the system language
+        assert_eq!(settings.language, crate::i18n::LanguagePreference::System);
+    }
+
+    #[test]
+    fn the_language_choice_survives_a_round_trip_through_the_settings_file() {
+        let mut settings = Settings::default();
+        settings.language = crate::i18n::LanguagePreference::Chinese;
+        let json = serde_json::to_string(&settings).unwrap();
+        let back: Settings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.language, crate::i18n::LanguagePreference::Chinese);
+        let english: Settings = serde_json::from_str(r#"{"language":"English"}"#).unwrap();
+        assert_eq!(english.language, crate::i18n::LanguagePreference::English);
     }
 
     #[test]

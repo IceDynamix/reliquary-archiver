@@ -93,10 +93,16 @@ pub struct Options {
     /// Open the test controller instead of capturing (see [`controller`])
     #[cfg(debug_assertions)]
     pub test_controller: bool,
+    /// `--lang`: show this language for this run, in place of the saved or system one
+    pub language: Option<crate::i18n::Language>,
 }
 
 /// Shows the window and captures from `taps` until the app quits
 pub fn run(taps: Vec<Tap>, options: Options) {
+    // The settings say which language to show, unless the command line picked one for this run
+    let (settings, settings_file) = settings::load();
+    crate::i18n::set(options.language.unwrap_or_else(|| settings.language.resolve()));
+
     let spec = AppSpec {
         min_size: Some((420.0, 620.0 + TITLEBAR)),
         scenes: cfg_select! {
@@ -138,7 +144,7 @@ pub fn run(taps: Vec<Tap>, options: Options) {
         fonts: theme::FONTS,
         families: theme::FAMILIES,
         ..AppSpec::new(
-            TITLE,
+            crate::i18n::t(TITLE),
             (540.0, 800.0 + TITLEBAR),
             || Ui::new(settings::Settings::default()),
             view::view,
@@ -163,7 +169,6 @@ pub fn run(taps: Vec<Tap>, options: Options) {
         return;
     }
 
-    let (settings, settings_file) = settings::load();
     let rt = tokio::runtime::Handle::current();
 
     // Before anything is on screen or the live sync port is open. If the user says no the app goes
@@ -455,17 +460,25 @@ impl AppTray {
             self.icon.set_menu(tray_menu(on_screen));
         }
     }
+
+    /// Rebuilds the menu in the language that was picked after it was made
+    fn refresh_language(&mut self) {
+        self.icon.set_menu(tray_menu(self.offers_hide));
+    }
 }
 
 fn tray_menu(window_on_screen: bool) -> Vec<TrayItem> {
+    let hide = crate::i18n::t("Hide window");
+    let show = crate::i18n::t("Show window");
+    let quit = crate::i18n::t("Quit");
     vec![
         if window_on_screen {
-            TrayItem::action("hide", "Hide window")
+            TrayItem::action("hide", hide)
         } else {
-            TrayItem::action("show", "Show window")
+            TrayItem::action("show", show)
         },
         TrayItem::Separator,
-        TrayItem::action("quit", "Quit"),
+        TrayItem::action("quit", quit),
     ]
 }
 
@@ -525,8 +538,9 @@ impl TrayAsk {
 /// The tray icon, which brings the window back after it was closed to the tray, and hides it.
 /// Its menu starts out as fits the window being on screen or not
 fn tray(app: AppHandle<Ui>, window_on_screen: bool) -> Option<AppTray> {
-    let spec = TraySpec::new("reliquary-archiver", TITLE, tray_icon()?)
-        .tooltip(TITLE)
+    let title = crate::i18n::t(TITLE);
+    let spec = TraySpec::new("reliquary-archiver", title, tray_icon()?)
+        .tooltip(title)
         .menu(tray_menu(window_on_screen));
 
     let tray = Tray::new(spec, move |event| {

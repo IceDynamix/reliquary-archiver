@@ -1,14 +1,15 @@
 //! Where capturing stands: the steps as a node track, what to do next while waiting, what's in
 //! the way when something is, and what the account holds once it's in.
 
-use rune::{Cx, El, Icon, col, el, icon, row, text};
+use rune::{Cx, El, Icon, col, el, icon, row};
 use rune_kit::SegmentedControl;
 
 use super::format::{grouped, sentence};
-use super::parts::{Node, Pill, kicker, lead_plate, node_track, pill, rule, tab};
+use super::parts::{Node, Pill, kicker, lead_plate, node_track, pill, rule, tab, text};
 use crate::gui::icons;
 use crate::gui::state::{Inventory, Stage, Ui, Update};
 use crate::gui::theme::{self, Theme};
+use crate::i18n::t;
 
 const NPCAP_URL: &str = "https://npcap.com/#download";
 
@@ -45,7 +46,7 @@ pub fn view(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> El {
 fn pending(s: &Ui, t: &Theme, stage: Stage) -> El {
     let headline = problem(s, t).unwrap_or_else(|| match stage {
         Stage::Reading { uid } => Headline {
-            title: format!("Reading UID {uid}…"),
+            title: t!("Reading UID {uid}…", uid = uid),
             detail: String::new(),
             problem: None,
             actions: Vec::new(),
@@ -119,7 +120,7 @@ fn problem(s: &Ui, t: &Theme) -> Option<Headline> {
     if let Some(error) = &s.capture.error {
         return Some(Headline {
             title: "No network traffic".into(),
-            detail: format!("{}. Trying again…", sentence(&error.message)),
+            detail: t!("{message}. Trying again…", message = sentence(&error.message)),
             problem: Some(&icons::ALERT),
             actions: Vec::new(),
         });
@@ -290,7 +291,7 @@ fn account_picker(s: &Ui, t: &Theme) -> Option<El> {
     Some(
         row().w_full().gap(10.0).center_y().child(kicker("Account", t.muted)).child(
             SegmentedControl::new(&labels, selected)
-                .label("Account")
+                .label(crate::i18n::t("Account"))
                 .fit()
                 .on_pick(move |s: &mut Ui, i, _| s.select(uids[i]))
                 .build(&t.kit)
