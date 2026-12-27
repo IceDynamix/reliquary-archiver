@@ -19,7 +19,7 @@ serde = { version = "1.0.218", features = ["derive"] }
 serde_json = "1.0.139"
 tracing = "0.1.41"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter", "json"] }
-ureq = "2.12.1"
+ureq = { version = "3.6", optional = true }
 bitflags = "2.13"
 # The warp history database
 rusqlite = { optional = true, version = "0.43", features = ["bundled"] }
@@ -27,8 +27,7 @@ rusqlite = { optional = true, version = "0.43", features = ["bundled"] }
 lz-str = { optional = true, version = "0.2.1" }
 # Fetches the game's warp history. rustls on ring, which ureq already builds, instead of the
 # default aws-lc
-reqwest = { optional = true, version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "query"] }
-rustls = { optional = true, version = "0.23", default-features = false, features = ["ring", "std"] }
+reqwest = { optional = true, version = "0.13", default-features = false, features = ["rustls", "json", "query"] }
 # Read warp history links, and find them in the game's web cache
 url = { optional = true, version = "2.5" }
 regex = { optional = true, version = "1.11" }
@@ -40,7 +39,7 @@ tokio = { version = "1.44.2", features = ["full"] }
 tokio-stream = { version = "0.1.17", features = ["sync"] }
 futures = { version = "0.3.31" }
 serde_with = "3.12.0"
-open = "5.3.2"
+open = { version = "5.3.2", optional = true }
 tracing-log = "0.2.0"
 axum = { optional = true, version = "0.8.3", features = ["ws", "tracing"] }
 # unreleased 3.0: sets immediate mode on Windows (rust-pcap/pcap#381) and reports a vanished interface as its own error
@@ -94,7 +93,9 @@ windows = { optional = true, version = "0.62" }
 windows-registry = { optional = true, version = "0.6.1" }
 
 [build-dependencies]
-ureq = { version = "2.12.1", features = ["json"] }
+ureq = { version = "3.6", features = ["json"] }
+serde = "1.0.218"
+serde_json = "1.0.139"
 reliquary = { git = "https://github.com/IceDynamix/reliquary", tag = "v26.0.0", features = [
     "proto-rqa",
     "proto-auth",
@@ -319,6 +320,8 @@ gui = [
     "dep:jxl-oxide",
     "dep:sha2",
     "dep:rfd",
+    "dep:open",
+    "dep:ureq",
     "windows/Win32_Foundation",
     "windows/Win32_System_Console",
     "windows/Win32_System_LibraryLoader",
@@ -329,7 +332,7 @@ gui = [
 ]
 stream = ["dep:axum"]
 # Keeps every warp in a database, synced with the game's history
-warps = ["dep:rusqlite", "dep:lz-str", "dep:reqwest", "dep:rustls", "dep:url", "dep:regex"]
+warps = ["dep:rusqlite", "dep:lz-str", "dep:reqwest", "dep:url", "dep:regex"]
 pcap = ["dep:pcap"]
 pktmon = [
     "dep:pktmon",
