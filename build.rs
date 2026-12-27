@@ -124,6 +124,9 @@ fn download_with_ureq<T: DeserializeOwned>(url: &str) -> Result<T, String> {
         .call()
         .map_err(|e| e.to_string())?
         .body_mut()
+        .with_config()
+        // at time of writing, textmap is ~60 MiB
+        .limit(80 * 1024 * 1024)
         .read_json()
         .map_err(|e| format!("invalid json: {e}"))
 }
