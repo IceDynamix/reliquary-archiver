@@ -925,16 +925,17 @@ fn warp_art_base() -> String {
 }
 
 fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(30))
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(30)))
         .user_agent(concat!("reliquary-archiver/", env!("CARGO_PKG_VERSION")))
         .build()
+        .new_agent()
 }
 
 fn download(agent: &ureq::Agent, url: &str) -> Option<Vec<u8>> {
     let response = agent.get(url).call().inspect_err(|e| tracing::debug!(%e, url, "no art")).ok()?;
     let mut bytes = Vec::new();
-    std::io::Read::read_to_end(&mut response.into_reader(), &mut bytes).ok()?;
+    std::io::Read::read_to_end(&mut response.into_body().into_reader(), &mut bytes).ok()?;
     Some(bytes)
 }
 

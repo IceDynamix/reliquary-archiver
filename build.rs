@@ -10,8 +10,8 @@ use reliquary::resource::excel::{
     RelicSubAffixConfigMap,
 };
 use reliquary::resource::{ResourceMap, TextMapEntry};
-use ureq::serde::Serialize;
-use ureq::serde::de::DeserializeOwned;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 const GITLAB_FILES_API_PATH: &str = "projects/Dimbreath%2Fturnbasedgamedata/repository/files";
 const GITHUB_RAW_URL: &str = "https://raw.githubusercontent.com/DimbreathBot/TurnBasedGameData/main";
@@ -123,7 +123,8 @@ fn download_with_ureq<T: DeserializeOwned>(url: &str) -> Result<T, String> {
     ureq::get(url)
         .call()
         .map_err(|e| e.to_string())?
-        .into_json()
+        .body_mut()
+        .read_json()
         .map_err(|e| format!("invalid json: {e}"))
 }
 
@@ -153,7 +154,7 @@ fn download_with_glab<T: DeserializeOwned>(api_path: &str) -> Option<T> {
         return None;
     }
 
-    match ureq::serde_json::from_slice(&output.stdout) {
+    match serde_json::from_slice(&output.stdout) {
         Ok(value) => Some(value),
         Err(e) => {
             println!("cargo:warning=glab returned invalid json ({e}), downloading {api_path} unauthenticated");
@@ -178,7 +179,7 @@ fn glab_available() -> bool {
 /// seen them, and it tells which past 5 stars were featured. Without it the build goes on, and the
 /// app learns the banners from the capture as before
 fn download_warp_banners() {
-    use ureq::serde_json::{Value, json};
+    use serde_json::{Value, json};
 
     let banners = match download_with_ureq::<Value>(WARP_CONFIG_URL) {
         Ok(config) => {
@@ -221,5 +222,5 @@ fn write_to_out<T: Serialize>(value: &T, file_name: &str) {
 
     let mut file = File::create(out_path).unwrap();
 
-    ureq::serde_json::to_writer(&mut file, value).unwrap();
+    serde_json::to_writer(&mut file, value).unwrap();
 }

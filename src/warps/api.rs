@@ -134,9 +134,6 @@ pub struct Client {
 
 impl Client {
     pub fn new(key: HistoryKey) -> Result<Self, ApiError> {
-        // rustls is built with ring only, which reqwest has to be told to use. Installing it a second
-        // time fails, and changes nothing
-        let _ = rustls::crypto::ring::default_provider().install_default();
         let http = reqwest::Client::builder().timeout(TIMEOUT).build()?;
         Ok(Self { http, key })
     }
