@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Writes a language's names for characters and light cones to `locales/names`.
+"""Writes the names of characters and light cones to `locales/names`, and the English text that exports
+use to `src/export/TextMapEN.json`.
 
     python3 locales/names.py de ja      these languages
-    python3 locales/names.py            every language that has a file already
+    python3 locales/names.py            English, and every language that has a file already
 
 Run it when adding a language. The release workflow runs it for every language, so names from a game
 update come with the next release. The names come from the game's data, which is 55 to 130 MB for each
-language. That's why the few names the window shows are kept in the repository, instead of downloaded on
-every build.
+language. That's why the few that are needed are kept in the repository, instead of downloaded on every
+build.
 
-English isn't here. Exports are always in English and need far more than the window does, such as relics
-and their sets, so `build.rs` downloads the English text for every build. The window shows the English
-name of anything that has no name here.
+English has more names than the others, because exports are always in English and name relic sets and
+materials too. It's kept as the game has it, by hash and with markup. The window shows the English name
+of anything that has no name in its language.
 """
 
 import json
@@ -23,6 +24,7 @@ from pathlib import Path
 
 DATA = "https://raw.githubusercontent.com/DimbreathBot/TurnBasedGameData/main"
 NAMES = Path(__file__).parent / "names"
+ENGLISH = Path(__file__).parent.parent / "src" / "export" / "TextMapEN.json"
 
 # Language codes used by the game's data
 GAME_LANGUAGES = {
@@ -60,30 +62,38 @@ def text_map(language):
     return {**download(f"TextMap/TextMap{language}_0.json"), **download(f"TextMap/TextMap{language}_1.json")}
 
 
+def write(file, texts):
+    file.parent.mkdir(exist_ok=True)
+    file.write_text(json.dumps(texts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+
 def main():
     tags = sys.argv[1:] or sorted(file.stem for file in NAMES.glob("*.json"))
     unknown = [tag for tag in tags if tag not in GAME_LANGUAGES]
     if unknown:
         sys.exit(f"The game isn't in {', '.join(unknown)}. It's in {', '.join(GAME_LANGUAGES)}")
-    if not tags:
-        print("There are no languages yet")
-        return
 
-    items = {}
-    for file in ("AvatarConfig", "AvatarConfigLD"):
-        for avatar in download(f"ExcelOutput/{file}.json"):
-            if avatar["AvatarID"] < FIRST_TRAILBLAZER_ID:
-                items[avatar["AvatarID"]] = str(avatar["AvatarName"]["Hash"])
-    for light_cone in download("ExcelOutput/EquipmentConfig.json"):
-        items[light_cone["EquipmentID"]] = str(light_cone["EquipmentName"]["Hash"])
+    avatars = download("ExcelOutput/AvatarConfig.json") + download("ExcelOutput/AvatarConfigLD.json")
+    light_cones = download("ExcelOutput/EquipmentConfig.json")
 
-    NAMES.mkdir(exist_ok=True)
+    if not sys.argv[1:]:
+        named = [avatar["AvatarName"] for avatar in avatars]
+        named += [light_cone["EquipmentName"] for light_cone in light_cones]
+        named += [relic_set["SetName"] for relic_set in download("ExcelOutput/RelicSetConfig.json")]
+        named += [item["ItemName"] for item in download("ExcelOutput/ItemConfig.json") if item.get("ItemName")]
+        texts = text_map("EN")
+        english = {hash: texts[hash] for hash in sorted({str(name["Hash"]) for name in named}) if hash in texts}
+        write(ENGLISH, english)
+        print(f"English: {len(english)} texts")
+
+    items = {avatar["AvatarID"]: avatar["AvatarName"] for avatar in avatars if avatar["AvatarID"] < FIRST_TRAILBLAZER_ID}
+    items |= {light_cone["EquipmentID"]: light_cone["EquipmentName"] for light_cone in light_cones}
+    items = {item: str(name["Hash"]) for item, name in items.items()}
     for tag in tags:
         texts = text_map(GAME_LANGUAGES[tag])
         # Names can contain markup, like "Silver Wolf LV.<unbreak>999</unbreak>"
         names = {str(item): re.sub("<[^>]*>", "", texts[hash]) for item, hash in sorted(items.items()) if texts.get(hash)}
-        file = NAMES / f"{tag}.json"
-        file.write_text(json.dumps(names, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+        write(NAMES / f"{tag}.json", names)
         print(f"{tag}: {len(names)} of {len(items)} names")
 
 
