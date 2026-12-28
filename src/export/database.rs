@@ -56,7 +56,8 @@ impl Database {
             relic_set_config: config!("RelicSetConfig.json"),
             relic_main_affix_config: config!("RelicMainAffixConfig.json"),
             relic_sub_affix_config: config!("RelicSubAffixConfig.json"),
-            text_map: config!("TextMapEN.json"),
+            // Written by `locales/names.py`, and `build.rs` checks that no name is missing
+            text_map: serde_json::from_str(include_str!("TextMapEN.json")).unwrap(),
         }
     }
 
