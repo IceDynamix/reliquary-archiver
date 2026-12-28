@@ -190,6 +190,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg_attr(windows, ignore = "needs Npcap, which CI doesn't have")]
     async fn files_without_a_link_layer_are_read() {
         for port in PORTS {
             let packet = raw_ip_packet(port);
@@ -201,12 +202,14 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg_attr(windows, ignore = "needs Npcap, which CI doesn't have")]
     async fn other_traffic_is_filtered_out() {
         let packets = read_file("other", Linktype::RAW, &raw_ip_packet(443)).await.unwrap();
         assert!(packets.is_empty());
     }
 
     #[tokio::test]
+    #[cfg_attr(windows, ignore = "needs Npcap, which CI doesn't have")]
     async fn files_with_an_unsupported_link_type_are_rejected() {
         let Err(e) = read_file("null", Linktype::NULL, &[0; 40]).await else {
             panic!("the file was opened");
