@@ -47,6 +47,23 @@ pub mod store;
 
 use jiff::{SignedDuration, Timestamp};
 
+/// The odds of a 4 or 5 star being a featured one, as players call them. The chances the numbers are
+/// worked out with are in [`odds::Rates`]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Odds {
+    FiftyFifty,
+    SeventyFiveTwentyFive,
+}
+
+impl std::fmt::Display for Odds {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Odds::FiftyFifty => "50/50",
+            Odds::SeventyFiveTwentyFive => "75/25",
+        })
+    }
+}
+
 /// The warp types the game keeps separate pity for, numbered as the game's history numbers them
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Pool {
@@ -132,8 +149,12 @@ impl Pool {
     }
 
     /// The odds of a 4 or 5 star being a featured one, when that isn't guaranteed
-    pub fn odds(self) -> &'static str {
-        if self.is_light_cone() { "75/25" } else { "50/50" }
+    pub fn odds(self) -> Odds {
+        if self.is_light_cone() {
+            Odds::SeventyFiveTwentyFive
+        } else {
+            Odds::FiftyFifty
+        }
     }
 
     /// Collab warps are listed by a history of their own

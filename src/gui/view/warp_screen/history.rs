@@ -566,7 +566,7 @@ fn describe(pool: Pool, set: &Correction) -> String {
     }
     match set.guarantee5 {
         Some(true) => parts.push("guaranteed".into()),
-        Some(false) => parts.push(pool.odds().into()),
+        Some(false) => parts.push(pool.odds().to_string()),
         None => {}
     }
     parts.join("  ·  ")
