@@ -164,12 +164,42 @@ impl Pool {
     /// [`Pool::label`] in exports
     pub fn name(self, intl: &Intl) -> String {
         match self {
-            Pool::Character => format_message!(intl, id: "pool.character", default_message: "Character"),
-            Pool::LightCone => format_message!(intl, id: "pool.light-cone", default_message: "Light cone"),
-            Pool::Standard => format_message!(intl, id: "pool.standard", default_message: "Standard"),
-            Pool::CollabCharacter => format_message!(intl, id: "pool.collab-character", default_message: "Collab"),
-            Pool::CollabLightCone => format_message!(intl, id: "pool.collab-light-cone", default_message: "Collab cone"),
-            Pool::Departure => format_message!(intl, id: "pool.departure", default_message: "Departure"),
+            Pool::Character => format_message!(
+                intl,
+                id: "pool.character",
+                default_message: "Character",
+                description: "Short for pool.character.full, on a narrow ticket. Keep it short, about 12 letters",
+            ),
+            Pool::LightCone => format_message!(
+                intl,
+                id: "pool.light-cone",
+                default_message: "Light cone",
+                description: "Short for pool.light-cone.full, on a narrow ticket. Keep it short, about 12 letters",
+            ),
+            Pool::Standard => format_message!(
+                intl,
+                id: "pool.standard",
+                default_message: "Standard",
+                description: "Short for pool.standard.full, the game's permanent warp, on a narrow ticket. Keep it short, about 12 letters",
+            ),
+            Pool::CollabCharacter => format_message!(
+                intl,
+                id: "pool.collab-character",
+                default_message: "Collab",
+                description: "Short for pool.collab-character.full, a collaboration with another game or show, on a narrow ticket. Keep it short, about 12 letters",
+            ),
+            Pool::CollabLightCone => format_message!(
+                intl,
+                id: "pool.collab-light-cone",
+                default_message: "Collab cone",
+                description: "Short for pool.collab-light-cone.full, on a narrow ticket. Keep it short, about 12 letters",
+            ),
+            Pool::Departure => format_message!(
+                intl,
+                id: "pool.departure",
+                default_message: "Departure",
+                description: "Short for pool.departure.full, the game's warp for new players, on a narrow ticket. Keep it short, about 12 letters",
+            ),
         }
     }
 

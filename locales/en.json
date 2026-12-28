@@ -33,7 +33,7 @@
     "message": "Your pity right now. This won't change the pity on past pulls."
   },
   "correction.explain.pull": {
-    "message": "{item}: the pity you got it at.",
+    "message": "{item}: pity when you got it.",
     "description": "The item is a character's or light cone's name"
   },
   "correction.explain.start": {
@@ -96,7 +96,7 @@
     "description": "Button that saves the correction"
   },
   "correction.title": {
-    "message": "Edit Pity"
+    "message": "Edit pity"
   },
   "dialog.background": {
     "message": "Choose a background image"
@@ -280,11 +280,11 @@
   },
   "history.key.cache": {
     "message": "Authkey from the game's cache, {ago} · valid ~24h",
-    "description": "The cache is files the game keeps. ago is one of the ago.* messages, or a date"
+    "description": "The cache is files the game keeps. ago is one of the ago.* messages"
   },
   "history.key.capture": {
     "message": "Authkey from the game, {ago} · valid ~24h",
-    "description": "The authkey is what lets the app read the game's warp history. ago is one of the ago.* messages, or a date"
+    "description": "The authkey is what lets the app read the game's warp history. ago is one of the ago.* messages"
   },
   "history.key.expired": {
     "message": "The authkey has expired. Open Warp → View Details in the game for a new one.",
@@ -296,7 +296,7 @@
   },
   "history.key.link": {
     "message": "Authkey from a pasted link, {ago} · valid ~24h",
-    "description": "ago is one of the ago.* messages, or a date"
+    "description": "ago is one of the ago.* messages"
   },
   "history.key.none": {
     "message": "Open Warp → View Details in the game to sync.",
@@ -304,11 +304,15 @@
   },
   "history.last-synced": {
     "message": "Last synced {ago}",
-    "description": "ago is one of the ago.* messages, or a date"
+    "description": "ago is one of the ago.* messages"
+  },
+  "history.last-synced-on": {
+    "message": "Last synced {date}",
+    "description": "The date is written as 2026-03-05"
   },
   "history.latest.carried-in": {
     "message": "Before the first pull: {counters}",
-    "description": "The counters are a 5-star pity, 4-star pity and whether the next is guaranteed, those that were set: 45 · 4★ 3 · guaranteed"
+    "description": "The counters are a 5-star pity, 4-star pity and whether the next is guaranteed, those that were set: 5★ 45 · 4★ 3 · guaranteed"
   },
   "history.latest.correct.help": {
     "message": "Correct its pity or {odds}",
@@ -322,7 +326,7 @@
   },
   "history.latest.set-after": {
     "message": "Pity set to {counters}",
-    "description": "The counters are a 5-star pity, 4-star pity and whether the next is guaranteed, those that were set: 45 · 4★ 3 · guaranteed"
+    "description": "The counters are a 5-star pity, 4-star pity and whether the next is guaranteed, those that were set: 5★ 45 · 4★ 3 · guaranteed"
   },
   "history.latest.set-start": {
     "message": "Set",
@@ -728,42 +732,48 @@
     "message": "<1%"
   },
   "pool.character": {
-    "message": "Character"
+    "message": "Character",
+    "description": "Short for pool.character.full, on a narrow ticket. Keep it short, about 12 letters"
   },
   "pool.character.full": {
     "message": "Character event warp",
     "description": "The name of a kind of warp in the game"
   },
   "pool.collab-character": {
-    "message": "Collab"
+    "message": "Collab",
+    "description": "Short for pool.collab-character.full, a collaboration with another game or show, on a narrow ticket. Keep it short, about 12 letters"
   },
   "pool.collab-character.full": {
     "message": "Collab warp",
     "description": "The warp for characters from a collaboration with another game or show"
   },
   "pool.collab-light-cone": {
-    "message": "Collab cone"
+    "message": "Collab cone",
+    "description": "Short for pool.collab-light-cone.full, on a narrow ticket. Keep it short, about 12 letters"
   },
   "pool.collab-light-cone.full": {
     "message": "Collab light cone warp",
     "description": "The warp for light cones from a collaboration with another game or show"
   },
   "pool.departure": {
-    "message": "Departure"
+    "message": "Departure",
+    "description": "Short for pool.departure.full, the game's warp for new players, on a narrow ticket. Keep it short, about 12 letters"
   },
   "pool.departure.full": {
     "message": "Departure warp",
     "description": "The name of the game's warp for new players"
   },
   "pool.light-cone": {
-    "message": "Light cone"
+    "message": "Light cone",
+    "description": "Short for pool.light-cone.full, on a narrow ticket. Keep it short, about 12 letters"
   },
   "pool.light-cone.full": {
     "message": "Light cone event warp",
     "description": "The name of a kind of warp in the game"
   },
   "pool.standard": {
-    "message": "Standard"
+    "message": "Standard",
+    "description": "Short for pool.standard.full, the game's permanent warp, on a narrow ticket. Keep it short, about 12 letters"
   },
   "pool.standard.full": {
     "message": "Stellar warp",
@@ -1158,7 +1168,8 @@
     "description": "Read out by screen readers"
   },
   "sheet.close": {
-    "message": "Close"
+    "message": "Close",
+    "description": "The button that closes a dialog, read out by screen readers"
   },
   "shell.capture-file.help": {
     "message": "Load a Wireshark or pktmon capture",
@@ -1439,15 +1450,15 @@
   },
   "warp-screen.four-star": {
     "message": "4-star within {warps, number}",
-    "description": "How many more warps a 4-star takes at most"
+    "description": "How many more warps a 4-star takes at most. In a row after the warps to pity"
   },
   "warp-screen.four-star.featured": {
     "message": "4-star within {warps, number}, next one featured",
-    "description": "How many more warps a 4-star takes at most. The next 4-star is sure to be a featured one"
+    "description": "How many more warps a 4-star takes at most. The next 4-star is sure to be a featured one. In a row after the warps to pity"
   },
   "warp-screen.four-star.odds": {
     "message": "4-star within {warps, number}, next one a {odds}",
-    "description": "How many more warps a 4-star takes at most, and the odds for it to be a featured one: 50/50, or 75/25 on light cone warps"
+    "description": "How many more warps a 4-star takes at most, and the odds for it to be a featured one: 50/50, or 75/25 on light cone warps. In a row after the warps to pity"
   },
   "warp-screen.funds.jade": {
     "message": "Stellar Jade",
@@ -1508,7 +1519,7 @@
   },
   "warp-screen.in-soft-pity": {
     "message": "In soft pity",
-    "description": "Each warp is now likelier than the last to be a 5-star"
+    "description": "Each warp is now likelier than the last to be a 5-star. In a row with a warp-screen.four-star message"
   },
   "warp-screen.left.days": {
     "message": "{days, number}d {hours, number}h left",
@@ -1601,12 +1612,16 @@
     "message": "Reading your warps…"
   },
   "warp-screen.session": {
-    "message": "This session · {count, plural, one {# warp} other {# warps}}",
-    "description": "What was pulled since the app was started. The 5-stars follow, as warp-screen.session.five"
+    "message": "{count, plural, one {# warp} other {# warps}}",
+    "description": "How many warps were made since the app was started. In a row with the 5-stars, which are warp-screen.session.five"
   },
   "warp-screen.session.five": {
     "message": "{name}: {pity}",
-    "description": "A 5-star pulled since the app was started. The pity is one of the warp-screen.pity messages"
+    "description": "A 5-star pulled since the app was started, in a row with others. The pity is one of the warp-screen.pity messages"
+  },
+  "warp-screen.session.title": {
+    "message": "This session",
+    "description": "Heading before what was pulled since the app was started: how many warps, and the 5-stars"
   },
   "warp-screen.session.waiting": {
     "message": "{count, number} waiting for the game's history",
@@ -1663,7 +1678,7 @@
   },
   "warp-screen.to-hard-pity": {
     "message": "{hard, number} to hard pity",
-    "description": "How many more warps until a 5-star is certain"
+    "description": "How many more warps until a 5-star is certain. In a row with a warp-screen.four-star message"
   },
   "warp-screen.to-history": {
     "message": "History",
@@ -1671,7 +1686,7 @@
   },
   "warp-screen.to-soft-pity": {
     "message": "{soft, number} to soft pity, {hard, number} to hard pity",
-    "description": "How many more warps until a 5-star gets likelier, and until it's certain"
+    "description": "How many more warps until a 5-star gets likelier, and until it's certain. In a row with a warp-screen.four-star message"
   },
   "warp-screen.unavailable": {
     "message": "The warp database couldn't be opened: {error}",
@@ -1762,7 +1777,11 @@
   },
   "warps.status.synced": {
     "message": "Synced {ago}",
-    "description": "ago is one of the ago.* messages, or a date"
+    "description": "ago is one of the ago.* messages"
+  },
+  "warps.status.synced-on": {
+    "message": "Synced {date}",
+    "description": "The date is written as 2026-03-05"
   },
   "warps.status.syncing.short": {
     "message": "Syncing… {pulls, number}",

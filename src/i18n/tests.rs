@@ -4,6 +4,7 @@
 //! inside other macros such as `vec![…]`.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use formatjs_icu_messageformat_parser::types::{PluralType, ValidPluralRule};
@@ -120,42 +121,105 @@ fn missing_plurals(message: &[MessageFormatElement], language: &Locale) -> BTree
     missing
 }
 
-/// The errors in the translation to `tag`, compared to the messages in the source
-fn problems_in_translation(tag: &str, source: &Catalog, translation: &Catalog) -> Vec<String> {
-    let language: Locale = tag.parse().expect("a valid tag");
+/// Why a translation doesn't fit the message with its id: that's gone, or has other placeholders.
+/// `UPDATE_LOCALES` removes these, because they're what changing the English leaves behind
+fn misfits(id: &str, source: &Catalog, translation: &Entry) -> Vec<String> {
+    let Some(english) = source.get(id) else {
+        return vec!["there's no such message".into()];
+    };
+    let (Ok(expected), Ok(given)) = (parse(&english.message), parse(&translation.message)) else {
+        return Vec::new();
+    };
+    let (expected, given) = (message_arguments(&expected), message_arguments(&given));
     let mut problems = Vec::new();
-    for (id, entry) in translation {
-        let Some(english) = source.get(id) else {
-            problems.push(format!("{id}: there's no such message"));
-            continue;
-        };
-        let (Ok(expected), given) = (parse(&english.message), parse(&entry.message)) else {
-            continue;
-        };
-        match given {
-            Err(problem) => problems.push(format!("{id}: {problem}")),
-            Ok(given) => {
-                problems.extend(missing_plurals(&given, &language).iter().map(|problem| format!("{id}: {problem}")));
-                let (expected, given) = (message_arguments(&expected), message_arguments(&given));
-                for (name, kinds) in &given {
-                    match expected.get(name) {
-                        None => problems.push(format!("{id}: the English has no {{{name}}}")),
-                        // Any value works as a plain placeholder, but only numbers can be pluralized
-                        Some(expected) if kinds.iter().any(|kind| *kind != ArgumentKind::Value && !expected.contains(kind)) => {
-                            problems.push(format!("{id}: {{{name}}} is something else in the English"));
-                        }
-                        Some(_) => {}
-                    }
-                }
-                let missing = expected.keys().filter(|name| !given.contains_key(*name));
-                problems.extend(missing.map(|name| format!("{id}: leaves out {{{name}}}")));
+    for (name, kinds) in &given {
+        match expected.get(name) {
+            None => problems.push(format!("the English has no {{{name}}}")),
+            // Any value works as a plain placeholder, but only numbers can be pluralized
+            Some(expected) if kinds.iter().any(|kind| *kind != ArgumentKind::Value && !expected.contains(kind)) => {
+                problems.push(format!("{{{name}}} is something else in the English"));
             }
+            Some(_) => {}
         }
     }
+    let missing = expected.keys().filter(|name| !given.contains_key(*name));
+    problems.extend(missing.map(|name| format!("leaves out {{{name}}}")));
     problems
 }
 
-fn messages_in_source() -> (Catalog, Vec<String>) {
+/// The errors in the translation to `tag`, compared to the messages in the source
+fn problems_in_translation(tag: &str, source: &Catalog, translation: &Catalog) -> Vec<String> {
+    let language: Locale = tag.parse().expect("a valid tag");
+    let problems_in = |(id, entry): (&String, &Entry)| {
+        let mut problems = misfits(id, source, entry);
+        match parse(&entry.message) {
+            Err(problem) => problems.push(problem),
+            Ok(message) => problems.extend(missing_plurals(&message, &language)),
+        }
+        problems.into_iter().map(|problem| format!("{id}: {problem}")).collect::<Vec<_>>()
+    };
+    translation.iter().flat_map(problems_in).collect()
+}
+
+/// Removes the translations that no longer fit the source, and returns why for each
+fn remove_misfits(source: &Catalog, translation: &mut Catalog) -> Vec<String> {
+    let mut removed = Vec::new();
+    translation.retain(|id, entry| {
+        let problems = misfits(id, source, entry);
+        if !problems.is_empty() {
+            removed.push(format!("{id}: {}", problems.join(", ")));
+        }
+        problems.is_empty()
+    });
+    removed
+}
+
+fn read_catalog(path: &Path) -> Catalog {
+    let text = std::fs::read_to_string(path).unwrap();
+    serde_json::from_str(&text).unwrap_or_else(|error| panic!("couldn't read {}: {error}", path.display()))
+}
+
+fn write_catalog(path: &Path, catalog: &Catalog) {
+    std::fs::write(path, serde_json::to_string_pretty(catalog).unwrap() + "\n").unwrap();
+}
+
+/// The tags of the JSON files in `dir`, sorted
+fn tags_in(dir: &Path) -> Vec<String> {
+    // There's no directory of names until a language has some
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut tags: Vec<String> = entries
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "json"))
+        .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
+        .collect();
+    tags.sort();
+    tags
+}
+
+/// The messages in the source, and any errors in them. With `UPDATE_LOCALES` this first brings the
+/// files in `locales` up to date with them
+fn messages_in_source() -> &'static (Catalog, Vec<String>) {
+    static MESSAGES: LazyLock<(Catalog, Vec<String>)> = LazyLock::new(|| {
+        let (found, problems) = scan_source();
+        if std::env::var_os("UPDATE_LOCALES").is_some() && problems.is_empty() {
+            write_catalog(&locales().join("en.json"), &found);
+            for tag in tags_in(&locales()).iter().filter(|tag| *tag != SOURCE) {
+                let path = locales().join(format!("{tag}.json"));
+                let mut translation = read_catalog(&path);
+                let removed = remove_misfits(&found, &mut translation);
+                if !removed.is_empty() {
+                    write_catalog(&path, &translation);
+                    // Not `println!`, which only shows with `--nocapture`
+                    let _ = writeln!(std::io::stderr(), "removed from {tag}.json:\n  {}", removed.join("\n  "));
+                }
+            }
+        }
+        (found, problems)
+    });
+    &MESSAGES
+}
+
+fn scan_source() -> (Catalog, Vec<String>) {
     fn read(dir: &Path, found: &mut Catalog, problems: &mut Vec<String>) {
         let mut entries: Vec<PathBuf> = std::fs::read_dir(dir).unwrap().map(|entry| entry.unwrap().path()).collect();
         entries.sort();
@@ -189,13 +253,8 @@ fn the_english_catalog_matches_the_source() {
     let (found, problems) = messages_in_source();
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
 
-    let path = locales().join("en.json");
-    if std::env::var_os("UPDATE_LOCALES").is_some() {
-        std::fs::write(&path, serde_json::to_string_pretty(&found).unwrap() + "\n").unwrap();
-    }
-    let written: Catalog = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     assert!(
-        written == found,
+        read_catalog(&locales().join("en.json")) == *found,
         "locales/en.json is out of date, write it with `UPDATE_LOCALES=1 cargo test --features gui i18n`"
     );
 }
@@ -203,33 +262,47 @@ fn the_english_catalog_matches_the_source() {
 #[test]
 fn every_translation_can_be_shown() {
     let (source, _) = messages_in_source();
-    let mut files: Vec<String> = std::fs::read_dir(locales())
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|extension| extension == "json"))
-        .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
-        .filter(|tag| tag != SOURCE)
-        .collect();
-    let mut listed: Vec<&str> = TRANSLATIONS.iter().map(|language| language.tag).collect();
-    files.sort();
-    listed.sort();
-    assert_eq!(files, listed, "the files in locales and TRANSLATIONS differ");
+    let listed = |languages: &mut dyn Iterator<Item = &'static Language>| {
+        let mut tags: Vec<&str> = languages.map(|language| language.tag).collect();
+        tags.sort();
+        tags
+    };
+    let mut files = tags_in(&locales());
+    files.retain(|tag| tag != SOURCE);
+    assert_eq!(
+        files,
+        listed(&mut TRANSLATIONS.iter()),
+        "the files in locales and TRANSLATIONS differ"
+    );
+    assert_eq!(
+        tags_in(&locales().join("names")),
+        listed(&mut TRANSLATIONS.iter().filter(|language| language.items.is_some())),
+        "the files in locales/names and TRANSLATIONS differ"
+    );
 
+    for (tag, names) in names(TRANSLATIONS.iter()) {
+        assert!(!names.is_empty(), "{tag} has no names");
+    }
     for language in TRANSLATIONS {
-        let names: HashMap<u32, String> = serde_json::from_str(language.items).unwrap();
-        assert!(!names.is_empty(), "{} has no names", language.tag);
-        let translation: Catalog = serde_json::from_str(language.catalog).unwrap();
-        let problems = problems_in_translation(language.tag, &source, &translation);
+        // The file and not `language.catalog`, which `UPDATE_LOCALES` may just have made out of date
+        let translation = read_catalog(&locales().join(format!("{}.json", language.tag)));
+        let problems = problems_in_translation(language.tag, source, &translation);
         assert!(problems.is_empty(), "{}:\n{}", language.tag, problems.join("\n"));
 
         // Only visible with `--nocapture`, which CI uses
         let missing: Vec<&String> = source.keys().filter(|id| !translation.contains_key(*id)).collect();
-        println!("{}: {} of {} translated", language.tag, source.len() - missing.len(), source.len());
+        println!(
+            "{}: {} of {} translated{}",
+            language.tag,
+            source.len() - missing.len(),
+            source.len(),
+            if language.enabled { "" } else { ", not enabled" }
+        );
         for id in missing {
             println!("  missing {id}");
         }
         // Some are the same in both languages, but many can mean that untranslated text was exported
-        for (id, entry) in &source {
+        for (id, entry) in source {
             if translation.get(id).is_some_and(|translated| translated.message == entry.message) {
                 println!("  same as the English {id}");
             }
@@ -312,6 +385,87 @@ fn translations_that_would_go_wrong_are_caught() {
         1,
         "one is also for 21"
     );
+}
+
+#[test]
+fn updating_removes_only_translations_that_no_longer_fit() {
+    let source = catalog(&[
+        ("same", "UID {uid}"),
+        ("renamed-value", "{player}"),
+        ("now-text", "{n} pulls"),
+        ("typo", "{n, number}"),
+    ]);
+    let mut translation = catalog(&[
+        ("same", "UID : {uid}"),
+        ("gone", "Weg"),
+        ("renamed-value", "{uid}"),
+        ("now-text", "{n, plural, one {#} other {#}}"),
+        ("typo", "{n, number"),
+    ]);
+    let removed = remove_misfits(&source, &mut translation);
+    assert_eq!(removed.len(), 3, "{removed:#?}");
+    // The typo is the translator's to fix, so that keeps failing
+    assert_eq!(translation.keys().collect::<Vec<_>>(), ["same", "typo"]);
+    assert_eq!(problems_in_translation("de", &source, &translation).len(), 1);
+}
+
+const EXAMPLES: &[Language] = &[
+    Language {
+        tag: "de",
+        name: "Deutsch",
+        enabled: true,
+        catalog: r#"{
+            "warps.status.kept.short": {"message": "{total, plural, one {# Zug} other {# Züge}}"},
+            "warps.status.tracking": {"message": "{gone}"}
+        }"#,
+        items: Some(r#"{"1001": "7. März"}"#),
+    },
+    Language {
+        tag: "it",
+        name: "Italiano",
+        enabled: false,
+        catalog: "{}",
+        items: None,
+    },
+];
+
+#[test]
+fn a_translation_is_used_and_falls_back_to_english() {
+    // These use messages of the window, because any others would end up in `locales/en.json`
+    let german = &from_catalog(["de-AT"], message_catalog(EXAMPLES.iter()));
+    let pulls = format_message!(
+        german,
+        id: "warps.status.kept.short",
+        default_message: "{total, plural, one {# pull} other {# pulls}}",
+        values: { total: 7418u64 },
+    );
+    assert_eq!(pulls, "7.418 Züge");
+    let missing = format_message!(
+        german,
+        id: "correction.out-of-range",
+        default_message: "A pity is from 1 to {most, number}",
+        values: { most: 7418u64 },
+    );
+    assert_eq!(missing, "A pity is from 1 to 7,418");
+    let broken = format_message!(german, id: "warps.status.tracking", default_message: "Tracking new warps");
+    assert_eq!(broken, "Tracking new warps");
+}
+
+#[test]
+fn only_debug_builds_have_languages_that_arent_enabled() {
+    let tags = |debug| available(EXAMPLES, debug).map(|language| language.tag).collect::<Vec<_>>();
+    assert_eq!(tags(false), ["de"]);
+    assert_eq!(tags(true), ["de", "it"]);
+    // Nor does the system's language find one
+    let release = message_catalog(available(EXAMPLES, false));
+    assert_eq!(from_catalog(["it-IT"], release).locale().to_string(), "en");
+}
+
+#[test]
+fn a_language_the_game_isnt_in_has_no_names() {
+    let names = names(EXAMPLES.iter());
+    assert_eq!(names["de"][&1001], "7. März");
+    assert!(!names.contains_key("it"));
 }
 
 #[test]

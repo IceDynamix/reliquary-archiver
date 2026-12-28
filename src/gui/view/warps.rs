@@ -3,7 +3,7 @@
 
 use rune::{Cx, El, col, el, icon, row, text};
 
-use super::format::{ago, clock};
+use super::format::{When, clock, when};
 use super::parts::{Tone, kicker, status_dot, stub_perforation, tab, ticket_on};
 use crate::gui::icons;
 use crate::gui::state::Ui;
@@ -160,10 +160,8 @@ pub enum SyncStatus {
     PendingKey {
         count: usize,
     },
-    /// The history was last fetched this long ago
-    Synced {
-        ago: String,
-    },
+    /// The history was last fetched then
+    Synced(When),
     /// Nothing kept yet; new warps will be
     Tracking,
     /// Pulls kept, and it takes a new authkey to fetch the history
@@ -196,9 +194,7 @@ impl SyncStatus {
                 next: summary.next_look,
             },
             (count @ 1.., false, _) => SyncStatus::PendingKey { count },
-            (_, true, Some(at)) => SyncStatus::Synced {
-                ago: ago(&s.intl, now, at),
-            },
+            (_, true, Some(at)) => SyncStatus::Synced(when(&s.intl, now, at)),
             _ if summary.total == 0 => SyncStatus::Tracking,
             _ => SyncStatus::Kept { total: summary.total },
         }
@@ -238,12 +234,19 @@ impl SyncStatus {
                 description: "Warp and View Details are buttons in the game, use the names from the game",
                 values: { count: *count as u64 },
             ),
-            SyncStatus::Synced { ago } => format_message!(
+            SyncStatus::Synced(When::Ago(ago)) => format_message!(
                 intl,
                 id: "warps.status.synced",
                 default_message: "Synced {ago}",
-                description: "ago is one of the ago.* messages, or a date",
+                description: "ago is one of the ago.* messages",
                 values: { ago: ago.as_str() },
+            ),
+            SyncStatus::Synced(When::On(date)) => format_message!(
+                intl,
+                id: "warps.status.synced-on",
+                default_message: "Synced {date}",
+                description: "The date is written as 2026-03-05",
+                values: { date: date.as_str() },
             ),
             SyncStatus::Tracking => format_message!(intl, id: "warps.status.tracking", default_message: "Tracking new warps"),
             SyncStatus::Kept { total } => format_message!(
@@ -293,7 +296,7 @@ impl SyncStatus {
             SyncStatus::Unavailable(_) => Tone::Bad,
             SyncStatus::Busy(_) => Tone::Busy,
             SyncStatus::Pending { .. } | SyncStatus::PendingKey { .. } => Tone::Warn,
-            SyncStatus::Synced { .. } => Tone::Good,
+            SyncStatus::Synced(_) => Tone::Good,
             SyncStatus::LoggedOut | SyncStatus::Tracking | SyncStatus::Kept { .. } | SyncStatus::Reading => Tone::Quiet,
         }
     }
@@ -325,7 +328,7 @@ mod tests {
     #[test]
     fn statuses_shorten() {
         let intl = crate::i18n::english();
-        let synced = SyncStatus::Synced { ago: "2 min ago".into() };
+        let synced = SyncStatus::Synced(When::Ago("2 min ago".into()));
         assert_eq!(synced.long(intl), "Synced 2 min ago");
         assert_eq!(synced.short(intl), "Synced 2 min ago");
         let pending = SyncStatus::Pending { count: 4, next: None };

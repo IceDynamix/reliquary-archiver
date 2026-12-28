@@ -425,29 +425,17 @@ pub struct Editing {
 impl Editing {
     /// The correction the sheet's fields make. A field left as the pulls work it out isn't kept,
     /// unless it was corrected already
-    pub fn correction(&self, intl: &Intl) -> Result<Correction, String> {
+    pub fn correction(&self) -> Result<Correction, CorrectionError> {
         let (pity5, pity4, guarantee5, _) = self.shown;
         let existing = self.existing.clone().unwrap_or_default();
-        let field = |edit: &TextEdit, shown: u32, was: Option<u32>, most: u32| -> Result<Option<u32>, String> {
+        let field = |edit: &TextEdit, shown: u32, was: Option<u32>, most: u32| -> Result<Option<u32>, CorrectionError> {
             let text = edit.text.trim();
             if text.is_empty() {
                 return Ok(None);
             }
-            let value: u32 = text.parse().map_err(|_| {
-                format_message!(
-                    intl,
-                    id: "correction.not-a-number",
-                    default_message: "{text} isn't a number",
-                    values: { text: text },
-                )
-            })?;
+            let value: u32 = text.parse().map_err(|_| CorrectionError::NotANumber(text.to_owned()))?;
             if value == 0 || value > most {
-                return Err(format_message!(
-                    intl,
-                    id: "correction.out-of-range",
-                    default_message: "A pity is from 1 to {most, number}",
-                    values: { most: u64::from(most) },
-                ));
+                return Err(CorrectionError::OutOfRange { most });
             }
             Ok((value != shown || was.is_some()).then_some(value))
         };
@@ -465,7 +453,7 @@ impl Editing {
             }
             Place::After => {
                 // After a pull, the counters count the pulls since: 0 straight after a 5 star
-                let field0 = |edit: &TextEdit, shown: u32, was: Option<u32>, most: u32| -> Result<Option<u32>, String> {
+                let field0 = |edit: &TextEdit, shown: u32, was: Option<u32>, most: u32| -> Result<Option<u32>, CorrectionError> {
                     if edit.text.trim() == "0" {
                         return Ok((shown != 0 || was.is_some()).then_some(0));
                     }
@@ -477,6 +465,34 @@ impl Editing {
             }
         }
         Ok(correction)
+    }
+}
+
+/// Why the correction sheet's fields don't make a correction
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CorrectionError {
+    /// The input isn't a whole number
+    NotANumber(String),
+    /// The pity is 0, or more than `most`
+    OutOfRange { most: u32 },
+}
+
+impl CorrectionError {
+    pub fn message(&self, intl: &Intl) -> String {
+        match self {
+            Self::NotANumber(text) => format_message!(
+                intl,
+                id: "correction.not-a-number",
+                default_message: "{text} isn't a number",
+                values: { text: text.as_str() },
+            ),
+            Self::OutOfRange { most } => format_message!(
+                intl,
+                id: "correction.out-of-range",
+                default_message: "A pity is from 1 to {most, number}",
+                values: { most: u64::from(*most) },
+            ),
+        }
     }
 }
 
@@ -1054,7 +1070,7 @@ impl Ui {
         let (Some(editing), Some(uid)) = (&self.warps.editing, self.warps_uid()) else {
             return;
         };
-        let Ok(correction) = editing.correction(&self.intl) else {
+        let Ok(correction) = editing.correction() else {
             return;
         };
         let (pool, anchor, place) = (editing.pool, editing.anchor, editing.place);

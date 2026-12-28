@@ -15,7 +15,7 @@ use crate::gui::art::Art;
 use crate::gui::icons;
 use crate::gui::state::{PageScroll, Ui, WarpPage, leave_wheel};
 use crate::gui::theme::{self, Theme};
-use crate::gui::view::format::{ago, clock, local, percent, utc};
+use crate::gui::view::format::{When, ago, clock, local, percent, utc, when};
 use crate::gui::view::parts::{Pill, dot_sep, kicker, option_row, pill, rule, submit_on_enter, tab, ticket_on};
 use crate::gui::view::warps::five_keys;
 use crate::i18n::{self, Intl, format_message};
@@ -554,7 +554,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
                 intl,
                 id: "history.latest.set-after",
                 default_message: "Pity set to {counters}",
-                description: "The counters are a 5-star pity, 4-star pity and whether the next is guaranteed, those that were set: 45 · 4★ 3 · guaranteed",
+                description: "The counters are a 5-star pity, 4-star pity and whether the next is guaranteed, those that were set: 5★ 45 · 4★ 3 · guaranteed",
                 values: { counters: describe(pool, set, intl) },
             );
             rows.push(marker(&format!("set-after-{i}"), words, pool, row, i == 0, intl, t));
@@ -634,7 +634,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
                 intl,
                 id: "history.latest.carried-in",
                 default_message: "Before the first pull: {counters}",
-                description: "The counters are a 5-star pity, 4-star pity and whether the next is guaranteed, those that were set: 45 · 4★ 3 · guaranteed",
+                description: "The counters are a 5-star pity, 4-star pity and whether the next is guaranteed, those that were set: 5★ 45 · 4★ 3 · guaranteed",
                 values: { counters: describe(pool, carried, intl) },
             );
             rows.push(marker("carried-in", words, pool, POOL_START, false, intl, t));
@@ -786,11 +786,65 @@ fn own_scroll(key: &str, content: El, scroll: &rune::Live<[f32; 2]>, t: &Theme) 
 /// Syncing the game's history, Star Rail Station backups, and CSV in and out
 fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> El {
     let intl = &s.intl;
-    let now = jiff::Timestamp::now();
-    let busy = s.warps.busy.is_some();
-    let usable = summary.key.as_ref().is_some_and(|key| key.usable(now));
+    let mut section = col()
+        .key("history-import-export")
+        .w_full()
+        .gap(10.0)
+        .child(game_history_row(s, summary, t).py(4.0))
+        .child(key_actions(s, t))
+        .child(spaced_rule(t))
+        .child(import_into_row(s, t, layer).py(4.0))
+        .child(spaced_rule(t))
+        .child(srs_row(s, t).py(4.0))
+        .child(spaced_rule(t))
+        .child(csv_row(s, summary, t).py(4.0))
+        .child(spaced_rule(t))
+        .child(text(kept_text(summary, intl)).font(theme::SMALL).color(t.muted).wrap());
+    if let Some(missing) = summary.missing_requests() {
+        let color = if missing == 0 { t.good } else { t.warn };
+        let note = missing_text(missing, summary, intl);
+        section = section.child(text(note).key("gap-note").font(theme::SMALL).color(color).wrap());
+    }
+    section
+}
 
-    let key_detail = match &summary.key {
+/// The game's own history: whether there's an authkey for it, when it was last synced, and why that
+/// failed
+fn game_history_row(s: &Ui, summary: &Summary, t: &Theme) -> El {
+    let intl = &s.intl;
+    let now = jiff::Timestamp::now();
+    let usable = summary.key.as_ref().is_some_and(|key| key.usable(now));
+    let mut detail = col()
+        .gap(3.0)
+        .child(text(key_detail(summary, now, intl)).font(theme::SMALL).color(t.muted).wrap());
+    if let Some(at) = summary.last_sync {
+        detail = detail.child(text(last_synced(when(intl, now, at), intl)).font(theme::SMALL).color(t.faint));
+    }
+    if let Some(error) = &summary.last_error {
+        detail = detail.child(text(error.message(intl)).font(theme::SMALL).color(t.bad).wrap());
+    }
+    let name = format_message!(
+        intl,
+        id: "history.game",
+        default_message: "Game history",
+        description: "The warp history the game itself shows, as a source to sync from",
+    );
+    let sync = format_message!(
+        intl,
+        id: "history.sync",
+        default_message: "Sync",
+        description: "Button that fetches the warp history from the game's servers",
+    );
+    let sync = pill("sync-warps", &sync, if usable { Pill::Primary } else { Pill::Secondary })
+        .glyph(&icons::SYNC)
+        .enabled(usable && s.warps.busy.is_none())
+        .build(t, |s: &mut Ui, _| s.sync_warps());
+    option_row("history-sync", &icons::SYNC, &name, detail, sync, t)
+}
+
+/// The authkey there is, or how to get one
+fn key_detail(summary: &Summary, now: jiff::Timestamp, intl: &Intl) -> String {
+    match &summary.key {
         Some(key) if key.usable(now) => key_text(key.origin, &ago(intl, now, key.obtained_at), intl),
         Some(_) => format_message!(
             intl,
@@ -804,32 +858,32 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
             default_message: "Open Warp → View Details in the game to sync.",
             description: "Warp and View Details are buttons in the game, use the names from the game",
         ),
-    };
-    let mut detail = col().gap(3.0).child(text(key_detail).font(theme::SMALL).color(t.muted).wrap());
-    if let Some(at) = summary.last_sync {
-        let words = format_message!(
+    }
+}
+
+fn last_synced(at: When, intl: &Intl) -> String {
+    match at {
+        When::Ago(ago) => format_message!(
             intl,
             id: "history.last-synced",
             default_message: "Last synced {ago}",
-            description: "ago is one of the ago.* messages, or a date",
-            values: { ago: ago(intl, now, at) },
-        );
-        detail = detail.child(text(words).font(theme::SMALL).color(t.faint));
+            description: "ago is one of the ago.* messages",
+            values: { ago: ago },
+        ),
+        When::On(date) => format_message!(
+            intl,
+            id: "history.last-synced-on",
+            default_message: "Last synced {date}",
+            description: "The date is written as 2026-03-05",
+            values: { date: date },
+        ),
     }
-    if let Some(error) = &summary.last_error {
-        detail = detail.child(text(error.message(intl)).font(theme::SMALL).color(t.bad).wrap());
-    }
-    let sync = format_message!(
-        intl,
-        id: "history.sync",
-        default_message: "Sync",
-        description: "Button that fetches the warp history from the game's servers",
-    );
-    let sync = pill("sync-warps", &sync, if usable { Pill::Primary } else { Pill::Secondary })
-        .glyph(&icons::SYNC)
-        .enabled(usable && !busy)
-        .build(t, |s: &mut Ui, _| s.sync_warps());
+}
 
+/// Other ways to get an authkey: a pasted link, or the game's cache
+fn key_actions(s: &Ui, t: &Theme) -> El {
+    let intl = &s.intl;
+    let busy = s.warps.busy.is_some();
     let link_field = TextInput::new(&s.warps.link_edit)
         .label(format_message!(intl, id: "history.link", default_message: "Warp history link"))
         .placeholder(format_message!(
@@ -855,7 +909,7 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
         default_message: "From game cache",
         description: "Button that looks for an authkey in the files the game keeps",
     );
-    let key_actions = row()
+    row()
         .w_full()
         .gap(8.0)
         .center_y()
@@ -870,9 +924,12 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
                 .glyph(&icons::KEY)
                 .enabled(!busy)
                 .build(t, |s: &mut Ui, _| s.find_cached_key()),
-        );
+        )
+}
 
-    let mut completeness = vec![format_message!(
+/// How much of the account's history is kept
+fn kept_text(summary: &Summary, intl: &Intl) -> String {
+    let mut facts = vec![format_message!(
         intl,
         id: "history.completeness",
         default_message: "{pulls, plural, one {# pull} other {# pulls}} in {requests, plural, one {# request} other {# requests}}",
@@ -881,7 +938,7 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
     )];
     if summary.unconfirmed > 0 {
         let count = summary.unconfirmed as u64;
-        completeness.push(match summary.next_look {
+        facts.push(match summary.next_look {
             Some(at) => format_message!(
                 intl,
                 id: "history.pending-next",
@@ -898,30 +955,32 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
             ),
         });
     }
-    let gap_note = match summary.missing_requests() {
-        Some(0) => Some((
-            format_message!(
-                intl,
-                id: "history.complete",
-                default_message: "Complete",
-                description: "The history has every pull the account made",
-            ),
-            t.good,
-        )),
-        Some(missing) => Some((
-            format_message!(
-                intl,
-                id: "history.incomplete",
-                default_message: "{missing, number} of {total, plural, one {# request} other {# requests}} missing. Import a Star Rail Station backup to fill in older pulls.",
-                description: "A request is one time the player warped, for 1 or 10 pulls. Star Rail Station is a website",
-                values: { missing: missing as u64, total: u64::from(summary.request_counter.unwrap_or_default()) + 1 },
-            ),
-            t.warn,
-        )),
-        None => None,
-    };
+    i18n::facts(&facts)
+}
 
-    // Backups and CSV files don't say whose they are, the user does. The account shown to start with
+/// Whether the account's history is whole, given how many requests are `missing` from it
+fn missing_text(missing: usize, summary: &Summary, intl: &Intl) -> String {
+    match missing {
+        0 => format_message!(
+            intl,
+            id: "history.complete",
+            default_message: "Complete",
+            description: "The history has every pull the account made",
+        ),
+        missing => format_message!(
+            intl,
+            id: "history.incomplete",
+            default_message: "{missing, number} of {total, plural, one {# request} other {# requests}} missing. Import a Star Rail Station backup to fill in older pulls.",
+            description: "A request is one time the player warped, for 1 or 10 pulls. Star Rail Station is a website",
+            values: { missing: missing as u64, total: u64::from(summary.request_counter.unwrap_or_default()) + 1 },
+        ),
+    }
+}
+
+/// The account to import into. Backups and CSV files don't say whose they are, the user does. It's the
+/// account shown to start with
+fn import_into_row(s: &Ui, t: &Theme, layer: &mut Vec<El>) -> El {
+    let intl = &s.intl;
     let target = s.import_target();
     let uid_field = import_uid_field(s, t, layer);
     let uid_note = match target {
@@ -943,7 +1002,7 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
         default_message: "Import into",
         description: "Label of the field with the account's UID",
     );
-    let import_into = row()
+    row()
         .key("import-into")
         .w_full()
         .gap(12.0)
@@ -965,108 +1024,91 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
                         .wrap(),
                 ),
         )
-        .child(uid_field);
-    let can_import = !busy && target.is_some();
-    let can_export = !busy && summary.uid != NO_ACCOUNT;
+        .child(uid_field)
+}
 
-    let game_history = format_message!(
-        intl,
-        id: "history.game",
-        default_message: "Game history",
-        description: "The warp history the game itself shows, as a source to sync from",
-    );
-    let srs = format_message!(
+/// Whether something can be imported now, which takes an account to import it into
+fn can_import(s: &Ui) -> bool {
+    s.warps.busy.is_none() && s.import_target().is_some()
+}
+
+/// Star Rail Station backups
+fn srs_row(s: &Ui, t: &Theme) -> El {
+    let intl = &s.intl;
+    let name = format_message!(
         intl,
         id: "history.srs",
         default_message: "Star Rail Station",
         description: "The name of a website that keeps warp histories",
     );
-    let srs_detail = format_message!(
+    let detail = format_message!(
         intl,
         id: "history.srs.detail",
         default_message: "Import a .dat backup for older pulls",
     );
-    let srs_import = format_message!(
+    let import = format_message!(
         intl,
         id: "history.srs.import",
         default_message: "Import…",
         description: "Button that picks a Star Rail Station backup to import",
     );
-    let csv = format_message!(
+    option_row(
+        "import-srs",
+        &icons::IMPORT,
+        &name,
+        text(detail).font(theme::SMALL).color(t.muted).wrap(),
+        pill("import-srs-file", &import, Pill::Secondary)
+            .enabled(can_import(s))
+            .build(t, |s: &mut Ui, tx: &mut Tx| s.import_srs(tx)),
+        t,
+    )
+}
+
+/// CSV files, in and out
+fn csv_row(s: &Ui, summary: &Summary, t: &Theme) -> El {
+    let intl = &s.intl;
+    let name = format_message!(
         intl,
         id: "history.csv",
         default_message: "CSV",
         description: "The file format",
     );
-    let csv_detail = format_message!(
+    let detail = format_message!(
         intl,
         id: "history.csv.detail",
         default_message: "Export or re-import your history",
     );
-    let csv_import = format_message!(
+    let import = format_message!(
         intl,
         id: "history.csv.import",
         default_message: "Import…",
         description: "Button that picks a CSV file to import",
     );
-    let csv_export = format_message!(
+    let export = format_message!(
         intl,
         id: "history.csv.export",
         default_message: "Export…",
         description: "Button that saves the history to a CSV file",
     );
-
-    let mut section = col()
-        .key("history-import-export")
-        .w_full()
-        .gap(10.0)
-        .child(option_row("history-sync", &icons::SYNC, &game_history, detail, sync, t).py(4.0))
-        .child(key_actions)
-        .child(spaced_rule(t))
-        .child(import_into.py(4.0))
-        .child(spaced_rule(t))
-        .child(
-            option_row(
-                "import-srs",
-                &icons::IMPORT,
-                &srs,
-                text(srs_detail).font(theme::SMALL).color(t.muted).wrap(),
-                pill("import-srs-file", &srs_import, Pill::Secondary)
-                    .enabled(can_import)
-                    .build(t, |s: &mut Ui, tx: &mut Tx| s.import_srs(tx)),
-                t,
+    option_row(
+        "warps-csv",
+        &icons::DOWNLOAD,
+        &name,
+        text(detail).font(theme::SMALL).color(t.muted).wrap(),
+        row()
+            .gap(8.0)
+            .child(
+                pill("import-csv-file", &import, Pill::Secondary)
+                    .enabled(can_import(s))
+                    .build(t, |s: &mut Ui, tx: &mut Tx| s.import_warps_csv(tx)),
             )
-            .py(4.0),
-        )
-        .child(spaced_rule(t))
-        .child(
-            option_row(
-                "warps-csv",
-                &icons::DOWNLOAD,
-                &csv,
-                text(csv_detail).font(theme::SMALL).color(t.muted).wrap(),
-                row()
-                    .gap(8.0)
-                    .child(
-                        pill("import-csv-file", &csv_import, Pill::Secondary)
-                            .enabled(can_import)
-                            .build(t, |s: &mut Ui, tx: &mut Tx| s.import_warps_csv(tx)),
-                    )
-                    .child(
-                        pill("export-csv-file", &csv_export, Pill::Secondary)
-                            .enabled(can_export)
-                            .build(t, |s: &mut Ui, tx: &mut Tx| s.export_warps_csv(tx)),
-                    ),
-                t,
-            )
-            .py(4.0),
-        )
-        .child(spaced_rule(t))
-        .child(text(i18n::facts(&completeness)).font(theme::SMALL).color(t.muted).wrap());
-    if let Some((note, color)) = gap_note {
-        section = section.child(text(note).key("gap-note").font(theme::SMALL).color(color).wrap());
-    }
-    section
+            .child(
+                pill("export-csv-file", &export, Pill::Secondary)
+                    .enabled(s.warps.busy.is_none() && summary.uid != NO_ACCOUNT)
+                    .build(t, |s: &mut Ui, tx: &mut Tx| s.export_warps_csv(tx)),
+            ),
+        t,
+    )
 }
 
 /// A [`rule`] between the sources, a little nearer the one under it
@@ -1176,21 +1218,21 @@ fn key_text(origin: crate::warps::store::KeyOrigin, ago: &str, intl: &Intl) -> S
             intl,
             id: "history.key.capture",
             default_message: "Authkey from the game, {ago} · valid ~24h",
-            description: "The authkey is what lets the app read the game's warp history. ago is one of the ago.* messages, or a date",
+            description: "The authkey is what lets the app read the game's warp history. ago is one of the ago.* messages",
             values: { ago: ago },
         ),
         KeyOrigin::Cache => format_message!(
             intl,
             id: "history.key.cache",
             default_message: "Authkey from the game's cache, {ago} · valid ~24h",
-            description: "The cache is files the game keeps. ago is one of the ago.* messages, or a date",
+            description: "The cache is files the game keeps. ago is one of the ago.* messages",
             values: { ago: ago },
         ),
         KeyOrigin::Link => format_message!(
             intl,
             id: "history.key.link",
             default_message: "Authkey from a pasted link, {ago} · valid ~24h",
-            description: "ago is one of the ago.* messages, or a date",
+            description: "ago is one of the ago.* messages",
             values: { ago: ago },
         ),
     }

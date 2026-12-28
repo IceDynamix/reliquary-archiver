@@ -8,7 +8,7 @@ use super::parts::{Pill, Tone, option_row, perforation, pill, status_dot, tab, t
 use crate::gui::icons;
 use crate::gui::state::{LiveSync, Panel, Stage, Ui, server_error};
 use crate::gui::theme::{self, Theme};
-use crate::i18n::format_message;
+use crate::i18n::{Intl, format_message};
 
 pub fn view(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> El {
     let label = format_message!(
@@ -25,61 +25,52 @@ pub fn view(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> El {
         .child(export_file(s, t).px(22.0).py(14.0))
 }
 
+/// Whether live sync is running, and what's connected to it
+fn sync_status_text(intl: &Intl, sync: &LiveSync) -> String {
+    match sync {
+        LiveSync::Starting => format_message!(
+            intl,
+            id: "optimizer.sync.starting",
+            default_message: "Starting…",
+            description: "Live sync is starting",
+        ),
+        LiveSync::Running { clients: 0, .. } => format_message!(
+            intl,
+            id: "optimizer.sync.waiting",
+            default_message: "Waiting for the optimizer",
+            description: "Live sync is running, but the optimizer hasn't connected to it yet",
+        ),
+        LiveSync::Running { clients, .. } => format_message!(
+            intl,
+            id: "optimizer.sync.connected",
+            default_message: "{clients, plural, one {Optimizer connected} other {# optimizer tabs connected}}",
+            description: "How many browser tabs with the optimizer are connected to live sync",
+            values: { clients: *clients as u64 },
+        ),
+        LiveSync::Failed(error) => format_message!(
+            intl,
+            id: "optimizer.sync.failed",
+            default_message: "Couldn't start: {error}",
+            description: "Live sync couldn't start. The error is a sentence, or English text from the system",
+            values: { error: server_error(intl, error) },
+        ),
+        LiveSync::Closed => format_message!(
+            intl,
+            id: "optimizer.sync.paused",
+            default_message: "Paused for update",
+            description: "Live sync is off while the app updates itself",
+        ),
+    }
+}
+
 fn live_sync(s: &Ui, t: &Theme) -> El {
     let intl = &s.intl;
-    let (status, tone, address) = match &s.sync {
-        LiveSync::Starting => (
-            format_message!(
-                intl,
-                id: "optimizer.sync.starting",
-                default_message: "Starting…",
-                description: "Live sync is starting",
-            ),
-            Tone::Quiet,
-            None,
-        ),
-        LiveSync::Running { port, clients: 0 } => (
-            format_message!(
-                intl,
-                id: "optimizer.sync.waiting",
-                default_message: "Waiting for the optimizer",
-                description: "Live sync is running, but the optimizer hasn't connected to it yet",
-            ),
-            Tone::Quiet,
-            Some(*port),
-        ),
-        LiveSync::Running { port, clients } => (
-            format_message!(
-                intl,
-                id: "optimizer.sync.connected",
-                default_message: "{clients, plural, one {Optimizer connected} other {# optimizer tabs connected}}",
-                description: "How many browser tabs with the optimizer are connected to live sync",
-                values: { clients: *clients as u64 },
-            ),
-            Tone::Good,
-            Some(*port),
-        ),
-        LiveSync::Failed(error) => (
-            format_message!(
-                intl,
-                id: "optimizer.sync.failed",
-                default_message: "Couldn't start: {error}",
-                description: "Live sync couldn't start. The error is a sentence, or English text from the system",
-                values: { error: server_error(intl, error) },
-            ),
-            Tone::Bad,
-            None,
-        ),
-        LiveSync::Closed => (
-            format_message!(
-                intl,
-                id: "optimizer.sync.paused",
-                default_message: "Paused for update",
-                description: "Live sync is off while the app updates itself",
-            ),
-            Tone::Quiet,
-            None,
-        ),
+    let status = sync_status_text(intl, &s.sync);
+    let (tone, address) = match &s.sync {
+        LiveSync::Starting | LiveSync::Closed => (Tone::Quiet, None),
+        LiveSync::Running { port, clients: 0 } => (Tone::Quiet, Some(*port)),
+        LiveSync::Running { port, .. } => (Tone::Good, Some(*port)),
+        LiveSync::Failed(_) => (Tone::Bad, None),
     };
 
     let mut detail = col().gap(3.0).child(

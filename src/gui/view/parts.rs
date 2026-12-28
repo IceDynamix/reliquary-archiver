@@ -601,7 +601,12 @@ pub struct Sheet {
 /// beside it
 pub fn sheet(sheet: Sheet, body: El, intl: &Intl, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
     let Sheet { key, title, width, close } = sheet;
-    let close_label = format_message!(intl, id: "sheet.close", default_message: "Close");
+    let close_label = format_message!(
+        intl,
+        id: "sheet.close",
+        default_message: "Close",
+        description: "The button that closes a dialog, read out by screen readers",
+    );
     let header = row()
         .w_full()
         .px(22.0)

@@ -8,6 +8,7 @@ use crate::gui::state::{Editing, Ui, parse_uid};
 use crate::gui::theme::{self, Theme};
 use crate::gui::view::parts::{Pill, Sheet, pill, sheet, submit_on_enter};
 use crate::i18n::{Intl, format_message};
+use crate::warps::Pool;
 use crate::warps::stats::{Outcome, POOL_START, Place};
 
 /// Picks the account the warp screen shows, among those with warps kept and those logged in this
@@ -54,12 +55,104 @@ pub fn dialogs(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
     if let Some(editing) = &s.warps.editing {
         let spec = Sheet {
             key: "correct",
-            title: format_message!(&s.intl, id: "correction.title", default_message: "Edit Pity"),
+            title: format_message!(&s.intl, id: "correction.title", default_message: "Edit pity"),
             width: 440.0,
             close: |s| s.warps.editing = None,
         };
         sheet(spec, correction_body(editing, &s.intl, t), &s.intl, cx, t, layer);
     }
+}
+
+/// What the correction sheet is about to change
+fn explanation(intl: &Intl, editing: &Editing) -> String {
+    match editing.place {
+        Place::At => format_message!(
+            intl,
+            id: "correction.explain.pull",
+            default_message: "{item}: pity when you got it.",
+            description: "The item is a character's or light cone's name",
+            values: { item: editing.subject.as_str() },
+        ),
+        Place::After if editing.anchor == POOL_START => format_message!(
+            intl,
+            id: "correction.explain.start",
+            default_message: "Your pity before the first pull in your history. This will change the pity on your oldest pulls.",
+        ),
+        Place::After => format_message!(
+            intl,
+            id: "correction.explain.now",
+            default_message: "Your pity right now. This won't change the pity on past pulls.",
+        ),
+    }
+}
+
+/// The label of a pull's pity, for the pull's star rating
+fn pull_pity_label(intl: &Intl, rarity: u8) -> String {
+    if rarity == 4 {
+        format_message!(intl, id: "correction.pull.pity4", default_message: "4-star pity")
+    } else {
+        format_message!(
+            intl,
+            id: "correction.pull.pity",
+            default_message: "Pity",
+            description: "How many pulls it took to get this 5-star",
+        )
+    }
+}
+
+/// The choices for how a pull's 50/50 went. None works it out from the history
+const OUTCOMES: [Option<Outcome>; 4] = [None, Some(Outcome::Won), Some(Outcome::Lost), Some(Outcome::Guaranteed)];
+
+/// The labels of [`OUTCOMES`], in its order
+fn outcome_labels(intl: &Intl) -> [String; 4] {
+    [
+        format_message!(
+            intl,
+            id: "correction.outcome.auto",
+            default_message: "Auto",
+            description: "How the 50/50 went is worked out from the history, not set by hand",
+        ),
+        format_message!(
+            intl,
+            id: "correction.outcome.won",
+            default_message: "Won",
+            description: "The 50/50 gave the featured 5-star",
+        ),
+        format_message!(
+            intl,
+            id: "correction.outcome.lost",
+            default_message: "Lost",
+            description: "The 50/50 gave a 5-star that isn't the featured one",
+        ),
+        format_message!(
+            intl,
+            id: "correction.outcome.guaranteed",
+            default_message: "Guaranteed",
+            description: "There was no 50/50, the 5-star was sure to be the featured one",
+        ),
+    ]
+}
+
+/// The choices for whether the next 5 star is guaranteed. None works it out from the history
+const GUARANTEES: [Option<bool>; 3] = [None, Some(false), Some(true)];
+
+/// The labels of [`GUARANTEES`], in its order
+fn guarantee_labels(intl: &Intl, pool: Pool) -> [String; 3] {
+    [
+        format_message!(
+            intl,
+            id: "correction.guarantee.auto",
+            default_message: "Auto",
+            description: "Whether the next 5-star is guaranteed is worked out from the history, not set by hand",
+        ),
+        pool.odds().message(intl),
+        format_message!(
+            intl,
+            id: "correction.guarantee.guaranteed",
+            default_message: "Guaranteed",
+            description: "The next 5-star is sure to be the featured one",
+        ),
+    ]
 }
 
 /// The correction sheet's fields: a pull's pity and how its 50/50 went, or the counters and the
@@ -81,75 +174,20 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
             .child(input)
     };
 
-    let explain = match editing.place {
-        Place::At => format_message!(
-            intl,
-            id: "correction.explain.pull",
-            default_message: "{item}: the pity you got it at.",
-            description: "The item is a character's or light cone's name",
-            values: { item: editing.subject.as_str() },
-        ),
-        Place::After if editing.anchor == POOL_START => format_message!(
-            intl,
-            id: "correction.explain.start",
-            default_message: "Your pity before the first pull in your history. This will change the pity on your oldest pulls.",
-        ),
-        Place::After => format_message!(
-            intl,
-            id: "correction.explain.now",
-            default_message: "Your pity right now. This won't change the pity on past pulls.",
-        ),
-    };
     let mut body = col()
         .w_full()
         .px(22.0)
         .pt(14.0)
         .pb(20.0)
         .gap(12.0)
-        .child(text(explain).font(theme::SMALL).color(t.muted).wrap());
+        .child(text(explanation(intl, editing)).font(theme::SMALL).color(t.muted).wrap());
 
     match editing.place {
         Place::At => {
-            let label = if editing.rarity == 4 {
-                format_message!(intl, id: "correction.pull.pity4", default_message: "4-star pity")
-            } else {
-                format_message!(
-                    intl,
-                    id: "correction.pull.pity",
-                    default_message: "Pity",
-                    description: "How many pulls it took to get this 5-star",
-                )
-            };
+            let label = pull_pity_label(intl, editing.rarity);
             body = body.child(number("correct-pity", label, &editing.pity5, |e| &mut e.pity5));
             if editing.rate_up {
-                const OUTCOMES: [Option<Outcome>; 4] = [None, Some(Outcome::Won), Some(Outcome::Lost), Some(Outcome::Guaranteed)];
-                // In the order of `OUTCOMES`
-                let labels = [
-                    format_message!(
-                        intl,
-                        id: "correction.outcome.auto",
-                        default_message: "Auto",
-                        description: "How the 50/50 went is worked out from the history, not set by hand",
-                    ),
-                    format_message!(
-                        intl,
-                        id: "correction.outcome.won",
-                        default_message: "Won",
-                        description: "The 50/50 gave the featured 5-star",
-                    ),
-                    format_message!(
-                        intl,
-                        id: "correction.outcome.lost",
-                        default_message: "Lost",
-                        description: "The 50/50 gave a 5-star that isn't the featured one",
-                    ),
-                    format_message!(
-                        intl,
-                        id: "correction.outcome.guaranteed",
-                        default_message: "Guaranteed",
-                        description: "There was no 50/50, the 5-star was sure to be the featured one",
-                    ),
-                ];
+                let labels = outcome_labels(intl);
                 let picked = OUTCOMES.iter().position(|outcome| *outcome == editing.outcome);
                 let odds = editing.pool.odds().message(intl);
                 body = body.child(
@@ -185,23 +223,7 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
                 .child(number("correct-pity5", pity5, &editing.pity5, |e| &mut e.pity5))
                 .child(number("correct-pity4", pity4, &editing.pity4, |e| &mut e.pity4));
             if editing.rate_up {
-                const GUARANTEES: [Option<bool>; 3] = [None, Some(false), Some(true)];
-                // In the order of `GUARANTEES`
-                let labels = [
-                    format_message!(
-                        intl,
-                        id: "correction.guarantee.auto",
-                        default_message: "Auto",
-                        description: "Whether the next 5-star is guaranteed is worked out from the history, not set by hand",
-                    ),
-                    editing.pool.odds().message(intl),
-                    format_message!(
-                        intl,
-                        id: "correction.guarantee.guaranteed",
-                        default_message: "Guaranteed",
-                        description: "The next 5-star is sure to be the featured one",
-                    ),
-                ];
+                let labels = guarantee_labels(intl, editing.pool);
                 let picked = GUARANTEES.iter().position(|guarantee| *guarantee == editing.guarantee5);
                 let heading = format_message!(
                     intl,
@@ -231,10 +253,17 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
         }
     }
 
-    let error = editing.correction(intl).err();
+    let error = editing.correction().err();
     let mut actions = row().w_full().gap(8.0).center_y();
     if let Some(error) = &error {
-        actions = actions.child(text(error.clone()).font(theme::SMALL).color(t.bad).grow(1.0).min_w(0.0).wrap());
+        actions = actions.child(
+            text(error.message(intl))
+                .font(theme::SMALL)
+                .color(t.bad)
+                .grow(1.0)
+                .min_w(0.0)
+                .wrap(),
+        );
     } else {
         actions = actions.child(el().grow(1.0));
     }

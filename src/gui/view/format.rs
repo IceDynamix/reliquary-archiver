@@ -33,10 +33,20 @@ pub fn utc(at: jiff::Timestamp, format: &str) -> String {
     at.strftime(format).to_string()
 }
 
-/// How long ago a Unix time was, roughly
-pub fn ago(intl: &Intl, now: jiff::Timestamp, then: jiff::Timestamp) -> String {
+/// When something was. The two are different messages in a sentence, because many languages need
+/// another word before a date
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum When {
+    /// `5 min ago`
+    Ago(String),
+    /// `2026-03-05`
+    On(String),
+}
+
+/// When a Unix time was: roughly how long ago, or its date if that's over a week
+pub fn when(intl: &Intl, now: jiff::Timestamp, then: jiff::Timestamp) -> When {
     let seconds = (now.as_second() - then.as_second()).max(0);
-    match seconds {
+    When::Ago(match seconds {
         0..60 => format_message!(intl, id: "ago.now", default_message: "just now", description: "On its own, or in \"Synced just now\""),
         60..3600 => format_message!(
             intl,
@@ -59,7 +69,15 @@ pub fn ago(intl: &Intl, now: jiff::Timestamp, then: jiff::Timestamp) -> String {
             description: "On its own, or in \"Synced 3 days ago\". Keep it short, about 12 letters",
             values: { days: seconds / 86400 },
         ),
-        _ => utc(then, "%Y-%m-%d"),
+        _ => return When::On(utc(then, "%Y-%m-%d")),
+    })
+}
+
+/// [`when`] for showing on its own
+pub fn ago(intl: &Intl, now: jiff::Timestamp, then: jiff::Timestamp) -> String {
+    match when(intl, now, then) {
+        When::Ago(ago) => ago,
+        When::On(date) => date,
     }
 }
 
@@ -91,5 +109,6 @@ mod tests {
         assert_eq!(ago(10_000, 10_000 - 300), "5 min ago");
         assert_eq!(ago(100_000, 100_000 - 7200), "2 h ago");
         assert_eq!(ago(100_000, 100_000 - 90_000), "1 day ago");
+        assert_eq!(ago(1_000_000, 0), "1970-01-01");
     }
 }

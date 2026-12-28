@@ -450,6 +450,49 @@ fn anchor_picker(current: Anchor, label: &str, intl: &Intl, t: &Theme) -> El {
         .children(rows)
 }
 
+/// Why the background image isn't shown, if it couldn't be loaded
+fn image_error_text(intl: &Intl, s: &Ui) -> Option<String> {
+    let error = s.background.error.clone().or_else(|| {
+        s.background
+            .loaded
+            .as_ref()
+            .and_then(|(_, image)| image.error())
+            .map(|e| e.to_string())
+    })?;
+    Some(format_message!(
+        intl,
+        id: "settings.background.failed",
+        default_message: "Couldn't load that image: {error}",
+        values: { error: error.as_str() },
+    ))
+}
+
+/// What the button that resets the zoom does, when the zoom isn't the default
+fn zoom_reset_text(intl: &Intl, zoom: f32, default: f32) -> Option<String> {
+    (zoom != default).then(|| {
+        format_message!(
+            intl,
+            id: "settings.zoom.reset",
+            default_message: "Reset zoom to {default}",
+            description: "The default is a percentage, like 100%",
+            values: { default: percent(default, intl) },
+        )
+    })
+}
+
+/// What the button that resets the opacity does, when the opacity isn't the default
+fn opacity_reset_text(intl: &Intl, opacity: f32, default: f32) -> Option<String> {
+    (opacity != default).then(|| {
+        format_message!(
+            intl,
+            id: "settings.opacity.reset",
+            default_message: "Reset opacity to {default}",
+            description: "The default is a percentage, like 100%",
+            values: { default: percent(default, intl) },
+        )
+    })
+}
+
 fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
     let intl = &s.intl;
     let path = &s.settings.background_image;
@@ -472,13 +515,6 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
             t,
         ));
     }
-    let error = s.background.error.clone().or_else(|| {
-        s.background
-            .loaded
-            .as_ref()
-            .and_then(|(_, image)| image.error())
-            .map(|e| e.to_string())
-    });
     if s.background.loading.is_some() {
         section = section.child(note(
             format_message!(
@@ -490,13 +526,7 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
             t,
         ));
     }
-    if let Some(error) = error {
-        let words = format_message!(
-            intl,
-            id: "settings.background.failed",
-            default_message: "Couldn't load that image: {error}",
-            values: { error: error.as_str() },
-        );
+    if let Some(words) = image_error_text(intl, s) {
         section = section.child(error_note(words, t));
     }
 
@@ -521,15 +551,7 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
         ),
         zoom_along(zoom),
         percent(zoom, intl),
-        (zoom != defaults.background_zoom).then(|| {
-            format_message!(
-                intl,
-                id: "settings.zoom.reset",
-                default_message: "Reset zoom to {default}",
-                description: "The default is a percentage, like 100%",
-                values: { default: percent(defaults.background_zoom, intl) },
-            )
-        }),
+        zoom_reset_text(intl, zoom, defaults.background_zoom),
         |s, along| s.set_background_zoom(zoom_at(along)),
         // A step is a tenth of the image's fit
         |s, delta| s.set_background_zoom(s.settings.background_zoom + delta * 0.1),
@@ -552,15 +574,7 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
         ),
         opacity,
         percent(opacity, intl),
-        (opacity != defaults.background_opacity).then(|| {
-            format_message!(
-                intl,
-                id: "settings.opacity.reset",
-                default_message: "Reset opacity to {default}",
-                description: "The default is a percentage, like 100%",
-                values: { default: percent(defaults.background_opacity, intl) },
-            )
-        }),
+        opacity_reset_text(intl, opacity, defaults.background_opacity),
         |s, along| s.set_background_opacity(along),
         |s, delta| s.set_background_opacity(s.settings.background_opacity + delta * 0.05),
         |s| s.set_background_opacity(Settings::default().background_opacity),

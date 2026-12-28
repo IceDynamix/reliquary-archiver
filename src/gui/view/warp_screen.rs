@@ -1064,6 +1064,25 @@ fn ticket_figures(stats: &PoolStats, chosen: bool, full: bool, intl: &Intl, t: &
 /// The warps popover's content width; the kit caps popovers at 320
 const FUNDS_W: f32 = 270.0;
 
+/// The name of the passes a warp takes
+fn passes_name(intl: &Intl, special: bool) -> String {
+    if special {
+        format_message!(
+            intl,
+            id: "warp-screen.funds.special-passes",
+            default_message: "Special Passes",
+            description: "The game's Star Rail Special Passes",
+        )
+    } else {
+        format_message!(
+            intl,
+            id: "warp-screen.funds.passes",
+            default_message: "Passes",
+            description: "The game's Star Rail Passes",
+        )
+    }
+}
+
 /// The warps count. Pressed, it opens what it's counted from
 fn budget_chip(s: &Ui, pool: Pool, funds: Funds, t: &Theme, layer: &mut Vec<El>) -> El {
     let intl = &s.intl;
@@ -1123,23 +1142,8 @@ fn budget_chip(s: &Ui, pool: Pool, funds: Funds, t: &Theme, layer: &mut Vec<El>)
             .child(text(i18n::number(intl, amount)).font(theme::BODY).color(ink))
             .child(switch)
     };
-    let (pass_name, passes) = if budget.special {
-        let name = format_message!(
-            intl,
-            id: "warp-screen.funds.special-passes",
-            default_message: "Special Passes",
-            description: "The game's Star Rail Special Passes",
-        );
-        (name, funds.special_passes)
-    } else {
-        let name = format_message!(
-            intl,
-            id: "warp-screen.funds.passes",
-            default_message: "Passes",
-            description: "The game's Star Rail Passes",
-        );
-        (name, funds.passes)
-    };
+    let pass_name = passes_name(intl, budget.special);
+    let passes = if budget.special { funds.special_passes } else { funds.passes };
     let jade = format_message!(
         intl,
         id: "warp-screen.funds.jade",
@@ -1503,6 +1507,82 @@ fn big_pill(words: String, tint: Color) -> El {
         .child(text(words).font(COUNT).color(tint))
 }
 
+/// The odds for the next 5 star to be the featured one, on a warp that has one. `guaranteed` is
+/// None when it isn't known
+fn next_five_text(intl: &Intl, pool: Pool, guaranteed: Option<bool>) -> String {
+    match guaranteed {
+        Some(true) => format_message!(
+            intl,
+            id: "warp-screen.next.guaranteed",
+            default_message: "Guaranteed",
+            description: "The next 5-star is sure to be the featured one",
+        ),
+        Some(false) => pool.odds().message(intl),
+        None => format_message!(
+            intl,
+            id: "warp-screen.next.unknown",
+            default_message: "{odds}?",
+            description: "The odds are 50/50, or 75/25 on light cone warps. It isn't known whether the next 5-star has them or is sure to be the featured one",
+            values: { odds: pool.odds().message(intl) },
+        ),
+    }
+}
+
+/// How many more warps until soft and hard pity
+fn to_pity_text(intl: &Intl, rates: &Rates, pity5: u32, in_soft: bool) -> String {
+    let to_hard = rates.hard.saturating_sub(pity5);
+    match rates.soft_pity() {
+        Some(_) if in_soft => format_message!(
+            intl,
+            id: "warp-screen.in-soft-pity",
+            default_message: "In soft pity",
+            description: "Each warp is now likelier than the last to be a 5-star. In a row with a warp-screen.four-star message",
+        ),
+        Some(from) => format_message!(
+            intl,
+            id: "warp-screen.to-soft-pity",
+            default_message: "{soft, number} to soft pity, {hard, number} to hard pity",
+            description: "How many more warps until a 5-star gets likelier, and until it's certain. In a row with a warp-screen.four-star message",
+            values: { soft: u64::from(from - 1 - pity5), hard: u64::from(to_hard) },
+        ),
+        None => format_message!(
+            intl,
+            id: "warp-screen.to-hard-pity",
+            default_message: "{hard, number} to hard pity",
+            description: "How many more warps until a 5-star is certain. In a row with a warp-screen.four-star message",
+            values: { hard: u64::from(to_hard) },
+        ),
+    }
+}
+
+/// How many more warps a 4 star takes at most, and its odds to be a featured one if known
+fn four_star_text(intl: &Intl, pool: Pool, stats: &PoolStats) -> String {
+    let within = u64::from(FOUR_STAR_PITY.saturating_sub(stats.pity4).max(1));
+    match stats.guarantee4 {
+        Some(true) => format_message!(
+            intl,
+            id: "warp-screen.four-star.featured",
+            default_message: "4-star within {warps, number}, next one featured",
+            description: "How many more warps a 4-star takes at most. The next 4-star is sure to be a featured one. In a row after the warps to pity",
+            values: { warps: within },
+        ),
+        Some(false) => format_message!(
+            intl,
+            id: "warp-screen.four-star.odds",
+            default_message: "4-star within {warps, number}, next one a {odds}",
+            description: "How many more warps a 4-star takes at most, and the odds for it to be a featured one: 50/50, or 75/25 on light cone warps. In a row after the warps to pity",
+            values: { warps: within, odds: pool.odds().message(intl) },
+        ),
+        None => format_message!(
+            intl,
+            id: "warp-screen.four-star",
+            default_message: "4-star within {warps, number}",
+            description: "How many more warps a 4-star takes at most. In a row after the warps to pity",
+            values: { warps: within },
+        ),
+    }
+}
+
 /// The pity, big, with the 50/50, and a meter of the warps to hard pity: gold for the ones spent,
 /// ticks at hard pity and, where there is one, soft pity
 fn pity_block(view: &View, intl: &Intl, cx: &Cx<Ui>, t: &Theme) -> El {
@@ -1511,29 +1591,14 @@ fn pity_block(view: &View, intl: &Intl, cx: &Cx<Ui>, t: &Theme) -> El {
     let hard = rates.hard as f32;
     let gold = t.gold;
 
-    let state = match (view.pool.has_rate_up(), stats.guarantee5) {
-        (false, _) => None,
-        (true, Some(true)) => {
-            let words = format_message!(
-                intl,
-                id: "warp-screen.next.guaranteed",
-                default_message: "Guaranteed",
-                description: "The next 5-star is sure to be the featured one",
-            );
-            Some((words, gold))
-        }
-        (true, Some(false)) => Some((view.pool.odds().message(intl), t.text.alpha(0.75))),
-        (true, None) => {
-            let words = format_message!(
-                intl,
-                id: "warp-screen.next.unknown",
-                default_message: "{odds}?",
-                description: "The odds are 50/50, or 75/25 on light cone warps. It isn't known whether the next 5-star has them or is sure to be the featured one",
-                values: { odds: view.pool.odds().message(intl) },
-            );
-            Some((words, t.text.alpha(0.5)))
-        }
-    };
+    let state = view.pool.has_rate_up().then(|| {
+        let tint = match stats.guarantee5 {
+            Some(true) => gold,
+            Some(false) => t.text.alpha(0.75),
+            None => t.text.alpha(0.5),
+        };
+        (next_five_text(intl, view.pool, stats.guarantee5), tint)
+    });
     let number = row()
         .key(format!("pity-{}", view.pool.gacha_type()))
         .gap(14.0)
@@ -1629,54 +1694,10 @@ fn pity_block(view: &View, intl: &Intl, cx: &Cx<Ui>, t: &Theme) -> El {
         }
     }
 
-    let to_hard = rates.hard.saturating_sub(stats.pity5);
-    let left = match soft_pity {
-        Some(_) if in_soft => format_message!(
-            intl,
-            id: "warp-screen.in-soft-pity",
-            default_message: "In soft pity",
-            description: "Each warp is now likelier than the last to be a 5-star",
-        ),
-        Some(from) => format_message!(
-            intl,
-            id: "warp-screen.to-soft-pity",
-            default_message: "{soft, number} to soft pity, {hard, number} to hard pity",
-            description: "How many more warps until a 5-star gets likelier, and until it's certain",
-            values: { soft: u64::from(from - 1 - stats.pity5), hard: u64::from(to_hard) },
-        ),
-        None => format_message!(
-            intl,
-            id: "warp-screen.to-hard-pity",
-            default_message: "{hard, number} to hard pity",
-            description: "How many more warps until a 5-star is certain",
-            values: { hard: u64::from(to_hard) },
-        ),
-    };
-    let within = u64::from(FOUR_STAR_PITY.saturating_sub(stats.pity4).max(1));
-    let four = match stats.guarantee4 {
-        Some(true) => format_message!(
-            intl,
-            id: "warp-screen.four-star.featured",
-            default_message: "4-star within {warps, number}, next one featured",
-            description: "How many more warps a 4-star takes at most. The next 4-star is sure to be a featured one",
-            values: { warps: within },
-        ),
-        Some(false) => format_message!(
-            intl,
-            id: "warp-screen.four-star.odds",
-            default_message: "4-star within {warps, number}, next one a {odds}",
-            description: "How many more warps a 4-star takes at most, and the odds for it to be a featured one: 50/50, or 75/25 on light cone warps",
-            values: { warps: within, odds: view.pool.odds().message(intl) },
-        ),
-        None => format_message!(
-            intl,
-            id: "warp-screen.four-star",
-            default_message: "4-star within {warps, number}",
-            description: "How many more warps a 4-star takes at most",
-            values: { warps: within },
-        ),
-    };
-    let words = i18n::facts(&[left, four]);
+    let words = i18n::facts(&[
+        to_pity_text(intl, &rates, stats.pity5, in_soft),
+        four_star_text(intl, view.pool, stats),
+    ]);
     col()
         .key("pity-block")
         .w_full()
@@ -2132,11 +2153,17 @@ fn session_row(s: &Ui, view: &View, t: &Theme) -> Option<El> {
     if warps == 0 {
         return None;
     }
+    let title = format_message!(
+        intl,
+        id: "warp-screen.session.title",
+        default_message: "This session",
+        description: "Heading before what was pulled since the app was started: how many warps, and the 5-stars",
+    );
     let mut words = vec![format_message!(
         intl,
         id: "warp-screen.session",
-        default_message: "This session · {count, plural, one {# warp} other {# warps}}",
-        description: "What was pulled since the app was started. The 5-stars follow, as warp-screen.session.five",
+        default_message: "{count, plural, one {# warp} other {# warps}}",
+        description: "How many warps were made since the app was started. In a row with the 5-stars, which are warp-screen.session.five",
         values: { count: warps },
     )];
     words.append(&mut fives);
@@ -2149,6 +2176,7 @@ fn session_row(s: &Ui, view: &View, t: &Theme) -> Option<El> {
             .gap(10.0)
             .center_y()
             .child(live_badge(view.accent, intl))
+            .child(text(title).font(theme::SMALL).color(t.text))
             .child(text(words).font(theme::SMALL).color(t.text).truncate().grow(1.0).min_w(0.0))
             .children((waiting > 0).then(|| {
                 text(format_message!(
@@ -2172,7 +2200,7 @@ fn session_five(intl: &Intl, recent: &RecentPull, name: String) -> String {
         intl,
         id: "warp-screen.session.five",
         default_message: "{name}: {pity}",
-        description: "A 5-star pulled since the app was started. The pity is one of the warp-screen.pity messages",
+        description: "A 5-star pulled since the app was started, in a row with others. The pity is one of the warp-screen.pity messages",
         values: { name: name, pity: pity_text(intl, recent.pull.pool, recent.pity, recent.outcome) },
     )
 }
