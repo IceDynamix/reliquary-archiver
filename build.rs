@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::env;
 use std::fs::File;
 use std::path::Path;
@@ -13,8 +13,14 @@ use reliquary::resource::{ResourceMap, TextMapEntry};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+/// The commit of the game's data to build with, the same one in both of these repositories.
+/// `locales/names.py` updates it
+const GAME_DATA_REVISION: &str = include_str!("game-data-revision").trim_ascii();
 const GITLAB_FILES_API_PATH: &str = "projects/Dimbreath%2Fturnbasedgamedata/repository/files";
-const GITHUB_RAW_URL: &str = "https://raw.githubusercontent.com/DimbreathBot/TurnBasedGameData/main";
+const GITHUB_RAW_URL: &str = "https://raw.githubusercontent.com/DimbreathBot/TurnBasedGameData";
+/// The names of what's in that data, by hash. Written by `locales/names.py`, because the game's whole text is
+/// over 60 MB, too much to download on every build
+const ENGLISH_NAMES: &str = include_str!("src/export/TextMapEN.json");
 /// Every warp banner the game has run, as Star Rail Station lists them
 const WARP_CONFIG_URL: &str = "https://starrailstation.com/api/v1/warp_config";
 
@@ -27,19 +33,18 @@ fn main() {
         println!("cargo::rustc-cfg=pktmon_only");
     }
 
-    // the text map is really, REALLY large (>25MB), so we're optimizing by only
-    // keeping the entries used from relevant config files where the strings are required
-    // for the export
-    let mut text_hashes: HashSet<TextMapEntry> = HashSet::new();
-
     let avatars = download_config::<AvatarConfigMap, AvatarConfig>(&["AvatarConfigLD.json"]);
-    text_hashes.extend(avatars.iter().map(|cfg| cfg.AvatarName));
     let equipment = download_config::<EquipmentConfigMap, EquipmentConfig>(&[]);
-    text_hashes.extend(equipment.iter().map(|cfg| cfg.EquipmentName));
     let relic_sets = download_config::<RelicSetConfigMap, RelicSetConfig>(&[]);
-    text_hashes.extend(relic_sets.iter().map(|cfg| cfg.SetName));
     let items = download_config::<ItemConfigMap, ItemConfig>(&[]);
-    text_hashes.extend(items.iter().filter_map(|cfg| cfg.ItemName));
+    check_names(
+        avatars
+            .iter()
+            .map(|cfg| cfg.AvatarName)
+            .chain(equipment.iter().map(|cfg| cfg.EquipmentName))
+            .chain(relic_sets.iter().map(|cfg| cfg.SetName))
+            .chain(items.iter().filter_map(|cfg| cfg.ItemName)),
+    );
 
     download_config::<AvatarSkillTreeConfigMap, AvatarSkillTreeConfig>(&["AvatarSkillTreeConfigLD.json"]);
     download_config::<MultiplePathAvatarConfigMap, MultiplePathAvatarConfig>(&[]);
@@ -47,8 +52,6 @@ fn main() {
     download_config::<RelicMainAffixConfigMap, RelicMainAffixConfig>(&[]);
     download_config::<RelicSubAffixConfigMap, RelicSubAffixConfig>(&[]);
     download_config::<AvatarExRankConfigMap, AvatarExRankConfig>(&[]);
-
-    save_text_map(&text_hashes, "EN");
 
     if env::var_os("CARGO_FEATURE_WARPS").is_some() {
         download_warp_banners();
@@ -73,17 +76,18 @@ fn download_config<M: ResourceMap, Entry: Serialize + DeserializeOwned>(more_fil
     entries
 }
 
-fn save_text_map(hashes: &HashSet<TextMapEntry>, language: &str) {
-    let hashes: HashSet<String> = hashes.iter().map(|k| k.Hash.to_string()).collect();
-
-    let file_name = format!("TextMap{language}.json");
-
-    let text_map: HashMap<String, String> = download_as_json::<HashMap<String, String>>(&format!("TextMap/{file_name}"))
-        .into_iter()
-        .filter(|(k, _)| hashes.contains(k))
+/// Fails the build if one of `names` has no English text, because exports would leave out what it names
+fn check_names(names: impl Iterator<Item = TextMapEntry>) {
+    let english: HashMap<String, String> = serde_json::from_str(ENGLISH_NAMES).expect("src/export/TextMapEN.json isn't valid");
+    let missing: Vec<u64> = names
+        .map(|name| name.Hash)
+        .filter(|hash| !english.contains_key(&hash.to_string()))
         .collect();
-
-    write_to_out(&text_map, &file_name);
+    assert!(
+        missing.is_empty(),
+        "src/export/TextMapEN.json has no text for {missing:?}, which game data {GAME_DATA_REVISION} uses. \
+         Run `python3 locales/names.py` to update both"
+    );
 }
 
 fn resource_path(name: &str) -> String {
@@ -95,7 +99,7 @@ fn resource_path(name: &str) -> String {
 /// Tries GitLab through glab (authenticated, avoids rate limits), then GitLab
 /// unauthenticated, then the GitHub mirror.
 fn download_as_json<T: DeserializeOwned>(path: &str) -> T {
-    let gitlab_api_path = format!("{GITLAB_FILES_API_PATH}/{}/raw?ref=main", path.replace('/', "%2F"));
+    let gitlab_api_path = format!("{GITLAB_FILES_API_PATH}/{}/raw?ref={GAME_DATA_REVISION}", path.replace('/', "%2F"));
 
     if let Some(value) = download_with_glab(&gitlab_api_path) {
         return value;
@@ -103,7 +107,7 @@ fn download_as_json<T: DeserializeOwned>(path: &str) -> T {
 
     let urls = [
         format!("https://gitlab.com/api/v4/{gitlab_api_path}"),
-        format!("{GITHUB_RAW_URL}/{path}"),
+        format!("{GITHUB_RAW_URL}/{GAME_DATA_REVISION}/{path}"),
     ];
     let mut errors = Vec::new();
     for url in &urls {
@@ -124,9 +128,6 @@ fn download_with_ureq<T: DeserializeOwned>(url: &str) -> Result<T, String> {
         .call()
         .map_err(|e| e.to_string())?
         .body_mut()
-        .with_config()
-        // at time of writing, textmap is ~60 MiB
-        .limit(80 * 1024 * 1024)
         .read_json()
         .map_err(|e| format!("invalid json: {e}"))
 }
