@@ -5,13 +5,9 @@
     python3 locales/names.py            every language that has a file already
 
 Run it when adding a language. The release workflow runs it for every language, so names from a game
-update come with the next release. The names come from the game's data, which is 55 to 130 MB for each
-language. That's why the few names the window shows are kept in the repository, instead of downloaded on
-every build.
-
-English isn't here. Exports are always in English and need far more than the window does, such as relics
-and their sets, so `build.rs` downloads the English text for every build. The window shows the English
-name of anything that has no name here.
+update come with the next release. Until then, a new item shows up as its id. The names come from the
+game's data, which is 55 to 130 MB for each language. That's why the few names the window and the warp
+history's CSV need are kept in the repository, instead of downloaded on every build.
 """
 
 import json
@@ -27,6 +23,7 @@ NAMES = Path(__file__).parent / "names"
 # Language codes used by the game's data
 GAME_LANGUAGES = {
     "de": "DE",
+    "en": "EN",
     "es": "ES",
     "fr": "FR",
     "id": "ID",
@@ -65,9 +62,6 @@ def main():
     unknown = [tag for tag in tags if tag not in GAME_LANGUAGES]
     if unknown:
         sys.exit(f"The game isn't in {', '.join(unknown)}. It's in {', '.join(GAME_LANGUAGES)}")
-    if not tags:
-        print("There are no languages yet")
-        return
 
     items = {}
     for file in ("AvatarConfig", "AvatarConfigLD"):

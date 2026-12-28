@@ -207,19 +207,18 @@ mod tests {
             (
                 CaptureEvent::MaterialsChanged(vec![Material {
                     id: 2,
-                    name: "Credit".into(),
                     count: 5,
                     expire_time: None,
                 }]),
-                r#"{"event":"UpdateMaterials","data":[{"id":"2","name":"Credit","count":5}]}"#,
+                r#"{"event":"UpdateMaterials","data":[{"id":"2","count":5}]}"#,
             ),
             (
                 CaptureEvent::LightConesChanged(vec![LightCone::default()]),
-                r#"{"event":"UpdateLightCones","data":[{"id":"0","name":"","level":0,"ascension":0,"superimposition":0,"location":"","lock":false,"_uid":"0"}]}"#,
+                r#"{"event":"UpdateLightCones","data":[{"id":"0","level":0,"ascension":0,"superimposition":0,"location":"","lock":false,"_uid":"0"}]}"#,
             ),
             (
                 CaptureEvent::RelicsChanged(vec![Relic::default()]),
-                r#"{"event":"UpdateRelics","data":[{"set_id":"0","name":"","slot":"","rarity":0,"level":0,"mainstat":"","substats":[],"location":"","lock":false,"discard":false,"_uid":"0"}]}"#,
+                r#"{"event":"UpdateRelics","data":[{"set_id":"0","slot":"","rarity":0,"level":0,"mainstat":"","substats":[],"location":"","lock":false,"discard":false,"_uid":"0"}]}"#,
             ),
             (
                 CaptureEvent::RelicsDeleted(vec![1, 2]),

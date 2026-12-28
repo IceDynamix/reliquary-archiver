@@ -15,15 +15,15 @@ use crate::export::fribbels::utils::*;
 #[instrument(name = "material", skip_all, fields(id = proto.tid))]
 pub fn export_proto_material(db: &Database, proto: &ProtoMaterial) -> Option<Material> {
     let cfg = db.item_config.get(&proto.tid)?;
+    // Items without a name are the game's own, such as the pieces of a minigame
+    cfg.ItemName?;
     let id = cfg.ID;
-    let name = cfg.ItemName.and_then(|hash| db.text_map.get(&hash)).map(|s| s.to_string())?;
     let count = proto.num;
 
-    debug!(material = name, count, "detected");
+    debug!(count, "detected");
 
     Some(Material {
         id,
-        name,
         count,
         expire_time: None,
     })
@@ -39,23 +39,17 @@ fn export_relic_base(db: &Database, tid: u32, main_affix_id: u32, level: u32, su
     };
 
     let set_id = relic_config.SetID;
-    let Some(set_config) = db.relic_set_config.get(&set_id) else {
-        warn!(set_id, "unknown relic set, skipping relic");
-        return None;
-    };
     let Some(main_affix_config) = db.relic_main_affix_config.get(&relic_config.MainAffixGroup, &main_affix_id) else {
         warn!(main_affix_id, "unknown main affix, skipping relic");
         return None;
     };
 
-    let name = set_config.SetName.lookup(&db.text_map).map(|s| s.to_string()).unwrap_or_default();
     let slot = slot_type_to_export(&relic_config.Type)?;
     let rarity = relic_config.MaxLevel / RELIC_RARITY_LEVEL_MULTIPLIER;
     let mainstat = main_stat_to_export(&main_affix_config.Property)?.to_string();
 
     Some(BoxRelic {
         set_id,
-        name,
         slot,
         rarity,
         level,
@@ -73,7 +67,6 @@ fn export_substats(db: &Database, rarity: u32, affixes: &[RelicAffix]) -> Vec<Su
 pub fn export_proto_relic(db: &Database, proto: &ProtoRelic) -> Option<Relic> {
     let BoxRelic {
         set_id,
-        name,
         slot,
         rarity,
         level,
@@ -83,14 +76,13 @@ pub fn export_proto_relic(db: &Database, proto: &ProtoRelic) -> Option<Relic> {
 
     let location = format_location(proto.equip_avatar_id);
 
-    debug!(rarity, set_name = name, slot, mainstat, location, "detected");
+    debug!(rarity, set_id, slot, mainstat, location, "detected");
 
     let reroll_substats = (!proto.reforge_sub_affix_list.is_empty()).then(|| export_substats(db, rarity, &proto.reforge_sub_affix_list));
     let preview_substats = (!proto.preview_sub_affix_list.is_empty()).then(|| export_substats(db, rarity, &proto.preview_sub_affix_list));
 
     Some(Relic {
         set_id,
-        name,
         slot,
         rarity,
         level,
@@ -145,18 +137,15 @@ pub fn export_proto_light_cone(db: &Database, proto: &ProtoLightCone) -> Option<
         return None;
     };
     let id = cfg.EquipmentID;
-    let name = cfg.EquipmentName.lookup(&db.text_map).map(|s| s.to_string())?;
-
     let level = proto.level;
     let superimposition = proto.rank;
 
-    debug!(light_cone = name, level, superimposition, "detected");
+    debug!(level, superimposition, "detected");
 
     let location = format_location(proto.equip_avatar_id);
 
     Some(LightCone {
         id,
-        name,
         level,
         ascension: proto.promotion,
         superimposition,
@@ -169,7 +158,6 @@ pub fn export_proto_light_cone(db: &Database, proto: &ProtoLightCone) -> Option<
 /// Converts a proto multipath character to an export character
 pub fn export_proto_multipath_character(db: &Database, proto: &ProtoAvatarPathData) -> Option<Character> {
     let id = proto.avatar_id;
-    let name = db.lookup_avatar_name(id)?;
     let path = avatar_path_lookup(db, id)?.to_owned();
     let affinitive_eidolons = db
         .avatar_ex_rank_config
@@ -178,17 +166,16 @@ pub fn export_proto_multipath_character(db: &Database, proto: &ProtoAvatarPathDa
         .any(|config| config.ACCJKGEKHKP == id)
         .then(|| proto.ExRankList.clone());
 
-    let span = info_span!("character", name, path);
+    let span = info_span!("character", id, path);
     let _enter = span.enter();
 
-    trace!(character = name, path, "detected");
+    trace!("detected");
 
     let (skills, traces, memosprite) = export_skill_tree(&proto.avatar_path_skill_tree);
     let ability_version = proto.skilltree_version;
 
     Some(Character {
         id,
-        name,
         path,
         // Level and ascension are stored in the base avatar
         // in the main character list, set them to 0 for now.

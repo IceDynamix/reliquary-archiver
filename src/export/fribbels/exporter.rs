@@ -269,7 +269,7 @@ impl OptimizerExporter {
         let export = Export {
             source: "reliquary_archiver",
             build: env!("CARGO_PKG_VERSION"),
-            version: 4,
+            version: 5,
             metadata: Metadata {
                 uid: self.uid,
                 trailblazer: self.trailblazer,

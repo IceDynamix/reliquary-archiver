@@ -1,10 +1,10 @@
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use reliquary::resource::excel::{
     AvatarConfigMap, AvatarExRankConfigMap, AvatarSkillTreeConfigMap, EquipmentConfigMap, ItemConfigMap, MultiplePathAvatarConfigMap,
-    RelicConfigMap, RelicMainAffixConfigMap, RelicSetConfigMap, RelicSubAffixConfigMap,
+    RelicConfigMap, RelicMainAffixConfigMap, RelicSubAffixConfigMap,
 };
-use reliquary::resource::text_map::TextMap;
 use tracing::instrument;
 
 pub struct Database {
@@ -15,10 +15,10 @@ pub struct Database {
     pub item_config: ItemConfigMap,
     pub multipath_avatar_config: MultiplePathAvatarConfigMap,
     pub relic_config: RelicConfigMap,
-    pub relic_set_config: RelicSetConfigMap,
     pub relic_main_affix_config: RelicMainAffixConfigMap,
     pub relic_sub_affix_config: RelicSubAffixConfigMap,
-    pub text_map: TextMap,
+    /// The English names of the characters and light cones, without the trailblazers
+    names: HashMap<u32, String>,
 }
 
 pub fn get_database() -> &'static Database {
@@ -53,31 +53,17 @@ impl Database {
             item_config: config!("ItemConfig.json"),
             multipath_avatar_config: config!("MultiplePathAvatarConfig.json"),
             relic_config: config!("RelicConfig.json"),
-            relic_set_config: config!("RelicSetConfig.json"),
             relic_main_affix_config: config!("RelicMainAffixConfig.json"),
             relic_sub_affix_config: config!("RelicSubAffixConfig.json"),
-            text_map: config!("TextMapEN.json"),
+            // Written by `locales/names.py`
+            names: serde_json::from_str(include_str!("../../locales/names/en.json")).unwrap(),
         }
     }
 
-    /// The English name of a character or light cone that can be pulled from a warp
+    /// The English name of a character or light cone that can be pulled from a warp. `None` for one
+    /// that's newer than the names
     pub fn warp_item_name(&self, item_id: u32) -> Option<String> {
-        let name = match self.equipment_config.get(&item_id) {
-            Some(cfg) => cfg.EquipmentName.lookup(&self.text_map).map(|s| s.to_string()),
-            None => self.lookup_avatar_name(item_id),
-        }?;
-        // Names carry the game's markup, like "Silver Wolf LV.<unbreak>999</unbreak>"
-        let mut plain = String::with_capacity(name.len());
-        let mut in_tag = false;
-        for c in name.chars() {
-            match c {
-                '<' => in_tag = true,
-                '>' if in_tag => in_tag = false,
-                c if !in_tag => plain.push(c),
-                _ => {}
-            }
-        }
-        Some(plain)
+        self.names.get(&item_id).cloned()
     }
 
     /// The star rating of a character or light cone that can be pulled from a warp
@@ -99,18 +85,5 @@ impl Database {
     /// Whether the avatar is one of the trailblazers
     pub fn is_trailblazer(avatar_id: u32) -> bool {
         avatar_id >= Self::FIRST_TRAILBLAZER_ID
-    }
-
-    pub(crate) fn lookup_avatar_name(&self, avatar_id: u32) -> Option<String> {
-        if avatar_id == 0 {
-            return None;
-        }
-
-        if Self::is_trailblazer(avatar_id) {
-            Some("Trailblazer".to_owned())
-        } else {
-            let cfg = self.avatar_config.get(&avatar_id)?;
-            cfg.AvatarName.lookup(&self.text_map).map(|s| s.to_string())
-        }
     }
 }

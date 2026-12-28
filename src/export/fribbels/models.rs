@@ -3,6 +3,8 @@ use std::ops::Not;
 use serde::{Deserialize, Serialize};
 use serde_with::{DisplayFromStr, serde_as};
 
+/// Relics, light cones, characters and materials only have their ids. Their names were there up to
+/// version 4
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Export {
     pub source: &'static str,
@@ -95,7 +97,6 @@ pub enum RelicBoxEvent {
 pub struct BoxRelic {
     #[serde_as(as = "DisplayFromStr")]
     pub set_id: u32,
-    pub name: String,
     pub slot: &'static str,
     pub rarity: u32,
     pub level: u32,
@@ -108,7 +109,6 @@ pub struct BoxRelic {
 pub struct Material {
     #[serde_as(as = "DisplayFromStr")]
     pub id: u32,
-    pub name: String,
     pub count: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expire_time: Option<u64>,
@@ -119,7 +119,6 @@ pub struct Material {
 pub struct Relic {
     #[serde_as(as = "DisplayFromStr")]
     pub set_id: u32,
-    pub name: String,
     pub slot: &'static str,
     pub rarity: u32,
     pub level: u32,
@@ -149,7 +148,6 @@ pub struct Substat {
 pub struct LightCone {
     #[serde_as(as = "DisplayFromStr")]
     pub id: u32,
-    pub name: String,
     pub level: u32,
     pub ascension: u32,
     pub superimposition: u32,
@@ -164,7 +162,6 @@ pub struct LightCone {
 pub struct Character {
     #[serde_as(as = "DisplayFromStr")]
     pub id: u32,
-    pub name: String,
     pub path: String,
     pub level: u32,
     pub ascension: u32,

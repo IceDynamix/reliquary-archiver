@@ -2,7 +2,7 @@
 
 _tool to create a relic export and track your warps from network packets of a certain turn-based anime game_
 
-json output format is based on the format of [HSR-Scanner](https://github.com/kel-z/HSR-Scanner)
+json output format is based on the format of [HSR-Scanner](https://github.com/kel-z/HSR-Scanner), but since version 5 it only has the ids of relic sets, light cones, characters and materials, not their names
 
 made to be used with [fribbels hsr optimizer](https://github.com/fribbels/hsr-optimizer)
 
