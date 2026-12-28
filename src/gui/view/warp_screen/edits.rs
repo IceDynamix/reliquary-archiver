@@ -95,18 +95,22 @@ fn correction_body(editing: &Editing, t: &Theme) -> El {
                 let picked = OUTCOMES.iter().position(|(outcome, _)| *outcome == editing.outcome);
                 let odds = editing.pool.odds();
                 body = body.child(
-                    col().w_full().gap(6.0).child(text(odds).font(theme::BODY).color(t.text)).child(
-                        SegmentedControl::new(&labels, picked)
-                            .label(format!("How its {odds} went"))
-                            .fit()
-                            .on_pick(|s: &mut Ui, i, _| {
-                                if let Some(editing) = s.warps.editing.as_mut() {
-                                    editing.outcome = OUTCOMES[i].0;
-                                }
-                            })
-                            .build(&t.kit)
-                            .key("correct-outcome"),
-                    ),
+                    col()
+                        .w_full()
+                        .gap(6.0)
+                        .child(text(odds.to_string()).font(theme::BODY).color(t.text))
+                        .child(
+                            SegmentedControl::new(&labels, picked)
+                                .label(format!("How its {odds} went"))
+                                .fit()
+                                .on_pick(|s: &mut Ui, i, _| {
+                                    if let Some(editing) = s.warps.editing.as_mut() {
+                                        editing.outcome = OUTCOMES[i].0;
+                                    }
+                                })
+                                .build(&t.kit)
+                                .key("correct-outcome"),
+                        ),
                 );
             }
         }
@@ -116,7 +120,8 @@ fn correction_body(editing: &Editing, t: &Theme) -> El {
                 .child(number("correct-pity4", "4-star pity", &editing.pity4, |e| &mut e.pity4));
             if editing.rate_up {
                 const GUARANTEES: [Option<bool>; 3] = [None, Some(false), Some(true)];
-                let labels = ["Auto", editing.pool.odds(), "Guaranteed"];
+                let odds = editing.pool.odds().to_string();
+                let labels = ["Auto", odds.as_str(), "Guaranteed"];
                 let picked = GUARANTEES.iter().position(|g| *g == editing.guarantee5);
                 body = body.child(
                     col()
