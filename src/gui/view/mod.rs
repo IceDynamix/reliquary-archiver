@@ -9,6 +9,7 @@ use super::settings::{ImageFit, ThemeMode};
 use super::state::{Notice, Panel, Screen, Ui, Update};
 use super::theme::{self, Theme};
 use super::{background, icons};
+use crate::i18n::{Intl, format_message};
 
 mod delivery;
 mod format;
@@ -129,7 +130,7 @@ pub fn view(s: &Ui, cx: &mut Cx<Ui>) -> El {
     settings::dialog(s, cx, &t, &mut layer);
     logs::dialog(s, cx, &t, &mut layer);
     if let Some(notice) = &s.notice {
-        layer.push(notice_band(notice, cx, &t));
+        layer.push(notice_band(notice, &s.intl, cx, &t));
     }
 
     // Over any dialog, so the window can still be moved while one is open
@@ -188,10 +189,30 @@ fn background(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> Option<El> {
 }
 
 fn header(s: &Ui, t: &Theme) -> El {
-    let panel_button = |key: &'static str, glyph: &'static rune::Icon, name: &'static str, panel: Panel| {
+    let intl = &s.intl;
+    let panel_button = |key: &'static str, glyph: &'static rune::Icon, name: &str, panel: Panel| {
         ring_button(key, glyph, name, s.panel == Some(panel), t, move |s: &mut Ui| s.toggle_panel(panel))
     };
 
+    let version = format_message!(
+        intl,
+        id: "shell.version",
+        default_message: "Version {version}",
+        description: "Under this app's name: its version, such as 1.2.3",
+        values: { version: env!("CARGO_PKG_VERSION") },
+    );
+    let logs = format_message!(
+        intl,
+        id: "shell.open-logs",
+        default_message: "Logs",
+        description: "Tooltip of the button that opens the app's log. A noun",
+    );
+    let settings = format_message!(
+        intl,
+        id: "shell.open-settings",
+        default_message: "Settings",
+        description: "Tooltip of the button that opens the settings",
+    );
     let logotype = row()
         .grow(1.0)
         .gap(10.0)
@@ -206,11 +227,7 @@ fn header(s: &Ui, t: &Theme) -> El {
             col()
                 .gap(1.0)
                 .child(text("Reliquary Archiver").font(theme::TITLE).color(t.text))
-                .child(
-                    text(concat!("Version ", env!("CARGO_PKG_VERSION")))
-                        .font(theme::SMALL)
-                        .color(t.muted),
-                ),
+                .child(text(version).font(theme::SMALL).color(t.muted)),
         );
 
     row()
@@ -219,28 +236,62 @@ fn header(s: &Ui, t: &Theme) -> El {
         .center_y()
         .gap(8.0)
         .child(logotype)
-        .child(panel_button("open-logs", &icons::LOGS, "Logs", Panel::Logs))
-        .child(panel_button("open-settings", &icons::SETTINGS, "Settings", Panel::Settings))
+        .child(panel_button("open-logs", &icons::LOGS, &logs, Panel::Logs))
+        .child(panel_button("open-settings", &icons::SETTINGS, &settings, Panel::Settings))
 }
 
 fn update_banner(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> Option<El> {
+    let intl = &s.intl;
     let (title, actions) = match &s.update {
-        Update::Available { version } if !s.update_dismissed => (format!("Version {version} is available"), vec![
-            pill("update-later", "Later", Pill::Quiet).build(t, |s, _| s.update_dismissed = true),
-            pill("update-now", "Update", Pill::Primary)
-                .glyph(&icons::ARROW_UP)
-                .build(t, |s, _| s.install_update()),
-        ]),
-        Update::Installing => ("Installing… the app will restart".to_string(), vec![
-            rune_kit::Spinner::new().size(16.0).color(t.accent).build(&t.kit),
-        ]),
+        Update::Available { version } if !s.update_dismissed => {
+            let title = format_message!(
+                intl,
+                id: "update.available",
+                default_message: "Version {version} is available",
+                description: "A new version of this app, such as 1.2.3",
+                values: { version: version.to_string() },
+            );
+            let later = format_message!(
+                intl,
+                id: "update.later",
+                default_message: "Later",
+                description: "Button that puts off updating the app",
+            );
+            let now = format_message!(
+                intl,
+                id: "update.install",
+                default_message: "Update",
+                description: "Button that installs a new version of this app now. A verb",
+            );
+            (title, vec![
+                pill("update-later", &later, Pill::Quiet).build(t, |s, _| s.update_dismissed = true),
+                pill("update-now", &now, Pill::Primary)
+                    .glyph(&icons::ARROW_UP)
+                    .build(t, |s, _| s.install_update()),
+            ])
+        }
+        Update::Installing => (
+            format_message!(
+                intl,
+                id: "update.installing",
+                default_message: "Installing… the app will restart",
+                description: "Status in the card about a new version of this app, while it's installed",
+            ),
+            vec![rune_kit::Spinner::new().size(16.0).color(t.accent).build(&t.kit)],
+        ),
         _ => return None,
     };
+    let tab = format_message!(
+        intl,
+        id: "update.tab",
+        default_message: "Update",
+        description: "Title of the card about a new version of this app. A noun",
+    );
 
     Some(
         plate("update-banner", cx, t)
             .w_full()
-            .child(parts::tab("update-tab", "Update", t.accent, t))
+            .child(parts::tab("update-tab", &tab, t.accent, t))
             .child(
                 row()
                     .w_full()
@@ -258,12 +309,29 @@ fn update_banner(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> Option<El> {
 
 fn footer(s: &Ui, t: &Theme) -> El {
     // A small plate like the game's side entrances: icon, label, chevron
+    let intl = &s.intl;
     let label = if s.reading_file {
-        "Reading capture file…"
+        format_message!(
+            intl,
+            id: "shell.capture-file.reading",
+            default_message: "Reading capture file…",
+            description: "A capture file is a recording of network traffic",
+        )
     } else {
-        "Open capture file"
+        format_message!(
+            intl,
+            id: "shell.capture-file.open",
+            default_message: "Open capture file",
+            description: "Button. A capture file is a recording of network traffic",
+        )
     };
-    let mut open_file = parts::entry("open-capture-file", &icons::FOLDER, label, t).help("Load a Wireshark or pktmon capture");
+    let help = format_message!(
+        intl,
+        id: "shell.capture-file.help",
+        default_message: "Load a Wireshark or pktmon capture",
+        description: "Tooltip. Wireshark and pktmon are programs that record network traffic",
+    );
+    let mut open_file = parts::entry("open-capture-file", &icons::FOLDER, &label, t).help(help);
     if s.reading_file {
         open_file = open_file.disabled(true).opacity(0.5);
     } else {
@@ -290,7 +358,7 @@ fn footer(s: &Ui, t: &Theme) -> El {
 }
 
 /// What just happened, in a band across the bottom of the window
-fn notice_band(notice: &Notice, cx: &Cx<Ui>, t: &Theme) -> El {
+fn notice_band(notice: &Notice, intl: &Intl, cx: &Cx<Ui>, t: &Theme) -> El {
     let (glyph, tint) = if notice.error {
         (&icons::ALERT, t.bad)
     } else {
@@ -312,9 +380,21 @@ fn notice_band(notice: &Notice, cx: &Cx<Ui>, t: &Theme) -> El {
         .child(icon(glyph, 18.0).color(tint))
         .child(text_col);
     if let Some(file) = notice.file.clone() {
-        band = band.child(pill("reveal-file", "Show in folder", Pill::Secondary).build(t, move |_, _| super::services::reveal(&file)));
+        let show = format_message!(
+            intl,
+            id: "shell.notice.show-in-folder",
+            default_message: "Show in folder",
+            description: "Button in a notification, that shows the file that was just saved in the system's file manager",
+        );
+        band = band.child(pill("reveal-file", &show, Pill::Secondary).build(t, move |_, _| super::services::reveal(&file)));
     }
-    band = band.child(ring_button("dismiss-notice", &icons::CLOSE, "Dismiss", false, t, |s| {
+    let dismiss = format_message!(
+        intl,
+        id: "shell.notice.dismiss",
+        default_message: "Dismiss",
+        description: "Tooltip of the button that closes a notification",
+    );
+    band = band.child(ring_button("dismiss-notice", &icons::CLOSE, &dismiss, false, t, |s| {
         s.notice = None
     }));
 

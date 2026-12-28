@@ -1,33 +1,29 @@
-//! Numbers, times and words as the window writes them
+//! Formats times and probabilities. For plain numbers, see [`crate::i18n::number`]
 
-/// A whole number with its thousands set apart, 7418 as 7,418
-pub fn grouped(n: impl std::fmt::Display) -> String {
-    let digits = n.to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
-    for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out
-}
-
-/// `capture` as `Capture`. The rest is left as it is, so `UID` stays in capitals
-pub fn sentence(words: &str) -> String {
-    let mut chars = words.chars();
-    chars
-        .next()
-        .map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
-}
+use crate::i18n::{Intl, format_message};
 
 /// A chance as a whole percent, never rounded to a certainty it isn't
-pub fn percent(p: f64) -> String {
+pub fn percent(intl: &Intl, p: f64) -> String {
     match p {
-        p if p >= 0.9995 => "100%".into(),
-        p if p > 0.995 => ">99%".into(),
-        p if p > 0.0 && p < 0.005 => "<1%".into(),
-        p => format!("{:.0}%", p * 100.0),
+        p if p > 0.995 && p < 0.9995 => format_message!(
+            intl,
+            id: "percent.almost-all",
+            default_message: ">99%",
+            description: "A chance that's nearly certain, but would be rounded to 100%",
+        ),
+        p if p > 0.0 && p < 0.005 => format_message!(
+            intl,
+            id: "percent.almost-none",
+            default_message: "<1%",
+            description: "A chance that's nearly zero, but would be rounded to 0%",
+        ),
+        p => format_message!(
+            intl,
+            id: "percent",
+            default_message: "{percent, number}%",
+            description: "A chance, such as 44%",
+            values: { percent: (p * 100.0).round_ties_even() as u64 },
+        ),
     }
 }
 
@@ -47,15 +43,51 @@ pub fn utc(at: jiff::Timestamp, format: &str) -> String {
     at.strftime(format).to_string()
 }
 
-/// How long ago a Unix time was, roughly
-pub fn ago(now: jiff::Timestamp, then: jiff::Timestamp) -> String {
+/// When something was. The two are different messages in a sentence, because many languages need
+/// another word before a date
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum When {
+    /// `5 min ago`
+    Ago(String),
+    /// `2026-03-05`
+    On(String),
+}
+
+/// When a Unix time was: roughly how long ago, or its date if that's over a week
+pub fn when(intl: &Intl, now: jiff::Timestamp, then: jiff::Timestamp) -> When {
     let seconds = (now.as_second() - then.as_second()).max(0);
-    match seconds {
-        0..60 => "just now".to_string(),
-        60..3600 => format!("{} min ago", seconds / 60),
-        3600..86400 => format!("{} h ago", seconds / 3600),
-        86400..604800 => format!("{} days ago", seconds / 86400),
-        _ => utc(then, "%Y-%m-%d"),
+    When::Ago(match seconds {
+        0..60 => format_message!(intl, id: "ago.now", default_message: "just now", description: "On its own, or in \"Synced just now\""),
+        60..3600 => format_message!(
+            intl,
+            id: "ago.minutes",
+            default_message: "{minutes, number} min ago",
+            description: "On its own, or in \"Synced 5 min ago\". Keep it short, about 12 letters",
+            values: { minutes: seconds / 60 },
+        ),
+        3600..86400 => format_message!(
+            intl,
+            id: "ago.hours",
+            default_message: "{hours, number} h ago",
+            description: "On its own, or in \"Synced 2 h ago\". Keep it short, about 12 letters",
+            values: { hours: seconds / 3600 },
+        ),
+        86400..604800 => format_message!(
+            intl,
+            id: "ago.days",
+            default_message: "{days, plural, one {# day ago} other {# days ago}}",
+            description: "On its own, or in \"Synced 3 days ago\". Keep it short, about 12 letters",
+            values: { days: seconds / 86400 },
+        ),
+        _ => return When::On(utc(then, "%Y-%m-%d")),
+    })
+}
+
+/// [`when`] for showing on its own
+pub fn ago(intl: &Intl, now: jiff::Timestamp, then: jiff::Timestamp) -> String {
+    match when(intl, now, then) {
+        When::Ago(ago) => ago,
+        When::On(date) => date,
     }
 }
 
@@ -64,36 +96,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn numbers_are_grouped_by_thousands() {
-        assert_eq!(grouped(0), "0");
-        assert_eq!(grouped(999), "999");
-        assert_eq!(grouped(1000), "1,000");
-        assert_eq!(grouped(1582), "1,582");
-        assert_eq!(grouped(1234567), "1,234,567");
-        assert_eq!(grouped(u64::MAX), "18,446,744,073,709,551,615");
-    }
-
-    #[test]
-    fn sentences_start_with_a_capital() {
-        assert_eq!(sentence("capture"), "Capture");
-        assert_eq!(sentence("UID 7"), "UID 7");
-        assert_eq!(sentence(""), "");
-    }
-
-    #[test]
     fn percentages_round_honestly() {
+        let percent = |p| percent(crate::i18n::english(), p);
         assert_eq!(percent(1.0), "100%");
         assert_eq!(percent(0.9991), ">99%");
         assert_eq!(percent(0.4449), "44%");
+        assert_eq!(percent(1.0 / 8.0), "12%");
         assert_eq!(percent(0.001), "<1%");
         assert_eq!(percent(0.0), "0%");
     }
 
     #[test]
     fn times_read_as_how_long_ago() {
-        let ago = |now, then| ago(crate::warps::from_second(now), crate::warps::from_second(then));
+        let ago = |now, then| {
+            ago(
+                crate::i18n::english(),
+                crate::warps::from_second(now),
+                crate::warps::from_second(then),
+            )
+        };
         assert_eq!(ago(1000, 990), "just now");
         assert_eq!(ago(10_000, 10_000 - 300), "5 min ago");
         assert_eq!(ago(100_000, 100_000 - 7200), "2 h ago");
+        assert_eq!(ago(100_000, 100_000 - 90_000), "1 day ago");
+        assert_eq!(ago(1_000_000, 0), "1970-01-01");
     }
 }

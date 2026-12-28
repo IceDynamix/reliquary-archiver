@@ -208,6 +208,32 @@ fn the_content_moves_down_for_the_strip_only_where_there_is_one() {
     }
 }
 
+// Only debug builds have the pseudo-locale
+#[cfg(debug_assertions)]
+#[test]
+fn selecting_a_language_translates_the_window() {
+    let mut rt = runtime("settings");
+    click(&mut rt, "language-trigger");
+    click(&mut rt, "language-option-en-XA");
+    assert_eq!(rt.state.settings.language.as_deref(), Some("en-XA"));
+    assert_eq!(rt.state.intl.locale().to_string(), "en-XA");
+    assert_ne!(rune::labels::label(rune::Label::Paste), "Paste");
+
+    click(&mut rt, "language-trigger");
+    click(&mut rt, "language-option-system");
+    assert_eq!(rt.state.settings.language, None);
+}
+
+#[test]
+fn a_selected_language_that_was_removed_follows_the_system() {
+    let selected = |tag: &str| Settings {
+        language: Some(tag.into()),
+        ..Settings::default()
+    };
+    assert_eq!(selected("en").language(), Some("en"));
+    assert_eq!(selected("tlh").language(), None);
+}
+
 #[test]
 fn the_tray_only_acts_on_what_the_user_asks_of_it() {
     use rune::TrayEvent;
@@ -220,7 +246,8 @@ fn the_tray_only_acts_on_what_the_user_asks_of_it() {
         Some(TrayAsk::Toggle { token: None })
     );
     // Every item the menu offers does something, whether the window's on screen or not
-    for item in [super::tray_menu(true), super::tray_menu(false)].concat() {
+    let intl = crate::i18n::english();
+    for item in [super::tray_menu(intl, true), super::tray_menu(intl, false)].concat() {
         if let rune::TrayItem::Action { id, .. } = item {
             assert!(menu(&id).is_some(), "{id} does nothing");
         }

@@ -10,6 +10,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::watch;
 
+use crate::i18n::{self, Intl, format_message};
+
 /// How a custom background image fills the window
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum ImageFit {
@@ -24,6 +26,43 @@ pub enum ImageFit {
     ScaleDown,
     /// At the image's own size, centered
     None,
+}
+
+impl ImageFit {
+    pub fn label(self, intl: &Intl) -> String {
+        match self {
+            ImageFit::Cover => format_message!(
+                intl,
+                id: "settings.fit.cover",
+                default_message: "Cover",
+                description: "The background image covers the whole window, cropped where it doesn't fit",
+            ),
+            ImageFit::Contain => format_message!(
+                intl,
+                id: "settings.fit.contain",
+                default_message: "Fit",
+                description: "In the choice of how the background image is sized: as large as fits inside the window",
+            ),
+            ImageFit::Fill => format_message!(
+                intl,
+                id: "settings.fit.fill",
+                default_message: "Stretch",
+                description: "The background image is stretched to the window's shape",
+            ),
+            ImageFit::ScaleDown => format_message!(
+                intl,
+                id: "settings.fit.scale-down",
+                default_message: "Shrink",
+                description: "The background image is shrunk to fit inside the window, but never enlarged",
+            ),
+            ImageFit::None => format_message!(
+                intl,
+                id: "settings.fit.none",
+                default_message: "Original",
+                description: "The background image is shown at its own size",
+            ),
+        }
+    }
 }
 
 /// What fills the window where the background image doesn't reach, when it's placed smaller than
@@ -61,16 +100,70 @@ impl BackgroundFill {
         BackgroundFill::Repeat,
     ];
 
-    pub fn label(self) -> &'static str {
+    /// The key of its tile, which doesn't depend on the language
+    pub fn key(self) -> &'static str {
         match self {
-            BackgroundFill::None => "None",
-            BackgroundFill::Blur => "Blur",
-            BackgroundFill::EdgeColor => "Edge color",
-            BackgroundFill::Color => "Color",
-            BackgroundFill::Extend => "Extend",
-            BackgroundFill::Mirror => "Mirror",
-            BackgroundFill::MirrorBlur => "Mirror, blurred",
-            BackgroundFill::Repeat => "Repeat",
+            BackgroundFill::None => "none",
+            BackgroundFill::Blur => "blur",
+            BackgroundFill::EdgeColor => "edge-color",
+            BackgroundFill::Color => "color",
+            BackgroundFill::Extend => "extend",
+            BackgroundFill::Mirror => "mirror",
+            BackgroundFill::MirrorBlur => "mirror--blurred",
+            BackgroundFill::Repeat => "repeat",
+        }
+    }
+
+    pub fn label(self, intl: &Intl) -> String {
+        match self {
+            BackgroundFill::None => format_message!(
+                intl,
+                id: "settings.fill.none",
+                default_message: "None",
+                description: "Nothing fills the space around the background image",
+            ),
+            BackgroundFill::Blur => format_message!(
+                intl,
+                id: "settings.fill.blur",
+                default_message: "Blur",
+                description: "A blurred copy of the background image fills the space around it",
+            ),
+            BackgroundFill::EdgeColor => format_message!(
+                intl,
+                id: "settings.fill.edge-color",
+                default_message: "Edge color",
+                description: "The average color of the background image's edges fills the space around it",
+            ),
+            BackgroundFill::Color => format_message!(
+                intl,
+                id: "settings.fill.color",
+                default_message: "Color",
+                description: "A color the user picks fills the space around the background image",
+            ),
+            BackgroundFill::Extend => format_message!(
+                intl,
+                id: "settings.fill.extend",
+                default_message: "Extend",
+                description: "The background image's outermost pixels are drawn out to the window's edges",
+            ),
+            BackgroundFill::Mirror => format_message!(
+                intl,
+                id: "settings.fill.mirror",
+                default_message: "Mirror",
+                description: "The background image is reflected at its edges",
+            ),
+            BackgroundFill::MirrorBlur => format_message!(
+                intl,
+                id: "settings.fill.mirror-blur",
+                default_message: "Mirror, blurred",
+                description: "The background image is reflected at its edges, and the reflections are blurred",
+            ),
+            BackgroundFill::Repeat => format_message!(
+                intl,
+                id: "settings.fill.repeat",
+                default_message: "Repeat",
+                description: "The background image is repeated side by side",
+            ),
         }
     }
 }
@@ -83,6 +176,31 @@ pub enum ThemeMode {
     System,
     Dark,
     Light,
+}
+
+impl ThemeMode {
+    pub fn label(self, intl: &Intl) -> String {
+        match self {
+            ThemeMode::System => format_message!(
+                intl,
+                id: "settings.theme.system",
+                default_message: "System",
+                description: "In the choice of themes: dark or light, whichever the system uses",
+            ),
+            ThemeMode::Dark => format_message!(
+                intl,
+                id: "settings.theme.dark",
+                default_message: "Dark",
+                description: "In the choice of themes, beside System and Light",
+            ),
+            ThemeMode::Light => format_message!(
+                intl,
+                id: "settings.theme.light",
+                default_message: "Light",
+                description: "In the choice of themes, beside System and Dark. The opposite of dark",
+            ),
+        }
+    }
 }
 
 /// The color that marks what matters, named after the gems relics are set with
@@ -107,14 +225,44 @@ impl Accent {
         Accent::Sapphire,
     ];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self, intl: &Intl) -> String {
         match self {
-            Accent::Gold => "Gold",
-            Accent::Silver => "Silver",
-            Accent::Ruby => "Ruby",
-            Accent::Amethyst => "Amethyst",
-            Accent::Emerald => "Emerald",
-            Accent::Sapphire => "Sapphire",
+            Accent::Gold => format_message!(
+                intl,
+                id: "settings.accent.gold",
+                default_message: "Gold",
+                description: "An accent color to pick for the window, named after the metal",
+            ),
+            Accent::Silver => format_message!(
+                intl,
+                id: "settings.accent.silver",
+                default_message: "Silver",
+                description: "An accent color to pick for the window, named after the metal",
+            ),
+            Accent::Ruby => format_message!(
+                intl,
+                id: "settings.accent.ruby",
+                default_message: "Ruby",
+                description: "An accent color to pick for the window, named after the gem. It's red",
+            ),
+            Accent::Amethyst => format_message!(
+                intl,
+                id: "settings.accent.amethyst",
+                default_message: "Amethyst",
+                description: "An accent color to pick for the window, named after the gem. It's purple",
+            ),
+            Accent::Emerald => format_message!(
+                intl,
+                id: "settings.accent.emerald",
+                default_message: "Emerald",
+                description: "An accent color to pick for the window, named after the gem. It's green",
+            ),
+            Accent::Sapphire => format_message!(
+                intl,
+                id: "settings.accent.sapphire",
+                default_message: "Sapphire",
+                description: "An accent color to pick for the window, named after the gem. It's blue",
+            ),
         }
     }
 }
@@ -154,17 +302,62 @@ impl Anchor {
         (index % 3, index / 3)
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self, intl: &Intl) -> String {
         match self {
-            Anchor::TopLeft => "Top left",
-            Anchor::Top => "Top",
-            Anchor::TopRight => "Top right",
-            Anchor::Left => "Left",
-            Anchor::Center => "Center",
-            Anchor::Right => "Right",
-            Anchor::BottomLeft => "Bottom left",
-            Anchor::Bottom => "Bottom",
-            Anchor::BottomRight => "Bottom right",
+            Anchor::TopLeft => format_message!(
+                intl,
+                id: "settings.card-position.top-left",
+                default_message: "Top left",
+                description: "A position in the window, in a choice of nine",
+            ),
+            Anchor::Top => format_message!(
+                intl,
+                id: "settings.card-position.top",
+                default_message: "Top",
+                description: "A position in the window, in a choice of nine: at the top, centered",
+            ),
+            Anchor::TopRight => format_message!(
+                intl,
+                id: "settings.card-position.top-right",
+                default_message: "Top right",
+                description: "A position in the window, in a choice of nine",
+            ),
+            Anchor::Left => format_message!(
+                intl,
+                id: "settings.card-position.left",
+                default_message: "Left",
+                description: "A position in the window, in a choice of nine: at the left, halfway down",
+            ),
+            Anchor::Center => format_message!(
+                intl,
+                id: "settings.card-position.center",
+                default_message: "Center",
+                description: "A position in the window, in a choice of nine: in the middle",
+            ),
+            Anchor::Right => format_message!(
+                intl,
+                id: "settings.card-position.right",
+                default_message: "Right",
+                description: "A position in the window, in a choice of nine: at the right, halfway down",
+            ),
+            Anchor::BottomLeft => format_message!(
+                intl,
+                id: "settings.card-position.bottom-left",
+                default_message: "Bottom left",
+                description: "A position in the window, in a choice of nine",
+            ),
+            Anchor::Bottom => format_message!(
+                intl,
+                id: "settings.card-position.bottom",
+                default_message: "Bottom",
+                description: "A position in the window, in a choice of nine: at the bottom, centered",
+            ),
+            Anchor::BottomRight => format_message!(
+                intl,
+                id: "settings.card-position.bottom-right",
+                default_message: "Bottom right",
+                description: "A position in the window, in a choice of nine",
+            ),
         }
     }
 }
@@ -199,6 +392,8 @@ pub struct Settings {
     pub card_anchor: Anchor,
     pub theme: ThemeMode,
     pub accent: Accent,
+    /// The selected language's tag. `None` follows the system. Read it with [`Settings::language`]
+    pub language: Option<String>,
     /// Install updates without asking
     pub always_update: bool,
     /// Closing the window leaves the app running in the system tray
@@ -254,6 +449,7 @@ impl Default for Settings {
             card_anchor: Anchor::default(),
             theme: ThemeMode::default(),
             accent: Accent::default(),
+            language: None,
             always_update: false,
             close_to_tray: false,
             run_on_start: false,
@@ -267,6 +463,13 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// The selected language's tag, or `None` to follow the system. One this version doesn't have,
+    /// such as a translation that was removed, follows the system too
+    pub fn language(&self) -> Option<&str> {
+        let selected = self.language.as_deref()?;
+        i18n::languages().any(|(tag, _)| tag == selected).then_some(selected)
+    }
+
     /// Takes how `other` looks: its theme, accent, where the cards sit and its background. For
     /// the test controller, which only debug builds have
     #[cfg_attr(not(debug_assertions), allow(dead_code))]
@@ -480,7 +683,7 @@ pub fn load() -> (Settings, SettingsFile) {
     #[cfg(windows)]
     match super::run_on_start::reconcile_registry() {
         Ok(registered) => settings.run_on_start = registered,
-        Err(e) => tracing::warn!(%e, "couldn't check the startup entry"),
+        Err(error) => tracing::warn!(?error, "couldn't check the startup entry"),
     }
 
     tracing::info!("Loaded settings from {}", path.display());

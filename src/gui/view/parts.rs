@@ -8,9 +8,9 @@
 
 use rune::{Color, Cx, El, Icon, LineCap, Path, Shape, Tx, col, el, icon, row, text};
 
-use super::format::sentence;
 use crate::gui::state::Ui;
 use crate::gui::theme::{self, Theme};
+use crate::i18n::{Intl, format_message};
 
 /// The corners of the card that leads its screen: sharp at the top left and bottom right,
 /// generous at the other two, as the game rounds its big panels. Kept to one card a screen so it
@@ -152,7 +152,7 @@ pub fn tab(key: &str, label: &str, tint: Color, t: &Theme) -> El {
         .ml(TAG_INSET)
         .self_start()
         .fill(tint)
-        .child(text(sentence(label)).font(theme::TAG).color(t.on_accent))
+        .child(text(label).font(theme::TAG).color(t.on_accent))
 }
 
 /// Perforations, where a plate tears like a ticket: a dotted line, and where it meets the plate's
@@ -354,9 +354,9 @@ pub fn entry(key: &str, glyph: &'static Icon, label: &str, t: &Theme) -> El {
         .child(icon(&super::icons::CHEVRON, 14.0).color(t.muted))
 }
 
-/// A label over a group, in sentence case, quieter than a title
+/// A label over a group, quieter than a title
 pub fn kicker(content: &str, color: Color) -> El {
-    text(sentence(content)).font(theme::GROUP).color(color)
+    text(content).font(theme::GROUP).color(color)
 }
 
 /// The dot between two [`kicker`]s on a line
@@ -393,14 +393,14 @@ const PULSE: rune::Cycle = rune::Cycle {
     fps: 30.0,
 };
 
-/// Steps as medallions on a gold line, each labeled underneath: done ones gold with a check,
-/// the current one glowing in the accent, the rest dim
-pub fn node_track(steps: &[(&'static str, Node)], t: &Theme) -> El {
+/// Steps, by key and label, as medallions on a gold line, each labeled underneath: done ones gold
+/// with a check, the current one glowing in the accent, the rest dim
+pub fn node_track(steps: &[(&'static str, &str, Node)], t: &Theme) -> El {
     const SIZE: f32 = 30.0;
     let mut track = row().key("steps").w_full().items_start();
-    for (i, (label, state)) in steps.iter().enumerate() {
+    for (i, (key, label, state)) in steps.iter().enumerate() {
         if i > 0 {
-            let done = steps[i - 1].1 == Node::Done && *state != Node::Todo;
+            let done = steps[i - 1].2 == Node::Done && *state != Node::Todo;
             track = track.child(track_link(done, SIZE, t).mx(-30.0));
         }
         let medallion = medallion(SIZE);
@@ -425,7 +425,7 @@ pub fn node_track(steps: &[(&'static str, Node)], t: &Theme) -> El {
         };
         track = track.child(
             col()
-                .key(*label)
+                .key(*key)
                 .w(96.0)
                 .gap(8.0)
                 .items_center()
@@ -503,14 +503,7 @@ pub fn status_dot(tint: Color, busy: bool, size: f32, t: &Theme) -> El {
 
 /// An icon in a double ring, like the nodes of the game's circuits, a title and what it means, and
 /// its action past a divider. It has no padding of its own
-pub fn option_row(
-    key: &'static str,
-    glyph: &'static Icon,
-    title: &'static str,
-    detail: El,
-    action: impl Into<Option<El>>,
-    t: &Theme,
-) -> El {
+pub fn option_row(key: &'static str, glyph: &'static Icon, title: &str, detail: El, action: impl Into<Option<El>>, t: &Theme) -> El {
     let medallion = medallion(38.0).border(1.0, t.accent_line).child(
         medallion(30.0)
             .fill(t.well)
@@ -599,15 +592,21 @@ pub fn tile(w: f32, h: f32, look: TileLook, content: Option<El>) -> El {
 /// What a sheet is called and how it closes
 pub struct Sheet {
     pub key: &'static str,
-    pub title: &'static str,
+    pub title: String,
     pub width: f32,
     pub close: fn(&mut Ui),
 }
 
 /// A plate over a dimmed window, with a title, closed by its ring button, Escape or a click
 /// beside it
-pub fn sheet(sheet: Sheet, body: El, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
+pub fn sheet(sheet: Sheet, body: El, intl: &Intl, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
     let Sheet { key, title, width, close } = sheet;
+    let close_label = format_message!(
+        intl,
+        id: "sheet.close",
+        default_message: "Close",
+        description: "The button that closes a dialog, read out by screen readers",
+    );
     let header = row()
         .w_full()
         .px(22.0)
@@ -615,8 +614,15 @@ pub fn sheet(sheet: Sheet, body: El, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>
         .pb(14.0)
         .gap(12.0)
         .center_y()
-        .child(text(title).font(theme::HEADLINE).color(t.text).grow(1.0))
-        .child(ring_button(&format!("{key}-close"), &super::icons::CLOSE, "Close", false, t, close));
+        .child(text(title.clone()).font(theme::HEADLINE).color(t.text).grow(1.0))
+        .child(ring_button(
+            &format!("{key}-close"),
+            &super::icons::CLOSE,
+            &close_label,
+            false,
+            t,
+            close,
+        ));
     let panel = plate(&format!("{key}-sheet"), cx, t)
         .w_full()
         .max_w(width)

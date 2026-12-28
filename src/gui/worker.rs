@@ -7,7 +7,7 @@ use futures::{Stream, StreamExt, stream};
 use tracing::{error, info, instrument, warn};
 
 use crate::accounts::MultiAccountManager;
-use crate::capture::{Tap, open_taps};
+use crate::capture::{CaptureError, Tap, open_taps};
 use crate::session::{CaptureSession, SessionEvent};
 
 #[derive(Debug, Clone)]
@@ -15,7 +15,7 @@ pub enum WorkerEvent {
     /// A packet arrived from the network
     PacketReceived,
     /// The capture couldn't be opened or broke down. It keeps retrying, a packet arriving means it works again
-    CaptureFailed(String),
+    CaptureFailed(Arc<CaptureError>),
     /// What the capture session made of a packet, including what it learned about accounts
     Session(SessionEvent),
 }
@@ -56,7 +56,7 @@ async fn tap_capture(manager: Arc<Mutex<MultiAccountManager>>, mut output: mpsc:
             Ok(packet) => packet,
             Err(e) => {
                 warn!(%e);
-                if output.send(WorkerEvent::CaptureFailed(e.to_string())).await.is_err() {
+                if output.send(WorkerEvent::CaptureFailed(Arc::new(e))).await.is_err() {
                     return;
                 }
                 continue;

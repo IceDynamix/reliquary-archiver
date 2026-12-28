@@ -3,13 +3,14 @@
 
 use rune::{Cx, El, col, el, icon, row, text};
 
-use super::format::{ago, clock, grouped};
+use super::format::{When, clock, when};
 use super::parts::{Tone, kicker, status_dot, stub_perforation, tab, ticket_on};
-use super::warp_screen::label;
 use crate::gui::icons;
 use crate::gui::state::Ui;
 use crate::gui::theme::{self, Theme};
+use crate::i18n::{self, Intl, format_message};
 use crate::warps::Pool;
+use crate::warps::notice::Progress;
 use crate::warps::stats::{Highlight, PoolStats};
 
 /// The pools the plate shows
@@ -17,8 +18,9 @@ const PLATE_POOLS: [Pool; 3] = [Pool::Character, Pool::LightCone, Pool::Standard
 
 /// The plate on the main window
 pub fn plate_view(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> El {
+    let intl = &s.intl;
     let summary = s.warps_summary();
-    let counters = PLATE_POOLS.map(|pool| counter(pool, summary.and_then(|summary| summary.pool(pool)), t));
+    let counters = PLATE_POOLS.map(|pool| counter(pool, summary.and_then(|summary| summary.pool(pool)), intl, t));
 
     // A warp ticket: the pity on its face, the way in on its stub. All of it opens the warp screen,
     // and the stub lights up to say so. It's the stub that's the button for the keyboard and screen
@@ -32,7 +34,12 @@ pub fn plate_view(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> El {
     let stub = col()
         .key("open-warps")
         .role("button")
-        .label("Open the warp screen")
+        .label(format_message!(
+            intl,
+            id: "warps.open",
+            default_message: "Open the warp screen",
+            description: "Name of the card with the account's warps, which opens the screen about them when pressed. Read out by screen readers",
+        ))
         .focusable(true)
         .w(STUB)
         .self_stretch()
@@ -44,7 +51,17 @@ pub fn plate_view(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> El {
         .hover_group()
         .cursor(rune::Cursor::Pointer)
         .on_press(|s: &mut Ui| s.open_warps())
-        .child(tab("warps-tab", "Warps", t.secondary, t))
+        .child(tab(
+            "warps-tab",
+            &format_message!(
+                intl,
+                id: "warps.tab",
+                default_message: "Warps",
+                description: "Title of the card in the main window about the account's warps, the game's draws for characters and light cones",
+            ),
+            t.secondary,
+            t,
+        ))
         .child(
             row()
                 .w_full()
@@ -64,32 +81,54 @@ pub fn plate_view(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> El {
 const COUNTER: rune::TextStyle = rune::TextStyle::new(26.0, 500.0).lh(30.0).features("'tnum' 1");
 
 /// One pool's pity in big numbers, the 4 star pity under it
-fn counter(pool: Pool, stats: Option<&PoolStats>, t: &Theme) -> El {
+fn counter(pool: Pool, stats: Option<&PoolStats>, intl: &Intl, t: &Theme) -> El {
     let (pity5, pity4) = stats.map_or((None, None), |s| (Some(s.pity5), Some(s.pity4)));
     let guaranteed = stats.and_then(|s| s.guarantee5) == Some(true);
     let number = row()
         .gap(3.0)
         .items_end()
         .child(
-            text(pity5.map_or("–".to_string(), |p| p.to_string()))
+            text(pity5.map_or("–".to_string(), |p| i18n::number(intl, p)))
                 .font(COUNTER)
                 .color(if guaranteed { t.accent } else { t.text }),
         )
-        .child(text(format!("/{}", pool.hard_pity())).font(theme::SMALL).color(t.faint).mb(4.0));
-    let mut foot = row().gap(6.0).center_y().child(
-        text(pity4.map_or("4★ –".to_string(), |p| format!("4★ {p}")))
-            .font(theme::SMALL)
-            .color(t.muted),
-    );
+        .child(
+            text(format!("/{}", i18n::number(intl, pool.hard_pity())))
+                .font(theme::SMALL)
+                .color(t.faint)
+                .mb(4.0),
+        );
+    let four = match pity4 {
+        Some(pity) => format_message!(
+            intl,
+            id: "warps.pity4",
+            default_message: "4★ {pity, number}",
+            description: "How many warps were made since the last 4-star. In a narrow column, keep it short",
+            values: { pity: u64::from(pity) },
+        ),
+        None => format_message!(
+            intl,
+            id: "warps.pity4.unknown",
+            default_message: "4★ –",
+            description: "How many warps were made since the last 4-star, when that isn't known. In a narrow column, keep it short",
+        ),
+    };
+    let mut foot = row().gap(6.0).center_y().child(text(four).font(theme::SMALL).color(t.muted));
     if guaranteed {
-        foot = foot.child(text("guaranteed").font(theme::SMALL).color(t.accent).truncate().min_w(0.0));
+        let words = format_message!(
+            intl,
+            id: "warps.guaranteed",
+            default_message: "guaranteed",
+            description: "Beside how many warps were made since the last 5-star: the next 5-star is sure to be the featured one",
+        );
+        foot = foot.child(text(words).font(theme::SMALL).color(t.accent).truncate().min_w(0.0));
     }
     col()
         .key(format!("counter-{}", pool.gacha_type()))
         .grow(1.0)
         .min_w(0.0)
         .gap(1.0)
-        .child(kicker(label(pool), t.muted))
+        .child(kicker(&pool.name(intl), t.muted))
         .child(number)
         .child(foot)
 }
@@ -105,7 +144,7 @@ pub fn status_line(s: &Ui, t: &Theme) -> El {
         .center_y()
         .child(status_dot(tone.dot(t), s.warps.busy.is_some(), 6.0, t))
         .child(
-            text(status.long())
+            text(status.long(&s.intl))
                 .font(theme::SMALL)
                 .color(tone.ink(t))
                 .truncate()
@@ -119,8 +158,8 @@ pub fn status_line(s: &Ui, t: &Theme) -> El {
 pub enum SyncStatus {
     /// Warps can't be kept, for this reason
     Unavailable(String),
-    /// Something's under way, in words
-    Busy(String),
+    /// Something's under way
+    Busy(Progress),
     LoggedOut,
     /// Pulls seen live wait for the game's history, which the authkey can fetch, `next` time
     Pending {
@@ -131,10 +170,8 @@ pub enum SyncStatus {
     PendingKey {
         count: usize,
     },
-    /// The history was last fetched this long ago
-    Synced {
-        ago: String,
-    },
+    /// The history was last fetched then
+    Synced(When),
     /// Nothing kept yet; new warps will be
     Tracking,
     /// Pulls kept, and it takes a new authkey to fetch the history
@@ -149,10 +186,10 @@ impl SyncStatus {
     pub fn of(s: &Ui) -> SyncStatus {
         let now = jiff::Timestamp::now();
         if let Some(error) = &s.warps.unavailable {
-            return SyncStatus::Unavailable(error.clone());
+            return SyncStatus::Unavailable(error.message(&s.intl));
         }
-        if let Some(busy) = &s.warps.busy {
-            return SyncStatus::Busy(busy.clone());
+        if let Some(busy) = s.warps.busy {
+            return SyncStatus::Busy(busy);
         }
         if s.warps_uid().is_none() {
             return SyncStatus::LoggedOut;
@@ -167,39 +204,118 @@ impl SyncStatus {
                 next: summary.next_look,
             },
             (count @ 1.., false, _) => SyncStatus::PendingKey { count },
-            (_, true, Some(at)) => SyncStatus::Synced { ago: ago(now, at) },
+            (_, true, Some(at)) => SyncStatus::Synced(when(&s.intl, now, at)),
             _ if summary.total == 0 => SyncStatus::Tracking,
             _ => SyncStatus::Kept { total: summary.total },
         }
     }
 
     /// In words
-    pub fn long(&self) -> String {
+    pub fn long(&self, intl: &Intl) -> String {
         match self {
-            SyncStatus::Unavailable(error) => format!("Can't save warps: {error}"),
-            SyncStatus::Busy(words) => words.clone(),
-            SyncStatus::LoggedOut => "Log in, or add your UID on the warp screen".to_string(),
-            SyncStatus::Pending { count, next } => {
-                let when = next.map_or(String::new(), |at| format!(" · next check {}", clock(at)));
-                format!("{count} pulls pending{when}")
-            }
-            SyncStatus::PendingKey { count } => format!("{count} pulls pending · open Warp → View Details to sync"),
-            SyncStatus::Synced { ago } => format!("Synced {ago}"),
-            SyncStatus::Tracking => "Tracking new warps".to_string(),
-            SyncStatus::Kept { total } => format!("{} pulls · open Warp → View Details to sync", grouped(total)),
-            SyncStatus::Reading => "Reading your warps…".to_string(),
+            SyncStatus::Unavailable(error) => format_message!(
+                intl,
+                id: "warps.status.unavailable",
+                default_message: "Can't save warps: {error}",
+                description: "Status of the account's warps. The error is \"There's no folder to keep the database in\", or \"Couldn't open\" with a path and an error",
+                values: { error: error.as_str() },
+            ),
+            SyncStatus::Busy(progress) => progress.message(intl),
+            SyncStatus::LoggedOut => format_message!(
+                intl,
+                id: "warps.status.logged-out",
+                default_message: "Log in, or add your UID on the warp screen",
+                description: "Status of the account's warps, when the app doesn't know whose to show. The login is to the game. A UID is an account's number in the game. Also shown in \"{status}. Press to sync\", so without a period",
+            ),
+            SyncStatus::Pending { count, next: None } => format_message!(
+                intl,
+                id: "warps.status.pending",
+                default_message: "{count, plural, one {# pull} other {# pulls}} pending",
+                description: "Status of the account's warps: how many pulls the app saw being made aren't in the game's own history yet. Also shown in \"{status}. Press to sync\", so without a period",
+                values: { count: *count as u64 },
+            ),
+            SyncStatus::Pending { count, next: Some(at) } => format_message!(
+                intl,
+                id: "warps.status.pending-next",
+                default_message: "{count, plural, one {# pull} other {# pulls}} pending · next check {time}",
+                description: "Status of the account's warps: how many pulls the app saw being made aren't in the game's own history yet. The time is when it looks again, such as 14:05. Also shown in \"{status}. Press to sync\", so without a period",
+                values: { count: *count as u64, time: clock(*at) },
+            ),
+            SyncStatus::PendingKey { count } => format_message!(
+                intl,
+                id: "warps.status.pending-key",
+                default_message: "{count, plural, one {# pull} other {# pulls}} pending · open Warp → View Details to sync",
+                description: "Status of the account's warps: how many pulls the app saw being made aren't in the game's own history yet, and what to do in the game. Warp and View Details are buttons there, use the names from the game. Also shown in \"{status}. Press to sync\", so without a period",
+                values: { count: *count as u64 },
+            ),
+            SyncStatus::Synced(When::Ago(ago)) => format_message!(
+                intl,
+                id: "warps.status.synced",
+                default_message: "Synced {ago}",
+                description: "Status of the account's warps: when they were last fetched from the game's history. {ago} is one of \"just now\", \"5 min ago\", \"2 h ago\" and \"3 days ago\". Room for about 25 letters",
+                values: { ago: ago.as_str() },
+            ),
+            SyncStatus::Synced(When::On(date)) => format_message!(
+                intl,
+                id: "warps.status.synced-on",
+                default_message: "Synced {date}",
+                description: "Status of the account's warps: when they were last fetched from the game's history, if that's long ago. The date is written as 2026-03-05. Room for about 25 letters",
+                values: { date: date.as_str() },
+            ),
+            SyncStatus::Tracking => format_message!(
+                intl,
+                id: "warps.status.tracking",
+                default_message: "Tracking new warps",
+                description: "Status of the account's warps, when none are saved yet: the app saves new ones as they're made. Room for about 25 letters",
+            ),
+            SyncStatus::Kept { total } => format_message!(
+                intl,
+                id: "warps.status.kept",
+                default_message: "{total, plural, one {# pull} other {# pulls}} · open Warp → View Details to sync",
+                description: "Status of the account's warps: how many pulls are saved, and how to fetch more. Warp and View Details are buttons in the game, use the names from the game. Also shown in \"{status}. Press to sync\", so without a period",
+                values: { total: *total as u64 },
+            ),
+            SyncStatus::Reading => format_message!(
+                intl,
+                id: "warps.status.reading",
+                default_message: "Reading your warps…",
+                description: "Status while the warps saved for the account load. Room for about 25 letters",
+            ),
         }
     }
 
     /// In a couple of words, for the warp screen's header
-    pub fn short(&self) -> String {
+    pub fn short(&self, intl: &Intl) -> String {
         match self {
-            SyncStatus::Pending { count, .. } | SyncStatus::PendingKey { count } => format!("{count} waiting"),
-            SyncStatus::LoggedOut => "Not logged in".to_string(),
-            other => {
-                let long = other.long();
-                long.split(" · ").next().unwrap_or(&long).to_string()
-            }
+            // Without the warp's name, which would push the count out
+            SyncStatus::Busy(Progress::SyncingPool { pulls, .. }) => format_message!(
+                intl,
+                id: "warps.status.syncing.short",
+                default_message: "Syncing… {pulls, number}",
+                description: "Status while warps are fetched from the game's servers, with how many pulls were so far. Room for about 25 letters",
+                values: { pulls: *pulls as u64 },
+            ),
+            SyncStatus::Pending { count, .. } | SyncStatus::PendingKey { count } => format_message!(
+                intl,
+                id: "warps.status.pending.short",
+                default_message: "{count, number} waiting",
+                description: "Short for \"4 pulls pending\", in the warp screen's header: how many pulls the app saw being made aren't in the game's own history yet. Room for about 25 letters",
+                values: { count: *count as u64 },
+            ),
+            SyncStatus::LoggedOut => format_message!(
+                intl,
+                id: "warps.status.logged-out.short",
+                default_message: "Not logged in",
+                description: "Short for \"Log in, or add your UID on the warp screen\", in the warp screen's header. The login is to the game. Room for about 25 letters",
+            ),
+            SyncStatus::Kept { total } => format_message!(
+                intl,
+                id: "warps.status.kept.short",
+                default_message: "{total, plural, one {# pull} other {# pulls}}",
+                description: "Status of the account's warps, in the warp screen's header: how many pulls are saved. Room for about 25 letters",
+                values: { total: *total as u64 },
+            ),
+            other => other.long(intl),
         }
     }
 
@@ -210,7 +326,7 @@ impl SyncStatus {
             SyncStatus::Unavailable(_) => Tone::Bad,
             SyncStatus::Busy(_) => Tone::Busy,
             SyncStatus::Pending { .. } | SyncStatus::PendingKey { .. } => Tone::Warn,
-            SyncStatus::Synced { .. } => Tone::Good,
+            SyncStatus::Synced(_) => Tone::Good,
             SyncStatus::LoggedOut | SyncStatus::Tracking | SyncStatus::Kept { .. } | SyncStatus::Reading => Tone::Quiet,
         }
     }
@@ -241,19 +357,26 @@ mod tests {
 
     #[test]
     fn statuses_shorten() {
-        let synced = SyncStatus::Synced { ago: "2 min ago".into() };
-        assert_eq!(synced.long(), "Synced 2 min ago");
-        assert_eq!(synced.short(), "Synced 2 min ago");
+        let intl = crate::i18n::english();
+        let synced = SyncStatus::Synced(When::Ago("2 min ago".into()));
+        assert_eq!(synced.long(intl), "Synced 2 min ago");
+        assert_eq!(synced.short(intl), "Synced 2 min ago");
         let pending = SyncStatus::Pending { count: 4, next: None };
-        assert_eq!(pending.long(), "4 pulls pending");
-        assert_eq!(pending.short(), "4 waiting");
-        let pending = SyncStatus::PendingKey { count: 4 };
-        assert_eq!(pending.long(), "4 pulls pending · open Warp → View Details to sync");
-        assert_eq!(pending.short(), "4 waiting");
-        assert_eq!(SyncStatus::LoggedOut.short(), "Not logged in");
+        assert_eq!(pending.long(intl), "4 pulls pending");
+        assert_eq!(pending.short(intl), "4 waiting");
+        let pending = SyncStatus::PendingKey { count: 1 };
+        assert_eq!(pending.long(intl), "1 pull pending · open Warp → View Details to sync");
+        assert_eq!(pending.short(intl), "1 waiting");
+        assert_eq!(SyncStatus::LoggedOut.short(intl), "Not logged in");
+        let syncing = SyncStatus::Busy(Progress::SyncingPool {
+            pool: Pool::Character,
+            pulls: 1234,
+        });
+        assert_eq!(syncing.long(intl), "Syncing: Character event warp… 1,234");
+        assert_eq!(syncing.short(intl), "Syncing… 1,234");
         let kept = SyncStatus::Kept { total: 1582 };
-        assert_eq!(kept.long(), "1,582 pulls · open Warp → View Details to sync");
-        assert_eq!(kept.short(), "1,582 pulls");
+        assert_eq!(kept.long(intl), "1,582 pulls · open Warp → View Details to sync");
+        assert_eq!(kept.short(intl), "1,582 pulls");
     }
 
     #[test]

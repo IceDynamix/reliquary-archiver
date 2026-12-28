@@ -95,6 +95,10 @@ to output logs to a file, provide `--log-path <path>`. file logs will always be 
 
 note that the build script (`build.rs`) downloads the necessary game data and compiles it into the binary. `game-data-revision` pins the version it downloads. releases update it, and so does `python3 locales/names.py`.
 
+## translating
+
+the window can be translated, but there are no translations yet. see [docs/i18n.md](./docs/i18n.md) for how to add a language.
+
 ## pcap instructions
 
 When running with the `pcap` feature (optional on Windows, required on Linux),

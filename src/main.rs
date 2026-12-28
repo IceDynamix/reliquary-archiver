@@ -25,6 +25,8 @@ mod accounts;
 mod capture;
 mod cli;
 mod dirs;
+#[cfg(feature = "gui")]
+mod i18n;
 mod logging;
 mod merge;
 mod session;

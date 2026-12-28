@@ -55,15 +55,6 @@ pub enum Odds {
     SeventyFiveTwentyFive,
 }
 
-impl std::fmt::Display for Odds {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Odds::FiftyFifty => "50/50",
-            Odds::SeventyFiveTwentyFive => "75/25",
-        })
-    }
-}
-
 /// The warp types the game keeps separate pity for, numbered as the game's history numbers them
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Pool {

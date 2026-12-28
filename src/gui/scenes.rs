@@ -5,13 +5,18 @@
 //! reliquary-archiver --ui --snap ready.png --scene ready [--theme light]
 //! ```
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::settings::{Accent, Anchor, BackgroundFill, ImageFit};
-use super::state::{Account, CaptureError, Funds, Inventory, LiveSync, Notice, Panel, ProfilePick, Roster, Screen, Ui, Update, WarpPage};
+use super::state::{
+    Account, CaptureError, Funds, Inventory, LiveSync, Notice, Panel, PortError, ProfilePick, Roster, Screen, Ui, Update, WarpPage,
+};
 use crate::warps::Pool;
+use crate::warps::notice::Progress;
 use crate::warps::service::{KeyState, PoolBanner, ProfileChoice, Summary};
 use crate::warps::stats::{Featured, RateUps, pool_stats};
+use crate::websocket::ServerError;
 
 /// A name and what it changes in a fresh window
 pub type Scene = (&'static str, fn(&mut Ui));
@@ -59,17 +64,11 @@ pub const SCENES: &[Scene] = &[
     }),
     ("capture-error", |s| {
         running(s, 0);
-        s.capture.error = Some(CaptureError {
-            message: CAPTURE_ERROR.into(),
-            at: Instant::now(),
-        });
+        s.capture.error = Some(capture_error(Instant::now()));
     }),
     ("npcap-opened", |s| {
         running(s, 0);
-        s.capture.error = Some(CaptureError {
-            message: CAPTURE_ERROR.into(),
-            at: Instant::now(),
-        });
+        s.capture.error = Some(capture_error(Instant::now()));
         s.capture.npcap_opened = true;
     }),
     ("needs-admin", |s| {
@@ -77,7 +76,7 @@ pub const SCENES: &[Scene] = &[
         s.needs_admin = true;
     }),
     ("sync-failed", |s| {
-        s.sync = LiveSync::Failed("Address already in use".into());
+        s.sync = LiveSync::Failed(ServerError::Other("Address already in use".into()));
     }),
     ("update", |s| {
         running(s, 0);
@@ -100,7 +99,7 @@ pub const SCENES: &[Scene] = &[
         s.has_tray = true;
         s.panel = Some(Panel::Settings);
         s.port.edit.replace_text("80");
-        s.port.error = Some("Port 80 is in use. Close other copies or choose another port.".into());
+        s.port.error = Some(PortError::Server(ServerError::PortInUse(80)));
     }),
     ("logs", |s| {
         running(s, 0);
@@ -253,7 +252,10 @@ pub const SCENES: &[Scene] = &[
     ("warps-syncing", |s| {
         linked(s);
         warps(s, false);
-        s.warps.busy = Some("Syncing Character warps… 120".into());
+        s.warps.busy = Some(Progress::SyncingPool {
+            pool: Pool::Character,
+            pulls: 120,
+        });
     }),
     ("warp-screen", |s| warp_screen(s, WarpPage::Banner)),
     // The warps popover, with shards switched off
@@ -352,7 +354,12 @@ pub(super) const INVENTORY: Inventory = Inventory {
     },
 };
 /// Why capturing failed, in the scenes that show it
-pub(super) const CAPTURE_ERROR: &str = "could not open capture source: wpcap.dll was not found";
+pub(super) fn capture_error(at: Instant) -> CaptureError {
+    CaptureError {
+        cause: Arc::new(crate::capture::CaptureError::Device("wpcap.dll was not found".into())),
+        at,
+    }
+}
 
 const LOG: &str = "\
 2026-11-07T21:12:40.120Z  INFO reliquary_archiver::gui::settings: Loaded settings from C:\\Users\\Player\\AppData\\Local\\reliquary-archiver\\settings.json

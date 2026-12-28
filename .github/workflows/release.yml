@@ -30,6 +30,9 @@ jobs:
           cargo update --workspace
       - name: Update the game data and its names
         run: python locales/names.py
+      # CI hasn't seen the names it just wrote
+      - name: Check translations and names
+        run: cargo test --no-default-features --features pcap,pktmon,stream,gui i18n
       - name: Build Windows exe
         run: cargo build --release --no-default-features --features pcap,pktmon,stream,gui
       # versions up to 0.20.0 only update to a file with "x64" and either "pcap" or "pktmon" in its name, so the same
@@ -45,7 +48,7 @@ jobs:
           git config user.email "reliquary-archiver.bot@users.noreply.github.com"
           git add Cargo.toml
           git add Cargo.lock
-          git add game-data-revision src/export/TextMapEN.json
+          git add game-data-revision src/export/TextMapEN.json locales
           git commit -m "[skip ci] bump version to v${{inputs.nextVersion}}"
           git push origin main
           "commit=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT

@@ -15,9 +15,10 @@ use tokio::sync::watch;
 use tracing::{error, info, warn};
 
 use super::settings::{Settings, SettingsFile};
-use super::state::Ui;
+use super::state::{RegistryError, Ui};
 use crate::accounts::MultiAccountManager;
 use crate::capture::{Replay, Tap};
+use crate::i18n::{Intl, format_message};
 use crate::warps::service::{Command as WarpCommand, WarpService};
 use crate::websocket::PortCommand;
 
@@ -53,9 +54,14 @@ pub struct Start {
 }
 
 /// The Save dialog for an export
-pub fn export_dialog() -> FileDialogOptions {
+pub fn export_dialog(intl: &Intl) -> FileDialogOptions {
     FileDialogOptions {
-        title: "Save export".into(),
+        title: format_message!(
+            intl,
+            id: "dialog.save-export",
+            default_message: "Save export",
+            description: "Title of the system's dialog for saving a file. The export is a file with the account's data. \"Save\" is an instruction",
+        ),
         file_name: Some(
             jiff::ZonedDateTime::now()
                 .strftime("archive_output-%Y-%m-%dT%H-%M-%S.json")
@@ -63,16 +69,36 @@ pub fn export_dialog() -> FileDialogOptions {
         ),
         ..Default::default()
     }
-    .filter("JSON files", &["json"])
+    .filter(format_message!(
+        intl,
+        id: "dialog.files.json",
+        default_message: "JSON files",
+        description: "A file type, in the list of file types of the system's dialog for saving a file",
+    ), &[
+        "json",
+    ])
 }
 
 /// The Open dialog for a capture file
-pub fn capture_file_dialog() -> FileDialogOptions {
+pub fn capture_file_dialog(intl: &Intl) -> FileDialogOptions {
     FileDialogOptions {
-        title: "Open capture file".into(),
+        title: format_message!(
+            intl,
+            id: "dialog.open-capture",
+            default_message: "Open capture file",
+            description: "Title of the system's dialog for opening a file. A capture file is a recording of network traffic",
+        ),
         ..Default::default()
     }
-    .filter("Packet captures", &Replay::file_extensions())
+    .filter(
+        format_message!(
+            intl,
+            id: "dialog.files.captures",
+            default_message: "Packet captures",
+            description: "A file type, in the list of file types of the system's dialog for opening a file. They are recordings of network traffic",
+        ),
+        &Replay::file_extensions(),
+    )
 }
 
 impl Services {
@@ -161,7 +187,21 @@ impl Services {
             let export = manager.lock().await.account_exporter(uid).and_then(|exporter| exporter.export());
             match export {
                 Some(export) => write_export(app, export, path).await,
-                None => app.update(|s, tx| s.notify_error("Couldn't export", "The account's data isn't complete yet", tx)),
+                None => app.update(|s, tx| {
+                    let title = format_message!(
+                        &s.intl,
+                        id: "export.incomplete.title",
+                        default_message: "Couldn't export",
+                        description: "Title of a notification: the file with the account's data couldn't be made. Under it: \"The account's data isn't complete yet\"",
+                    );
+                    let detail = format_message!(
+                        &s.intl,
+                        id: "export.incomplete.detail",
+                        default_message: "The account's data isn't complete yet",
+                        description: "Under \"Couldn't export\" in a notification. Some of the account's data hasn't come in from the game yet",
+                    );
+                    s.notify_error(title, detail, tx)
+                }),
             }
         });
     }
@@ -178,11 +218,20 @@ impl Services {
             let name = file_name(&path);
             app.update(move |s, tx| {
                 s.reading_file = false;
-                s.notify_error(
-                    "Can't read that file",
-                    format!("{name} isn't a capture file this version can read"),
-                    tx,
+                let title = format_message!(
+                    &s.intl,
+                    id: "file.unsupported.title",
+                    default_message: "Can't read that file",
+                    description: "Title of a notification, after the user opened a capture file, a recording of network traffic",
                 );
+                let detail = format_message!(
+                    &s.intl,
+                    id: "file.unsupported.detail",
+                    default_message: "{name} isn't a capture file this version can read",
+                    description: "Under \"Can't read that file\" in a notification. The name is a file name. A capture file is a recording of network traffic, and the version is this app's",
+                    values: { name: name.as_str() },
+                );
+                s.notify_error(title, detail, tx);
             });
             return;
         };
@@ -198,8 +247,24 @@ impl Services {
             let text = crate::logging::lines().join("\n");
             let result = std::fs::write(&path, text);
             app.update(move |s, tx| match result {
-                Ok(()) => s.notify_saved("Saved logs", path, tx),
-                Err(e) => s.notify_error("Couldn't save logs", e.to_string(), tx),
+                Ok(()) => {
+                    let title = format_message!(
+                        &s.intl,
+                        id: "logs.saved.title",
+                        default_message: "Saved logs",
+                        description: "Title of a notification: the app's log was saved to a file",
+                    );
+                    s.notify_saved(title, path, tx)
+                }
+                Err(e) => {
+                    let title = format_message!(
+                        &s.intl,
+                        id: "logs.save-failed.title",
+                        default_message: "Couldn't save logs",
+                        description: "Title of a notification: the app's log couldn't be saved to a file. The error from the system is under it",
+                    );
+                    s.notify_error(title, e.to_string(), tx)
+                }
             });
         });
     }
@@ -235,23 +300,24 @@ impl Services {
                         app.update(|_, tx| tx.relaunch());
                         return;
                     }
-                    Ok(false) => "The update reported no changes".to_string(),
-                    Err(e) => e.to_string(),
+                    Ok(false) => super::state::UpdateError::NoChanges,
+                    Err(e) => super::state::UpdateError::Other(e.to_string()),
                 };
-                error!(%error, "failed to update");
+                error!(?error, "failed to update");
                 app.update(move |s, _| s.update_failed(error));
             });
         }
     }
 
     /// Adds or removes the app from the programs Windows starts on login
-    pub fn set_run_on_start(&self, enabled: bool) -> Result<(), String> {
+    pub fn set_run_on_start(&self, enabled: bool) -> Result<(), RegistryError> {
         #[cfg(windows)]
-        return super::run_on_start::set_run_on_start(enabled).map_err(|e| e.to_string());
+        return super::run_on_start::set_run_on_start(enabled).inspect_err(|error| warn!(?error, "failed to change run on startup"));
+        // The setting is only there on Windows
         #[cfg(not(windows))]
         {
             let _ = enabled;
-            Err("Only available on Windows".into())
+            Ok(())
         }
     }
 
@@ -297,7 +363,23 @@ async fn write_export(app: AppHandle<Ui>, export: Export, path: PathBuf) {
         Err(e) => error!(%e, "Failed to save export to {}", path.display()),
     }
     app.update(move |s, tx| match result {
-        Ok(()) => s.notify_saved("Export saved", path, tx),
-        Err(e) => s.notify_error("Couldn't save the export", e, tx),
+        Ok(()) => {
+            let title = format_message!(
+                &s.intl,
+                id: "export.saved.title",
+                default_message: "Export saved",
+                description: "Title of a notification: the file with the account's data was saved. \"Export\" is a noun",
+            );
+            s.notify_saved(title, path, tx)
+        }
+        Err(e) => {
+            let title = format_message!(
+                &s.intl,
+                id: "export.save-failed.title",
+                default_message: "Couldn't save the export",
+                description: "Title of a notification: the file with the account's data couldn't be written. \"Export\" is a noun. The error from the system is under it",
+            );
+            s.notify_error(title, e, tx)
+        }
     });
 }

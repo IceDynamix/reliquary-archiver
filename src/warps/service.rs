@@ -22,13 +22,16 @@ use tokio::time::Instant;
 use tracing::{error, info, warn};
 
 use super::api::{self, ApiError, Client, HistoryKey};
-pub use super::notice::{Notice, Tone};
+pub use super::notice::Notice;
+use super::notice::{Progress, Unavailable};
 use super::reconcile::{LiveKey, group_live, group_requests};
-use super::srs::{self, Profile};
+use super::srs::{self, BackupError, Profile};
 use super::stats::{Correction, Corrections, Place, PoolStats, RecentPull, pool_stats, recorded_outcomes};
 use super::store::{AccountState, KeyOrigin, Store, StoredKey};
 use super::{Pool, Pull, Sources, csv, hour_of, shift};
 use crate::accounts::Captured;
+#[cfg(feature = "gui")]
+use crate::i18n::{self, Intl};
 
 /// The game's history is filled in an hour at a time, the hour a pull's id names: its pulls show
 /// up once that hour is over and the batch that publishes it ran. This is how long after the hour
@@ -103,7 +106,7 @@ pub const NO_ACCOUNT: u32 = 0;
 #[derive(Clone, Debug)]
 pub enum Update {
     /// The database couldn't be opened, nothing is kept this run
-    Unavailable(String),
+    Unavailable(Unavailable),
     /// Accounts with warps kept, the latest first
     Accounts(Vec<u32>),
     Summary(Box<Summary>),
@@ -111,7 +114,7 @@ pub enum Update {
     /// [`WarpService::send`] returned for it
     Busy {
         job: Job,
-        what: Option<String>,
+        what: Option<Progress>,
     },
     Notice(Notice),
     /// Warps were imported into the account, after its [`Update::Summary`]
@@ -150,7 +153,8 @@ pub struct Summary {
     pub request_counter: Option<u32>,
     pub key: Option<KeyState>,
     pub last_sync: Option<Timestamp>,
-    pub last_error: Option<String>,
+    /// Why the latest sync since the app started failed, if it did
+    pub last_error: Option<ApiError>,
     /// When the history is next looked at for the live pulls waiting
     pub next_look: Option<Timestamp>,
     /// Names of the items the summary mentions
@@ -196,7 +200,13 @@ impl Summary {
         self.banners.iter().filter(move |b| b.pool == pool)
     }
 
-    pub fn name(&self, item_id: u32) -> String {
+    /// The character's or light cone's name in `intl`'s language, or in English if there's no
+    /// translation
+    #[cfg(feature = "gui")]
+    pub fn name(&self, item_id: u32, intl: &Intl) -> String {
+        if let Some(name) = i18n::item_name(intl, item_id) {
+            return name.to_string();
+        }
         self.names.get(&item_id).cloned().unwrap_or_else(|| item_name(item_id))
     }
 
@@ -293,7 +303,7 @@ impl WarpService {
         rt.spawn(async move {
             let Some(path) = path else {
                 error!("there's no folder to keep the warp database in");
-                report(Update::Unavailable("There's no folder to keep it in".into()));
+                report(Update::Unavailable(Unavailable::NoFolder));
                 return;
             };
             let opened = {
@@ -314,7 +324,10 @@ impl WarpService {
                 }
                 Ok(Err(e)) => {
                     error!(%e, "couldn't open the warp database");
-                    report(Update::Unavailable(format!("Couldn't open {}: {e}", path.display())));
+                    report(Update::Unavailable(Unavailable::CantOpen {
+                        path,
+                        error: e.to_string(),
+                    }));
                 }
                 Err(e) => error!(%e, "opening the warp database stopped"),
             }
@@ -345,6 +358,8 @@ struct Worker {
     due: HashMap<u32, Instant>,
     /// Accounts whose last full sync failed, the next one is full again
     full_pending: HashSet<u32>,
+    /// Why each account's last sync failed, until one works
+    errors: HashMap<u32, ApiError>,
     /// The command being handled, 0 for what the worker does on its own
     job: Job,
 }
@@ -356,6 +371,7 @@ impl Worker {
             report,
             due: HashMap::new(),
             full_pending: HashSet::new(),
+            errors: HashMap::new(),
             job: 0,
         }
     }
@@ -466,15 +482,26 @@ impl Worker {
 
     /// A key whose account isn't known yet: find out whose it is from the history
     async fn adopt_key(&mut self, key: HistoryKey, origin: KeyOrigin) {
-        self.busy(Some("Checking the authkey…".into()));
+        self.busy(Some(Progress::CheckingKey));
         let result = api::probe(&key).await;
         self.busy(None);
         match result {
             Ok(Some(uid)) => self.use_key(uid, &key, origin).await,
-            Ok(None) => self.notice(Notice::NoWarps),
-            Err(ApiError::Expired) => self.notice(Notice::KeyExpired),
-            Err(e) => self.notice(Notice::KeyFailed(e)),
+            Ok(None) => {
+                info!("the authkey works, but its account has never warped");
+                self.notice(Notice::NoWarps);
+            }
+            Err(ApiError::Expired) => self.key_expired(),
+            Err(error) => {
+                warn!(?error, "the authkey didn't work");
+                self.notice(Notice::KeyFailed(error));
+            }
         }
+    }
+
+    fn key_expired(&self) {
+        warn!("the authkey has expired, open Warp → View Details in the game for a new one");
+        self.notice(Notice::KeyExpired);
     }
 
     async fn use_key(&mut self, uid: u32, key: &HistoryKey, origin: KeyOrigin) {
@@ -516,6 +543,7 @@ impl Worker {
         let at = Instant::now() + RETRY_AFTER_FAILURE;
         let due = self.due.entry(uid).or_insert(at);
         *due = (*due).min(at);
+        info!(uid, within = ?RETRY_AFTER_FAILURE, "will try the sync again");
         true
     }
 
@@ -569,7 +597,7 @@ impl Worker {
     }
 
     fn sync_failed(&mut self, uid: u32, error: ApiError, fetched: &[Pull], full: bool, quiet: bool) {
-        warn!(uid, %error, "couldn't sync warps");
+        warn!(uid, ?error, "couldn't sync warps");
         // The pools fetched before it failed are whole, keep them. The one it failed in isn't:
         // keeping its newest pulls would let the next sync stop at them, short of the rest
         if !fetched.is_empty() {
@@ -583,11 +611,11 @@ impl Worker {
                 Err(e) => error!(%e, "couldn't keep the synced warps"),
             }
         }
-        self.mark_synced(uid, Some(&error.to_string()));
+        self.errors.insert(uid, error.clone());
         match error {
             ApiError::Expired => {
                 self.forget_key(uid);
-                self.notice(Notice::KeyExpired);
+                self.key_expired();
             }
             ApiError::Rejected(_) => {
                 self.forget_key(uid);
@@ -614,7 +642,10 @@ impl Worker {
             Ok(dropped) => warn!(uid, dropped, "dropped live pulls the history never recognized"),
             Err(e) => warn!(%e, uid, "couldn't drop stale live pulls"),
         }
-        self.mark_synced(uid, None);
+        self.errors.remove(&uid);
+        if let Err(e) = self.store.set_synced(uid, Timestamp::now()) {
+            warn!(%e, uid, "couldn't note the sync");
+        }
         if full {
             self.full_pending.remove(&uid);
         }
@@ -640,12 +671,6 @@ impl Worker {
         self.show(uid);
     }
 
-    fn mark_synced(&mut self, uid: u32, error: Option<&str>) {
-        if let Err(e) = self.store.set_synced(uid, Timestamp::now(), error) {
-            warn!(%e, uid, "couldn't note the sync");
-        }
-    }
-
     /// Stops using the account's key: it expired, was refused, or is another account's
     fn forget_key(&mut self, uid: u32) {
         if let Err(e) = self.store.delete_authkey(uid) {
@@ -656,7 +681,7 @@ impl Worker {
     }
 
     async fn import_srs(&mut self, path: PathBuf, uid: u32, profile: Option<String>) {
-        self.busy(Some("Reading the backup…".into()));
+        self.busy(Some(Progress::ReadingBackup));
         let profiles = {
             let path = path.clone();
             blocking(move || srs::read(&path)).await
@@ -665,7 +690,13 @@ impl Worker {
         let profiles = match profiles {
             Ok(profiles) if !profiles.is_empty() => profiles,
             Ok(_) => return self.notice(Notice::BackupEmpty),
-            Err(error) => return self.notice(Notice::Unreadable { path: None, error }),
+            Err(BackupError::NotABackup) => return self.notice(Notice::NotABackup),
+            Err(BackupError::File(e)) => {
+                return self.notice(Notice::Unreadable {
+                    path,
+                    error: e.to_string(),
+                });
+            }
         };
 
         let chosen: Option<&Profile> = match &profile {
@@ -774,7 +805,7 @@ impl Worker {
             Ok(text) => text,
             Err(e) => {
                 return self.notice(Notice::Unreadable {
-                    path: Some(path),
+                    path,
                     error: e.to_string(),
                 });
             }
@@ -782,7 +813,7 @@ impl Worker {
         let db = get_database();
         let read = match csv::read(&text, |item| db.warp_item_rarity(item)) {
             Ok(read) => read,
-            Err(e) => return self.notice(Notice::NotAHistory(e.to_string())),
+            Err(e) => return self.notice(Notice::NotAHistory(e)),
         };
         if read.pulls.is_empty() {
             return self.notice(Notice::NoPullsWithIds);
@@ -818,7 +849,10 @@ impl Worker {
 
     fn show(&self, uid: u32) {
         match summary(&self.store, uid, Timestamp::now()) {
-            Ok(summary) => (self.report)(Update::Summary(Box::new(summary))),
+            Ok(mut summary) => {
+                summary.last_error = self.errors.get(&uid).cloned();
+                (self.report)(Update::Summary(Box::new(summary)));
+            }
             Err(e) => error!(%e, "couldn't read the warps"),
         }
     }
@@ -829,7 +863,7 @@ impl Worker {
         }
     }
 
-    fn busy(&self, what: Option<String>) {
+    fn busy(&self, what: Option<Progress>) {
         (self.report)(Update::Busy { job: self.job, what });
     }
 
@@ -845,7 +879,7 @@ async fn fetch(key: HistoryKey, pools: &[Pool], known: &HashSet<i64>, progress: 
         Ok(client) => client,
         Err(e) => return (Vec::new(), Some(e)),
     };
-    let busy = |what: Option<String>| {
+    let busy = |what: Option<Progress>| {
         if let Some((report, job)) = &progress {
             report(Update::Busy { job: *job, what });
         }
@@ -856,13 +890,17 @@ async fn fetch(key: HistoryKey, pools: &[Pool], known: &HashSet<i64>, progress: 
         if i > 0 {
             client.pause().await;
         }
-        let label = pool.label();
         let before = fetched.len();
         let result = client
             .pool(
                 pool,
                 |id| known.contains(&id),
-                |count| busy(Some(format!("Syncing {label} warps… {}", before + count))),
+                |count| {
+                    busy(Some(Progress::SyncingPool {
+                        pool,
+                        pulls: before + count,
+                    }))
+                },
             )
             .await;
         match result {
@@ -912,7 +950,7 @@ fn history_complete(account: &AccountState, pulls: &[Pull]) -> bool {
         .is_some_and(|counter| requests_kept(pulls) > counter as usize)
 }
 
-/// How the account stands at `now`
+/// How the account stands at `now`. The store doesn't know of sync errors, [`Worker::show`] adds the last
 fn summary(store: &Store, uid: u32, now: Timestamp) -> rusqlite::Result<Summary> {
     let pulls = store.pulls(uid)?;
     let rate_ups = store.rate_ups()?;
@@ -988,7 +1026,7 @@ fn summary(store: &Store, uid: u32, now: Timestamp) -> rusqlite::Result<Summary>
         request_counter: account.request_counter,
         key,
         last_sync: account.last_sync,
-        last_error: account.last_error,
+        last_error: None,
         pools,
         names,
         banners,
@@ -1161,6 +1199,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_sync_error_shows_until_a_sync_works() {
+        const UID: u32 = 801234567;
+        let shown = Arc::new(Mutex::new(Vec::new()));
+        let heard = shown.clone();
+        let mut worker = Worker::new(
+            Store::open_in_memory().unwrap(),
+            Arc::new(move |update| {
+                if let Update::Summary(summary) = update {
+                    heard
+                        .lock()
+                        .unwrap()
+                        .push((summary.uid, summary.last_error, summary.last_sync.is_some()));
+                }
+            }),
+        );
+        worker.sync_failed(UID, ApiError::Throttled, &[], true, false);
+        // Another account doesn't have it, and coming back it's still there
+        worker.handle(Command::Show(UID + 1)).await;
+        worker.handle(Command::Show(UID)).await;
+        worker.sync_succeeded(UID, &[], &[], true, false);
+        assert_eq!(*shown.lock().unwrap(), [
+            (UID, Some(ApiError::Throttled), false),
+            (UID + 1, None, false),
+            (UID, Some(ApiError::Throttled), false),
+            (UID, None, true),
+        ]);
+    }
+
+    #[tokio::test]
     async fn banners_the_game_describes_are_shown_as_they_come_in() {
         const UID: u32 = 801234567;
         let shown = Arc::new(Mutex::new(Vec::new()));
@@ -1227,16 +1294,13 @@ mod tests {
     async fn an_exported_csv_imports_into_another_database_and_again_adds_nothing() {
         const UID: u32 = 801234567;
         let notices = Arc::new(Mutex::new(Vec::new()));
-        let worker = |notices: &Arc<Mutex<Vec<(String, bool)>>>| {
+        let worker = |notices: &Arc<Mutex<Vec<Notice>>>| {
             let heard = notices.clone();
             Worker::new(
                 Store::open_in_memory().unwrap(),
                 Arc::new(move |update| {
                     if let Update::Notice(notice) = update {
-                        heard.lock().unwrap().push((
-                            format!("{}: {}", notice.title(), notice.detail().unwrap_or_default()),
-                            notice.tone().is_error(),
-                        ));
+                        heard.lock().unwrap().push(notice);
                     }
                 }),
             )
@@ -1296,14 +1360,10 @@ mod tests {
             ]
         );
         assert!(kept.iter().all(|p| p.sources == Sources::CSV));
+        let imported = |new, known| Notice::CsvImported { new, known, without_id: 0 };
         let notices = notices.lock().unwrap();
-        let said: Vec<&str> = notices.iter().map(|(n, _)| n.as_str()).collect();
-        assert!(said[0].starts_with("Exported the warp history: 2 pulls to "));
-        assert_eq!(said[1..3], [
-            "Imported the warp history: 2 new pulls, 0 already saved",
-            "Imported the warp history: 0 new pulls, 2 already saved"
-        ]);
-        assert!(notices[3].1 && notices[3].0.starts_with("Those are another account's warps"));
+        assert_eq!(notices[..3], [Notice::Exported { pulls: 2, path }, imported(2, 0), imported(0, 2)]);
+        assert!(matches!(notices[3], Notice::PullsOfAnotherAccount { uid, .. } if uid == UID + 1));
     }
 
     #[tokio::test]

@@ -19,7 +19,7 @@ use crate::accounts::MultiAccountManager;
 use crate::capture::{Replay, SourceSpec, Tap};
 use crate::session::{CaptureSession, SessionEvent};
 #[cfg(feature = "warps")]
-use crate::warps::service::{Command as WarpCommand, Tone, Update, WarpService};
+use crate::warps::service::{Command as WarpCommand, WarpService};
 
 pub async fn run(args: Args, source: SourceSpec) {
     match capture(&args, &source).await {
@@ -116,7 +116,8 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
         WarpService::start(
             &tokio::runtime::Handle::current(),
             crate::warps::store::default_path(),
-            log_warp_update,
+            // The service logs what it does itself, its updates are for the window
+            |_| {},
         )
     });
 
@@ -189,24 +190,6 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
     }
 
     session.export().await
-}
-
-/// Headless, what the warp service has to say goes to the log
-#[cfg(feature = "warps")]
-fn log_warp_update(update: Update) {
-    match update {
-        Update::Unavailable(why) => warn!("not keeping warps: {why}"),
-        Update::Notice(notice) => {
-            let title = notice.title();
-            let detail = notice.detail().map(|detail| format!(": {detail}")).unwrap_or_default();
-            match notice.tone() {
-                Tone::Info => info!("{title}{detail}"),
-                Tone::Error => warn!("{title}{detail}"),
-            }
-        }
-        Update::Busy { what: Some(what), .. } => tracing::debug!("{what}"),
-        _ => {}
-    }
 }
 
 async fn maybe_timeout(timeout: Option<Duration>) {

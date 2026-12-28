@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use reliquary_archiver::export::fribbels::Export;
@@ -14,9 +15,12 @@ use rune::{FileDialogOptions, FileDialogResult, TextEdit, Tx};
 use tracing::level_filters::LevelFilter;
 
 use super::background::{self, Background};
+use super::labels;
 use super::services::{self, Services};
 use super::settings::{BackgroundFill, ImageFit, Settings};
+use crate::i18n::{self, Intl, format_message};
 use crate::session::SessionEvent;
+use crate::warps::notice::{Progress, Unavailable};
 use crate::warps::service::{Command as WarpCommand, NO_ACCOUNT, ProfileChoice, Summary, Update as WarpUpdate};
 use crate::warps::stats::{Correction, Outcome, POOL_START, Place};
 use crate::warps::{Pool, item};
@@ -49,11 +53,15 @@ pub struct Ui {
     /// The update banner was dismissed for this run
     pub update_dismissed: bool,
     pub settings: Settings,
+    /// Formats messages in the current language
+    pub intl: Intl,
     /// The port field in the settings panel
     pub port: PortField,
     /// Why run on startup couldn't be changed
-    pub run_on_start_error: Option<String>,
+    pub run_on_start_error: Option<RegistryError>,
     pub panel: Option<Panel>,
+    /// Whether the language dropdown in the settings is open
+    pub language_open: bool,
     pub notice: Option<Notice>,
     pub log_level: LevelFilter,
     /// The most recent log lines, kept current while the logs panel is open
@@ -81,18 +89,55 @@ pub struct PortField {
     /// A port that was asked for and hasn't been opened yet
     pub pending: Option<u16>,
     /// Why the port in the field couldn't be used
-    pub error: Option<String>,
+    pub error: Option<PortError>,
+}
+
+/// Why a port couldn't be used
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PortError {
+    Server(ServerError),
+    /// The input isn't a valid port
+    NotAPort(String),
+}
+
+impl PortError {
+    pub fn message(&self, intl: &Intl) -> String {
+        match self {
+            PortError::Server(error) => server_error(intl, error),
+            PortError::NotAPort(text) => format_message!(
+                intl,
+                id: "port.not-a-port",
+                default_message: "\"{text}\" isn't a port, use a number from 0 to 65535",
+                description: "Error under the field for the network port of live sync. The text is what the user typed",
+                values: { text: text.as_str() },
+            ),
+        }
+    }
+}
+
+/// The error shown when the WebSocket server can't start
+pub fn server_error(intl: &Intl, error: &ServerError) -> String {
+    match error {
+        ServerError::PortInUse(port) => format_message!(
+            intl,
+            id: "port.in-use",
+            default_message: "Port {port} is in use. Close other copies or choose another port.",
+            description: "Error about the network port of live sync, a number. \"Copies\" are other running copies of this app. Also shown in \"Couldn't start: {error}\"",
+            values: { port: u64::from(*port) },
+        ),
+        ServerError::Other(error) => error.clone(),
+    }
 }
 
 /// The warp tracker: what the warp database reports, and the warp screen's own state
 pub struct Warps {
     /// Why the database couldn't be opened
-    pub unavailable: Option<String>,
+    pub unavailable: Option<Unavailable>,
     /// Accounts with warps kept, the latest first
     pub accounts: Vec<u32>,
     pub summaries: HashMap<u32, Summary>,
     /// What the database is busy with, e.g. a sync
-    pub busy: Option<String>,
+    pub busy: Option<Progress>,
     /// The command `busy` is for, which alone ends it
     pub busy_job: Option<crate::warps::service::Job>,
     /// The pool the warp screen shows
@@ -351,13 +396,23 @@ impl Default for Warps {
     }
 }
 
+/// The name of the CSV filter in file dialogs
+fn csv_files(intl: &Intl) -> String {
+    format_message!(
+        intl,
+        id: "dialog.files.csv",
+        default_message: "CSV files",
+        description: "A file type, in the list of file types of the system's dialogs for opening and saving a file",
+    )
+}
+
 /// A correction to the pity being made in its sheet
 pub struct Editing {
     pub pool: Pool,
     /// The row of the pull it's pinned to, or [`POOL_START`]
     pub anchor: i64,
     pub place: Place,
-    /// What the sheet says it's for, e.g. the item's name
+    /// The pulled item's name, when correcting a pull
     pub subject: String,
     /// The pull's star rating, at a pull: which counter its pity is, and whether it has a 50/50
     pub rarity: u8,
@@ -376,17 +431,17 @@ pub struct Editing {
 impl Editing {
     /// The correction the sheet's fields make. A field left as the pulls work it out isn't kept,
     /// unless it was corrected already
-    pub fn correction(&self) -> Result<Correction, String> {
+    pub fn correction(&self) -> Result<Correction, CorrectionError> {
         let (pity5, pity4, guarantee5, _) = self.shown;
         let existing = self.existing.clone().unwrap_or_default();
-        let field = |edit: &TextEdit, shown: u32, was: Option<u32>, most: u32| -> Result<Option<u32>, String> {
+        let field = |edit: &TextEdit, shown: u32, was: Option<u32>, most: u32| -> Result<Option<u32>, CorrectionError> {
             let text = edit.text.trim();
             if text.is_empty() {
                 return Ok(None);
             }
-            let value: u32 = text.parse().map_err(|_| format!("{text} isn't a number"))?;
+            let value: u32 = text.parse().map_err(|_| CorrectionError::NotANumber(text.to_owned()))?;
             if value == 0 || value > most {
-                return Err(format!("A pity is from 1 to {most}"));
+                return Err(CorrectionError::OutOfRange { most });
             }
             Ok((value != shown || was.is_some()).then_some(value))
         };
@@ -404,7 +459,7 @@ impl Editing {
             }
             Place::After => {
                 // After a pull, the counters count the pulls since: 0 straight after a 5 star
-                let field0 = |edit: &TextEdit, shown: u32, was: Option<u32>, most: u32| -> Result<Option<u32>, String> {
+                let field0 = |edit: &TextEdit, shown: u32, was: Option<u32>, most: u32| -> Result<Option<u32>, CorrectionError> {
                     if edit.text.trim() == "0" {
                         return Ok((shown != 0 || was.is_some()).then_some(0));
                     }
@@ -416,6 +471,36 @@ impl Editing {
             }
         }
         Ok(correction)
+    }
+}
+
+/// Why the correction sheet's fields don't make a correction
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CorrectionError {
+    /// The input isn't a whole number
+    NotANumber(String),
+    /// The pity is 0, or more than `most`
+    OutOfRange { most: u32 },
+}
+
+impl CorrectionError {
+    pub fn message(&self, intl: &Intl) -> String {
+        match self {
+            Self::NotANumber(text) => format_message!(
+                intl,
+                id: "correction.not-a-number",
+                default_message: "{text} isn't a number",
+                description: "Error in the dialog that edits a pity. The text is what the user typed in the field for it",
+                values: { text: text.as_str() },
+            ),
+            Self::OutOfRange { most } => format_message!(
+                intl,
+                id: "correction.out-of-range",
+                default_message: "A pity is from 1 to {most, number}",
+                description: "Error in the dialog that edits a pity, the number of warps a 5-star or 4-star took. The number is the highest pity possible, such as 90",
+                values: { most: u64::from(*most) },
+            ),
+        }
     }
 }
 
@@ -435,7 +520,7 @@ pub struct Capture {
 }
 
 pub struct CaptureError {
-    pub message: String,
+    pub cause: Arc<crate::capture::CaptureError>,
     pub at: Instant,
 }
 
@@ -484,7 +569,7 @@ pub enum LiveSync {
         port: u16,
         clients: usize,
     },
-    Failed(String),
+    Failed(ServerError),
     /// Closed while an update installs
     Closed,
 }
@@ -502,7 +587,81 @@ pub enum Update {
     Installing,
     // Only Windows builds update themselves
     #[cfg_attr(not(windows), allow(dead_code))]
-    Failed(String),
+    Failed(UpdateError),
+}
+
+/// Why checking for or installing an update failed
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub enum UpdateError {
+    /// The update ran, but this is still the installed version
+    NoChanges,
+    /// In English, from the updater
+    Other(String),
+}
+
+impl UpdateError {
+    pub fn message(&self, intl: &Intl) -> String {
+        match self {
+            UpdateError::NoChanges => format_message!(
+                intl,
+                id: "update.no-changes",
+                default_message: "The update reported no changes",
+                description: "Why updating the app failed: the updater ran, but installed nothing new. Shown in \"Couldn't update: {error}\", so without a period",
+            ),
+            UpdateError::Other(error) => error.clone(),
+        }
+    }
+}
+
+/// What went wrong reading or changing the `Run` key, the programs Windows starts on login. What each
+/// holds comes from Windows
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub enum RegistryError {
+    /// The `Run` key couldn't be opened
+    OpenKey(String),
+    /// The path to this executable couldn't be found
+    ExePath(String),
+    /// The entry couldn't be written
+    Add(String),
+    /// The entry couldn't be removed
+    Remove(String),
+}
+
+impl RegistryError {
+    pub fn message(&self, intl: &Intl) -> String {
+        match self {
+            Self::OpenKey(error) => format_message!(
+                intl,
+                id: "settings.run-on-start.error.open",
+                default_message: "Couldn't open the startup programs list: {error}",
+                description: "Why \"Start with Windows\" couldn't be turned on or off. The list is the one Windows keeps of programs to start. The error is from Windows. Shown in \"Couldn't update: {error}\", so without a period",
+                values: { error: error.as_str() },
+            ),
+            Self::ExePath(error) => format_message!(
+                intl,
+                id: "settings.run-on-start.error.exe-path",
+                default_message: "Couldn't find where the app is: {error}",
+                description: "Why \"Start with Windows\" couldn't be turned on: the app's own file wasn't found. The error is from Windows. Shown in \"Couldn't update: {error}\", so without a period",
+                values: { error: error.as_str() },
+            ),
+            Self::Add(error) => format_message!(
+                intl,
+                id: "settings.run-on-start.error.add",
+                default_message: "Couldn't add the app to the startup programs: {error}",
+                description: "Why \"Start with Windows\" couldn't be turned on. The error is from Windows. Shown in \"Couldn't update: {error}\", so without a period",
+                values: { error: error.as_str() },
+            ),
+            Self::Remove(error) => format_message!(
+                intl,
+                id: "settings.run-on-start.error.remove",
+                default_message: "Couldn't remove the app from the startup programs: {error}",
+                description: "Why \"Start with Windows\" couldn't be turned off. The error is from Windows. Shown in \"Couldn't update: {error}\", so without a period",
+                values: { error: error.as_str() },
+            ),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -542,8 +701,10 @@ pub enum Stage {
 }
 
 impl Ui {
+    /// Starts in English. [`Ui::follow_language`] applies the language setting
     pub fn new(settings: Settings) -> Self {
         Self {
+            intl: i18n::for_language("en"),
             screen: Screen::Main,
             art: None,
             capture: Capture::default(),
@@ -561,6 +722,7 @@ impl Ui {
             settings,
             run_on_start_error: None,
             panel: None,
+            language_open: false,
             notice: None,
             log_level: LevelFilter::INFO,
             log_tail: Vec::new(),
@@ -598,6 +760,15 @@ impl Ui {
         change(&mut self.settings);
         if let Some(services) = &self.services {
             services.save_settings(&self.settings);
+        }
+    }
+
+    /// Switches to the language selected in the settings, or the system's if none is
+    pub fn follow_language(&mut self) {
+        self.intl = self.settings.language().map_or_else(i18n::for_system, i18n::for_language);
+        labels::translate(&self.intl);
+        if let Some(tray) = self.services.as_mut().and_then(|services| services.tray.as_mut()) {
+            tray.write_menu(&self.intl);
         }
     }
 
@@ -667,12 +838,9 @@ impl Ui {
         self.capture.error = None;
     }
 
-    pub fn capture_failed(&mut self, message: String, tx: &mut Tx) {
+    pub fn capture_failed(&mut self, cause: Arc<crate::capture::CaptureError>, tx: &mut Tx) {
         self.capture.traffic = false;
-        self.capture.error = Some(CaptureError {
-            message,
-            at: Instant::now(),
-        });
+        self.capture.error = Some(CaptureError { cause, at: Instant::now() });
         tx.wake_after(CAPTURE_ERROR_TTL);
     }
 
@@ -855,7 +1023,7 @@ impl Ui {
         };
         let name = self
             .warps_summary()
-            .map_or_else(String::new, |summary| summary.name(item_id).to_string());
+            .map_or_else(String::new, |summary| summary.name(item_id, &self.intl));
         let (pity5, pity4) = if rarity == 4 { (0, pity) } else { (pity, 0) };
         self.warps.editing = Some(Editing {
             pool,
@@ -880,10 +1048,7 @@ impl Ui {
             return;
         };
         let latest = stats.recent.first().and_then(|r| r.pull.row);
-        let (anchor, subject) = match latest {
-            Some(row) if !carried_in => (row, "Pity now".to_string()),
-            _ => (POOL_START, "Before the first pull".to_string()),
-        };
+        let anchor = latest.filter(|_| !carried_in).unwrap_or(POOL_START);
         let existing = match anchor {
             POOL_START => stats.carried_in.clone(),
             _ => stats.recent.first().and_then(|r| r.set_after.clone()),
@@ -903,7 +1068,7 @@ impl Ui {
             pool,
             anchor,
             place: Place::After,
-            subject,
+            subject: String::new(),
             rarity: 0,
             rate_up: pool.has_rate_up(),
             guarantee5: existing.as_ref().and_then(|c| c.guarantee5).or(shown.2),
@@ -1105,7 +1270,7 @@ impl Ui {
 
     /// What a command is doing, `None` once it's done. Only the command the busy state is for
     /// ends it or says what it's doing: one queued ahead of it ending doesn't
-    fn warp_busy(&mut self, job: crate::warps::service::Job, what: Option<String>) {
+    fn warp_busy(&mut self, job: crate::warps::service::Job, what: Option<Progress>) {
         if self.warps.busy_job.is_none_or(|current| current == job) {
             self.warps.busy_job = what.is_some().then_some(job);
             self.warps.busy = what;
@@ -1113,8 +1278,8 @@ impl Ui {
     }
 
     /// Shows `what` as busy until the command it's for says it's done
-    fn warp_command_busy(&mut self, command: WarpCommand, what: &str) {
-        self.warps.busy = Some(what.into());
+    fn warp_command_busy(&mut self, command: WarpCommand, what: Progress) {
+        self.warps.busy = Some(what);
         self.warps.busy_job = self.warp_command(command);
     }
 
@@ -1151,7 +1316,10 @@ impl Ui {
             // What was imported is shown, whichever account was before
             WarpUpdate::Imported(uid) => self.view_warps_of(uid),
             WarpUpdate::Busy { job, what } => self.warp_busy(job, what),
-            WarpUpdate::Notice(notice) => self.notify(notice.title().to_string(), notice.detail(), notice.tone().is_error(), None, tx),
+            WarpUpdate::Notice(notice) => {
+                let (title, detail) = (notice.title(&self.intl), notice.detail(&self.intl));
+                self.notify(title, detail, notice.tone().is_error(), None, tx);
+            }
             WarpUpdate::ChooseProfile { path, uid, profiles } => {
                 self.warps.choose = Some(ProfilePick { path, uid, profiles });
                 // The pick is on the warp screen's import and export page, under where backups are imported
@@ -1163,12 +1331,12 @@ impl Ui {
 
     pub fn sync_warps(&mut self) {
         if let Some(uid) = self.warps_uid() {
-            self.warp_command_busy(WarpCommand::Sync(uid), "Syncing…");
+            self.warp_command_busy(WarpCommand::Sync(uid), Progress::Syncing);
         }
     }
 
     pub fn find_cached_key(&mut self) {
-        self.warp_command_busy(WarpCommand::FindCachedKey, "Looking in the game's cache…");
+        self.warp_command_busy(WarpCommand::FindCachedKey, Progress::FindingKey);
     }
 
     pub fn use_history_link(&mut self) {
@@ -1177,17 +1345,29 @@ impl Ui {
             return;
         }
         self.warps.link_edit.replace_text("");
-        self.warp_command_busy(WarpCommand::UseLink(link), "Checking the link…");
+        self.warp_command_busy(WarpCommand::UseLink(link), Progress::CheckingLink);
     }
 
     /// Asks for a Star Rail Station backup, then imports it into the account typed in to import into
     pub fn import_srs(&mut self, tx: &mut Tx) {
+        let title = format_message!(
+            &self.intl,
+            id: "dialog.import-srs",
+            default_message: "Import a Star Rail Station backup",
+            description: "Title of the system's dialog for opening a file. Star Rail Station is a website that keeps warp histories, and the backup is a file saved from it",
+        );
+        let files = format_message!(
+            &self.intl,
+            id: "dialog.files.srs",
+            default_message: "Star Rail Station backups",
+            description: "A file type, in the list of file types of the system's dialog for opening a file. Star Rail Station is a website that keeps warp histories",
+        );
         let options = |_| {
             FileDialogOptions {
-                title: "Import a Star Rail Station backup".into(),
+                title,
                 ..Default::default()
             }
-            .filter("Star Rail Station backups", &["dat"])
+            .filter(files, &["dat"])
         };
         self.warp_file(tx, Dialog::Open, options, |s, path, uid| {
             s.warps.choose = None;
@@ -1197,9 +1377,16 @@ impl Ui {
 
     /// Asks where to save the warp history of the account the tracker shows, as CSV, then writes it
     pub fn export_warps_csv(&mut self, tx: &mut Tx) {
+        let title = format_message!(
+            &self.intl,
+            id: "dialog.export-warps",
+            default_message: "Export the warp history",
+            description: "Title of the system's dialog for saving a CSV file with every warp the account made",
+        );
+        let files = csv_files(&self.intl);
         let options = |uid| {
             FileDialogOptions {
-                title: "Export the warp history".into(),
+                title,
                 file_name: Some(
                     jiff::ZonedDateTime::now()
                         .strftime(&format!("warps-{uid}-%Y-%m-%d.csv"))
@@ -1207,7 +1394,7 @@ impl Ui {
                 ),
                 ..Default::default()
             }
-            .filter("CSV files", &["csv"])
+            .filter(files, &["csv"])
         };
         self.warp_file(tx, Dialog::Save, options, |s, path, uid| {
             s.warp_command(WarpCommand::ExportCsv { path, uid });
@@ -1217,12 +1404,19 @@ impl Ui {
     /// Asks for a CSV of warps, as the export writes them, then imports it into the account typed
     /// in to import into
     pub fn import_warps_csv(&mut self, tx: &mut Tx) {
+        let title = format_message!(
+            &self.intl,
+            id: "dialog.import-warps",
+            default_message: "Import a warp history",
+            description: "Title of the system's dialog for opening a CSV file with a list of warps",
+        );
+        let files = csv_files(&self.intl);
         let options = |_| {
             FileDialogOptions {
-                title: "Import a warp history".into(),
+                title,
                 ..Default::default()
             }
-            .filter("CSV files", &["csv"])
+            .filter(files, &["csv"])
         };
         self.warp_file(tx, Dialog::Open, options, |s, path, uid| {
             s.warp_command(WarpCommand::ImportCsv { path, uid });
@@ -1286,16 +1480,12 @@ impl Ui {
     }
 
     pub fn sync_failed(&mut self, error: ServerError) {
-        let error = match error {
-            ServerError::PortInUse(port) => format!("Port {port} is in use. Close other copies or choose another port."),
-            ServerError::Other(error) => error,
-        };
         // A server that was already running keeps running on its old port
         if !matches!(self.sync, LiveSync::Running { .. }) {
             self.sync = LiveSync::Failed(error.clone());
         }
         if self.port.pending.take().is_some() || matches!(self.sync, LiveSync::Failed(_)) {
-            self.port.error = Some(error);
+            self.port.error = Some(PortError::Server(error));
         }
     }
 
@@ -1309,7 +1499,7 @@ impl Ui {
     pub fn apply_port(&mut self) {
         let text = self.port.edit.text.trim();
         let Ok(port) = text.parse::<u16>() else {
-            self.port.error = Some(format!("\"{text}\" isn't a port, use a number from 0 to 65535"));
+            self.port.error = Some(PortError::NotAPort(text.to_string()));
             return;
         };
         if matches!(self.sync, LiveSync::Running { port: running, .. } if running == port) {
@@ -1337,7 +1527,7 @@ impl Ui {
         self.update = match result {
             Ok(Some(version)) => Update::Available { version },
             Ok(None) => Update::UpToDate,
-            Err(error) => Update::Failed(error),
+            Err(error) => Update::Failed(UpdateError::Other(error)),
         };
         if matches!(self.update, Update::Available { .. }) && self.settings.always_update {
             self.install_update();
@@ -1367,7 +1557,7 @@ impl Ui {
 
     /// The update didn't install, so this version carries on
     #[cfg_attr(not(windows), allow(dead_code))]
-    pub fn update_failed(&mut self, error: String) {
+    pub fn update_failed(&mut self, error: UpdateError) {
         self.update = Update::Failed(error);
         self.reopen_sync();
     }
@@ -1395,7 +1585,7 @@ impl Ui {
         let Stage::Ready { uid, .. } = self.stage() else {
             return;
         };
-        tx.save_file(services::export_dialog(), move |s: &mut Ui, result, tx| {
+        tx.save_file(services::export_dialog(&self.intl), move |s: &mut Ui, result, tx| {
             if let Some(path) = s.dialog_path(result, tx)
                 && let Some(services) = &s.services
             {
@@ -1405,7 +1595,7 @@ impl Ui {
     }
 
     pub fn open_capture_file(&mut self, tx: &mut Tx) {
-        tx.open_file(services::capture_file_dialog(), |s: &mut Ui, result, tx| {
+        tx.open_file(services::capture_file_dialog(&self.intl), |s: &mut Ui, result, tx| {
             if let Some(path) = s.dialog_path(result, tx)
                 && let Some(services) = &s.services
             {
@@ -1419,11 +1609,22 @@ impl Ui {
     pub fn capture_file_read(&mut self, export: Option<Box<Export>>, tx: &mut Tx) {
         self.reading_file = false;
         let Some(export) = export else {
-            let detail = "No complete login found. Start capturing before logging in.";
-            self.notify_error("No account found in that file", detail, tx);
+            let title = format_message!(
+                &self.intl,
+                id: "file.no-account.title",
+                default_message: "No account found in that file",
+                description: "Title of a notification, after the user opened a capture file, a recording of network traffic. The account is a game account",
+            );
+            let detail = format_message!(
+                &self.intl,
+                id: "file.no-account.detail",
+                default_message: "No complete login found. Start capturing before logging in.",
+                description: "Under \"No account found in that file\" in a notification. The file is a recording of network traffic, and has to include the whole login to the game. \"Capturing\" is recording the traffic",
+            );
+            self.notify_error(title, detail, tx);
             return;
         };
-        tx.save_file(services::export_dialog(), move |s: &mut Ui, result, tx| {
+        tx.save_file(services::export_dialog(&self.intl), move |s: &mut Ui, result, tx| {
             if let Some(path) = s.dialog_path(result, tx)
                 && let Some(services) = &s.services
             {
@@ -1434,7 +1635,12 @@ impl Ui {
 
     pub fn save_logs(&mut self, tx: &mut Tx) {
         let options = FileDialogOptions {
-            title: "Save logs".into(),
+            title: format_message!(
+                &self.intl,
+                id: "dialog.save-logs",
+                default_message: "Save logs",
+                description: "Title of the system's dialog for saving a file. \"Save\" is an instruction",
+            ),
             file_name: Some("reliquary-archiver-log.txt".into()),
             ..Default::default()
         };
@@ -1452,7 +1658,13 @@ impl Ui {
         match result {
             Ok(path) => path,
             Err(e) => {
-                self.notify_error("Couldn't show the file dialog", e.to_string(), tx);
+                let title = format_message!(
+                    &self.intl,
+                    id: "dialog.failed.title",
+                    default_message: "Couldn't show the file dialog",
+                    description: "Title of a notification. The system's dialog for opening or saving a file didn't appear, and the error from the system is under this",
+                );
+                self.notify_error(title, e.to_string(), tx);
                 None
             }
         }
@@ -1467,10 +1679,7 @@ impl Ui {
                 self.run_on_start_error = None;
                 self.settings_mut(|s| s.run_on_start = enabled);
             }
-            Err(e) => {
-                tracing::warn!(%e, "failed to change run on startup");
-                self.run_on_start_error = Some(e);
-            }
+            Err(e) => self.run_on_start_error = Some(e),
         }
     }
 
@@ -1478,10 +1687,23 @@ impl Ui {
 
     pub fn choose_background(&mut self, tx: &mut Tx) {
         let options = FileDialogOptions {
-            title: "Choose a background image".into(),
+            title: format_message!(
+                &self.intl,
+                id: "dialog.background",
+                default_message: "Choose a background image",
+                description: "Title of the system's dialog for opening a file. The image is shown behind the window's content",
+            ),
             ..Default::default()
         }
-        .filter("Images", &BACKGROUND_EXTENSIONS);
+        .filter(
+            format_message!(
+                &self.intl,
+                id: "dialog.files.images",
+                default_message: "Images",
+                description: "A file type, in the list of file types of the system's dialog for opening a file",
+            ),
+            &BACKGROUND_EXTENSIONS,
+        );
         tx.open_file(options, |s: &mut Ui, result, tx| {
             if let Some(path) = s.dialog_path(result, tx) {
                 s.settings_mut(|settings| settings.background_image = path.to_string_lossy().into_owned());
@@ -1801,17 +2023,21 @@ mod tests {
     #[test]
     fn only_the_command_the_busy_state_is_for_ends_it() {
         let mut s = ui();
-        s.warps.busy = Some("Syncing…".into());
+        s.warps.busy = Some(Progress::Syncing);
         s.warps.busy_job = Some(5);
         // A command queued ahead of it finishing
         s.warp_busy(4, None);
-        assert_eq!(s.warps.busy.as_deref(), Some("Syncing…"));
-        s.warp_busy(5, Some("Syncing Character warps… 20".into()));
-        assert_eq!(s.warps.busy.as_deref(), Some("Syncing Character warps… 20"));
+        assert_eq!(s.warps.busy, Some(Progress::Syncing));
+        let further = Progress::SyncingPool {
+            pool: Pool::Character,
+            pulls: 20,
+        };
+        s.warp_busy(5, Some(further));
+        assert_eq!(s.warps.busy, Some(further));
         s.warp_busy(5, None);
-        assert_eq!((s.warps.busy.as_deref(), s.warps.busy_job), (None, None));
+        assert_eq!((s.warps.busy, s.warps.busy_job), (None, None));
         // With nothing shown, any command can say what it's doing
-        s.warp_busy(6, Some("Reading the backup…".into()));
+        s.warp_busy(6, Some(Progress::ReadingBackup));
         assert_eq!(s.warps.busy_job, Some(6));
     }
 
@@ -2040,8 +2266,9 @@ mod tests {
         ui.apply_port();
         ui.sync_failed(ServerError::PortInUse(80));
         assert_eq!(ui.sync, LiveSync::Running { port: 23313, clients: 0 });
+        let error = ui.port.error.as_ref().map(|error| error.message(i18n::english()));
         assert_eq!(
-            ui.port.error.as_deref(),
+            error.as_deref(),
             Some("Port 80 is in use. Close other copies or choose another port.")
         );
         assert_eq!(ui.settings.ws_port, 23313);
@@ -2051,10 +2278,9 @@ mod tests {
     fn a_server_that_never_started_reports_why() {
         let mut ui = ui();
         ui.sync_failed(ServerError::PortInUse(23313));
-        let expected = "Port 23313 is in use. Close other copies or choose another port.";
-        assert_eq!(ui.sync, LiveSync::Failed(expected.into()));
+        assert_eq!(ui.sync, LiveSync::Failed(ServerError::PortInUse(23313)));
         ui.sync_failed(ServerError::Other("permission denied".into()));
-        assert_eq!(ui.sync, LiveSync::Failed("permission denied".into()));
+        assert_eq!(ui.sync, LiveSync::Failed(ServerError::Other("permission denied".into())));
     }
 
     #[test]
@@ -2155,7 +2381,7 @@ mod tests {
         let mut ui = ui();
         let now = Instant::now();
         ui.capture.error = Some(CaptureError {
-            message: "no npcap".into(),
+            cause: Arc::new(crate::capture::CaptureError::Device("no npcap".into())),
             at: now,
         });
         assert!(!ui.expire(now));

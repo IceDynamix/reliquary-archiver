@@ -55,6 +55,7 @@ CREATE TABLE accounts (
     request_counter INTEGER,
     -- Unix seconds
     last_sync       INTEGER,
+    -- Unused. v0.21.0 kept the last sync error here, and still reads it
     last_error      TEXT
 );
 
@@ -150,7 +151,6 @@ pub struct StoredKey {
 pub struct AccountState {
     pub request_counter: Option<u32>,
     pub last_sync: Option<Timestamp>,
-    pub last_error: Option<String>,
 }
 
 /// What a merge did
@@ -586,26 +586,20 @@ impl Store {
     pub fn account(&self, uid: u32) -> rusqlite::Result<AccountState> {
         Ok(self
             .conn
-            .query_row(
-                "SELECT request_counter, last_sync, last_error FROM accounts WHERE uid = ?1",
-                [uid],
-                |row| {
-                    Ok(AccountState {
-                        request_counter: row.get(0)?,
-                        last_sync: row.get::<_, Option<i64>>(1)?.map(from_second),
-                        last_error: row.get(2)?,
-                    })
-                },
-            )
+            .query_row("SELECT request_counter, last_sync FROM accounts WHERE uid = ?1", [uid], |row| {
+                Ok(AccountState {
+                    request_counter: row.get(0)?,
+                    last_sync: row.get::<_, Option<i64>>(1)?.map(from_second),
+                })
+            })
             .optional()?
             .unwrap_or_default())
     }
 
-    pub fn set_synced(&self, uid: u32, at: Timestamp, error: Option<&str>) -> rusqlite::Result<()> {
+    pub fn set_synced(&self, uid: u32, at: Timestamp) -> rusqlite::Result<()> {
         self.conn.execute(
-            "INSERT INTO accounts (uid, last_sync, last_error) VALUES (?1, ?2, ?3)
-             ON CONFLICT (uid) DO UPDATE SET last_sync = COALESCE(?2, last_sync), last_error = ?3",
-            params![uid, error.is_none().then_some(at.as_second()), error],
+            "INSERT INTO accounts (uid, last_sync) VALUES (?1, ?2) ON CONFLICT (uid) DO UPDATE SET last_sync = ?2",
+            params![uid, at.as_second()],
         )?;
         Ok(())
     }

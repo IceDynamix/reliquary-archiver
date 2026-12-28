@@ -1,2 +1,5 @@
 # Written by locales/names.py
 src/export/TextMapEN.json linguist-generated
+locales/names/*.json linguist-generated
+# Written by the tests in src/i18n/tests.rs
+locales/en.json linguist-generated

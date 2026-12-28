@@ -11,6 +11,8 @@ use serde_with::{DisplayFromStr, serde_as};
 use tracing::{debug, info};
 
 use super::{Pool, Pull, Sources};
+#[cfg(feature = "gui")]
+use crate::i18n::{Intl, format_message};
 
 /// What a request to the history needs besides the pool and page
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,15 +61,52 @@ pub enum ApiError {
     Other(i64, String),
 }
 
-impl std::fmt::Display for ApiError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+#[cfg(feature = "gui")]
+impl ApiError {
+    /// The error in `intl`'s language. Details from the server or the system aren't translated. Logs
+    /// use `Debug` instead
+    pub fn message(&self, intl: &Intl) -> String {
         match self {
-            ApiError::Expired => write!(f, "the authkey has expired"),
-            ApiError::Rejected(message) => write!(f, "the authkey was refused ({message})"),
-            ApiError::Throttled => write!(f, "the server asks to slow down"),
-            ApiError::Network(message) => write!(f, "couldn't reach the server: {message}"),
-            ApiError::Malformed(message) => write!(f, "the server's answer didn't make sense: {message}"),
-            ApiError::Other(code, message) => write!(f, "the server said {message} ({code})"),
+            ApiError::Expired => format_message!(
+                intl,
+                id: "warps.api.expired",
+                default_message: "The authkey has expired",
+                description: "Why fetching warps failed. The authkey is what lets the app read the game's warp history, and works for about 24 hours. Also shown in \"{error}. What synced so far is saved…\", so without a period",
+            ),
+            ApiError::Rejected(message) => format_message!(
+                intl,
+                id: "warps.api.rejected",
+                default_message: "The authkey was refused ({message})",
+                description: "Why fetching warps failed. The authkey is what lets the app read the game's warp history. The message is text from the game's server. Also shown in \"{error}. What synced so far is saved…\", so without a period",
+                values: { message: message.as_str() },
+            ),
+            ApiError::Throttled => format_message!(
+                intl,
+                id: "warps.api.throttled",
+                default_message: "The server asks to slow down",
+                description: "Why fetching warps failed: the game's server says the app sent too many requests. Also shown in \"{error}. What synced so far is saved…\", so without a period",
+            ),
+            ApiError::Network(message) => format_message!(
+                intl,
+                id: "warps.api.network",
+                default_message: "Couldn't reach the server: {message}",
+                description: "Why fetching warps failed. The server is the game's, and the message is an error in English. Also shown in \"{error}. What synced so far is saved…\", so without a period",
+                values: { message: message.as_str() },
+            ),
+            ApiError::Malformed(message) => format_message!(
+                intl,
+                id: "warps.api.malformed",
+                default_message: "The server's answer didn't make sense: {message}",
+                description: "Why fetching warps failed: the game's server sent something the app can't read. The message is an error in English. Also shown in \"{error}. What synced so far is saved…\", so without a period",
+                values: { message: message.as_str() },
+            ),
+            ApiError::Other(code, message) => format_message!(
+                intl,
+                id: "warps.api.other",
+                default_message: "The server said {message} ({code})",
+                description: "Why fetching warps failed. The message is text from the game's server, and the code is its error number: The server said system busy (-1). Also shown in \"{error}. What synced so far is saved…\", so without a period",
+                values: { message: message.as_str(), code: *code },
+            ),
         }
     }
 }

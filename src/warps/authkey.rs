@@ -35,14 +35,22 @@ pub fn from_url(url: &str) -> Option<HistoryKey> {
     Some(HistoryKey::for_region(mainland, authkey))
 }
 
+/// Why the game's cache has no authkey
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoKey {
+    /// The game's log doesn't say where it's installed
+    NotInstalled,
+    /// The game has no browser cache
+    NoPages,
+    /// The cache has no warp history link
+    NoHistory,
+}
+
 /// The warp history link the game's browser opened last, from its cache. The game writes where
 /// it's installed into its log, and keeps one cache folder per version of its browser
-pub fn from_game_cache() -> Result<HistoryKey, String> {
-    let data_dir = game_data_dirs()
-        .into_iter()
-        .next()
-        .ok_or("Couldn't find where the game is installed. Start it once, then try again.")?;
-    let caches = std::fs::read_dir(data_dir.join("webCaches")).map_err(|_| "The game hasn't opened any web pages yet.".to_string())?;
+pub fn from_game_cache() -> Result<HistoryKey, NoKey> {
+    let data_dir = game_data_dirs().into_iter().next().ok_or(NoKey::NotInstalled)?;
+    let caches = std::fs::read_dir(data_dir.join("webCaches")).map_err(|_| NoKey::NoPages)?;
     let mut cache_files: Vec<(std::time::SystemTime, PathBuf)> = caches
         .flatten()
         .map(|entry| entry.path().join("Cache").join("Cache_Data").join("data_2"))
@@ -55,7 +63,7 @@ pub fn from_game_cache() -> Result<HistoryKey, String> {
             return Ok(key);
         }
     }
-    Err("The game hasn't opened its warp history lately. Open Warp → View Details in the game, then try again.".into())
+    Err(NoKey::NoHistory)
 }
 
 /// The last link to the warp history in a cache file

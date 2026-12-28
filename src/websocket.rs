@@ -19,7 +19,7 @@ use tracing::{error, info, warn};
 use crate::accounts::{Captured, MultiAccountManager};
 
 /// Why the server could not start
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ServerError {
     /// Something else listens on the port. Only the GUI reads it, the CLI knows its one port
     #[cfg_attr(not(feature = "gui"), allow(dead_code))]

@@ -87,16 +87,29 @@ pub struct CsvImport {
     pub rate_ups: RateUps,
 }
 
+/// Why a CSV isn't a warp history
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CsvError {
+    Empty,
+    MissingColumns(Vec<&'static str>),
+    /// The column has no usable value in this row. Rows are numbered as in a spreadsheet
+    BadField {
+        row: usize,
+        column: &'static str,
+    },
+}
+
 /// The pulls in a CSV. `rarity` gives an item's rarity when the file has no `rarity` column, or
 /// an empty one. Fails on the first row it can't read, naming it
-pub fn read(text: &str, rarity: impl Fn(u32) -> Option<u8>) -> Result<CsvImport, String> {
+pub fn read(text: &str, rarity: impl Fn(u32) -> Option<u8>) -> Result<CsvImport, CsvError> {
     let mut rows = rows(text.trim_start_matches('\u{feff}'));
-    let header = rows.next().ok_or("the file is empty")?;
+    let header = rows.next().ok_or(CsvError::Empty)?;
     let column = |name: &str| header.iter().position(|h| h.trim().eq_ignore_ascii_case(name));
     let required = ["id", "gacha_type", "gacha_id", "item_id", "time"];
     let [Some(id), Some(gacha_type), Some(gacha_id), Some(item_id), Some(time)] = required.map(column) else {
-        let missing: Vec<&str> = required.into_iter().filter(|name| column(name).is_none()).collect();
-        return Err(format!("it has no {} column", missing.join(", ")));
+        return Err(CsvError::MissingColumns(
+            required.into_iter().filter(|name| column(name).is_none()).collect(),
+        ));
     };
     let (rarity_at, request_no, batch_index) = (column("rarity"), column("request_no"), column("batch_index"));
     let result = column("result");
@@ -110,7 +123,7 @@ pub fn read(text: &str, rarity: impl Fn(u32) -> Option<u8>) -> Result<CsvImport,
         }
         let opt_field = |i: Option<usize>| i.and_then(|i| row.get(i)).map(|f| f.trim()).filter(|f| !f.is_empty());
         let field = |i: usize| opt_field(Some(i));
-        let bad = |what: &str| format!("row {line} has no usable {what}");
+        let bad = |column: &'static str| CsvError::BadField { row: line, column };
         let Some(id) = field(id) else {
             read.without_id += 1;
             continue;
@@ -301,9 +314,15 @@ mod tests {
     fn a_file_without_the_columns_or_with_a_bad_row_says_which() {
         assert_eq!(
             read("id,name\n1,x\n", |_| None),
-            Err("it has no gacha_type, gacha_id, item_id, time column".into())
+            Err(CsvError::MissingColumns(vec!["gacha_type", "gacha_id", "item_id", "time"]))
         );
         let bad = "id,gacha_type,gacha_id,item_id,time,rarity\n1,11,2142,1006,0,5\n2,99,2142,1006,0,5\n";
-        assert_eq!(read(bad, |_| None), Err("row 3 has no usable gacha_type".into()));
+        assert_eq!(
+            read(bad, |_| None),
+            Err(CsvError::BadField {
+                row: 3,
+                column: "gacha_type"
+            })
+        );
     }
 }
