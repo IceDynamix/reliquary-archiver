@@ -29,6 +29,12 @@ lz-str = { optional = true, version = "0.2.1" }
 # default aws-lc
 reqwest = { optional = true, version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "query"] }
 rustls = { optional = true, version = "0.23", default-features = false, features = ["ring", "std"] }
+# Text in other languages: messages, and how each language writes numbers and lists
+formatjs_intl = "2.2.4"
+icu = "2.1"
+# Makes the accented English that debug builds have, and checks the files in `locales`. The version formatjs_intl uses
+formatjs_icu_messageformat_parser = "2.0.2"
+sys-locale = "0.3.2"
 # Read warp history links, and find them in the game's web cache
 url = { optional = true, version = "2.5" }
 regex = { optional = true, version = "1.11" }
@@ -306,6 +312,11 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.jxl-vardct]
 opt-level = 3
+
+[dev-dependencies]
+# Collect the messages in the source, to check the files in `locales` against
+proc-macro2 = { version = "1", features = ["span-locations"] }
+syn = "2"
 
 [features]
 default = ["pcap", "stream", "warps"]

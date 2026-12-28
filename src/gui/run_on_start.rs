@@ -6,6 +6,8 @@ use std::fmt;
 
 use windows_registry::{CURRENT_USER, HSTRING, Key, Type};
 
+use crate::i18n::{self, Intl, format_message};
+
 /// What went wrong reading or changing the `Run` key
 #[derive(Debug)]
 pub enum RegistryError {
@@ -19,14 +21,42 @@ pub enum RegistryError {
     Remove(windows::core::Error),
 }
 
+impl RegistryError {
+    /// What the settings say about it. Windows words the part after the colon
+    pub fn words(&self, intl: &Intl) -> String {
+        match self {
+            Self::OpenKey(e) => format_message!(
+                intl,
+                id: "settings.run-on-start.error.open",
+                default_message: "Couldn't open the startup programs list: {error}",
+                values: { error: e.to_string() },
+            ),
+            Self::ExePath(e) => format_message!(
+                intl,
+                id: "settings.run-on-start.error.exe-path",
+                default_message: "Couldn't find where the app is: {error}",
+                values: { error: e.to_string() },
+            ),
+            Self::Add(e) => format_message!(
+                intl,
+                id: "settings.run-on-start.error.add",
+                default_message: "Couldn't add the app to the startup programs: {error}",
+                values: { error: e.to_string() },
+            ),
+            Self::Remove(e) => format_message!(
+                intl,
+                id: "settings.run-on-start.error.remove",
+                default_message: "Couldn't remove the app from the startup programs: {error}",
+                values: { error: e.to_string() },
+            ),
+        }
+    }
+}
+
+/// For the log, in English
 impl fmt::Display for RegistryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::OpenKey(e) => write!(f, "Couldn't open the startup programs list: {e}"),
-            Self::ExePath(e) => write!(f, "Couldn't find where the app is: {e}"),
-            Self::Add(e) => write!(f, "Couldn't add the app to the startup programs: {e}"),
-            Self::Remove(e) => write!(f, "Couldn't remove the app from the startup programs: {e}"),
-        }
+        f.write_str(&self.words(i18n::english()))
     }
 }
 

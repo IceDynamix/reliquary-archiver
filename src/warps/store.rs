@@ -15,7 +15,7 @@ use reliquary_archiver::export::gacha::Banner;
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
-use super::api::HistoryKey;
+use super::api::{ApiError, HistoryKey};
 use super::reconcile::{self, LiveRow};
 use super::stats::{Correction, Corrections, Featured, Outcome, POOL_START, Place, RateUps};
 use super::{Pool, Pull, Sources, from_second};
@@ -150,7 +150,7 @@ pub struct StoredKey {
 pub struct AccountState {
     pub request_counter: Option<u32>,
     pub last_sync: Option<Timestamp>,
-    pub last_error: Option<String>,
+    pub last_error: Option<ApiError>,
 }
 
 /// What a merge did
@@ -594,7 +594,10 @@ impl Store {
                     Ok(AccountState {
                         request_counter: row.get(0)?,
                         last_sync: row.get::<_, Option<i64>>(1)?.map(from_second),
-                        last_error: row.get(2)?,
+                        // Earlier versions kept the error's words, which the next sync replaces
+                        last_error: row
+                            .get::<_, Option<String>>(2)?
+                            .and_then(|error| serde_json::from_str(&error).ok()),
                     })
                 },
             )
@@ -602,7 +605,8 @@ impl Store {
             .unwrap_or_default())
     }
 
-    pub fn set_synced(&self, uid: u32, at: Timestamp, error: Option<&str>) -> rusqlite::Result<()> {
+    pub fn set_synced(&self, uid: u32, at: Timestamp, error: Option<&ApiError>) -> rusqlite::Result<()> {
+        let error = error.map(|error| serde_json::to_string(error).expect("it's plain data"));
         self.conn.execute(
             "INSERT INTO accounts (uid, last_sync, last_error) VALUES (?1, ?2, ?3)
              ON CONFLICT (uid) DO UPDATE SET last_sync = COALESCE(?2, last_sync), last_error = ?3",

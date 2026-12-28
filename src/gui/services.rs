@@ -16,6 +16,7 @@ use tracing::{error, info, warn};
 
 use super::settings::{Settings, SettingsFile};
 use super::state::Ui;
+use crate::i18n::{Intl, format_message};
 use crate::accounts::MultiAccountManager;
 use crate::capture::{Replay, Tap};
 use crate::warps::service::{Command as WarpCommand, WarpService};
@@ -53,9 +54,9 @@ pub struct Start {
 }
 
 /// The Save dialog for an export
-pub fn export_dialog() -> FileDialogOptions {
+pub fn export_dialog(intl: &Intl) -> FileDialogOptions {
     FileDialogOptions {
-        title: "Save export".into(),
+        title: format_message!(intl, id: "dialog.save-export", default_message: "Save export"),
         file_name: Some(
             jiff::ZonedDateTime::now()
                 .strftime("archive_output-%Y-%m-%dT%H-%M-%S.json")
@@ -63,16 +64,19 @@ pub fn export_dialog() -> FileDialogOptions {
         ),
         ..Default::default()
     }
-    .filter("JSON files", &["json"])
+    .filter(format_message!(intl, id: "dialog.files.json", default_message: "JSON files"), &["json"])
 }
 
 /// The Open dialog for a capture file
-pub fn capture_file_dialog() -> FileDialogOptions {
+pub fn capture_file_dialog(intl: &Intl) -> FileDialogOptions {
     FileDialogOptions {
-        title: "Open capture file".into(),
+        title: format_message!(intl, id: "dialog.open-capture", default_message: "Open capture file"),
         ..Default::default()
     }
-    .filter("Packet captures", &Replay::file_extensions())
+    .filter(
+        format_message!(intl, id: "dialog.files.captures", default_message: "Packet captures"),
+        &Replay::file_extensions(),
+    )
 }
 
 impl Services {
@@ -155,7 +159,15 @@ impl Services {
             let export = manager.lock().await.account_exporter(uid).and_then(|exporter| exporter.export());
             match export {
                 Some(export) => write_export(app, export, path).await,
-                None => app.update(|s, tx| s.notify_error("Couldn't export", "The account's data isn't complete yet", tx)),
+                None => app.update(|s, tx| {
+                    let title = format_message!(&s.intl, id: "export.incomplete.title", default_message: "Couldn't export");
+                    let detail = format_message!(
+                        &s.intl,
+                        id: "export.incomplete.detail",
+                        default_message: "The account's data isn't complete yet",
+                    );
+                    s.notify_error(title, detail, tx)
+                }),
             }
         });
     }
@@ -172,11 +184,14 @@ impl Services {
             let name = file_name(&path);
             app.update(move |s, tx| {
                 s.reading_file = false;
-                s.notify_error(
-                    "Can't read that file",
-                    format!("{name} isn't a capture file this version can read"),
-                    tx,
+                let title = format_message!(&s.intl, id: "file.unsupported.title", default_message: "Can't read that file");
+                let detail = format_message!(
+                    &s.intl,
+                    id: "file.unsupported.detail",
+                    default_message: "{name} isn't a capture file this version can read",
+                    values: { name: name.as_str() },
                 );
+                s.notify_error(title, detail, tx);
             });
             return;
         };
@@ -192,8 +207,14 @@ impl Services {
             let text = crate::logging::lines().join("\n");
             let result = std::fs::write(&path, text);
             app.update(move |s, tx| match result {
-                Ok(()) => s.notify_saved("Saved logs", path, tx),
-                Err(e) => s.notify_error("Couldn't save logs", e.to_string(), tx),
+                Ok(()) => {
+                    let title = format_message!(&s.intl, id: "logs.saved.title", default_message: "Saved logs");
+                    s.notify_saved(title, path, tx)
+                }
+                Err(e) => {
+                    let title = format_message!(&s.intl, id: "logs.save-failed.title", default_message: "Couldn't save logs");
+                    s.notify_error(title, e.to_string(), tx)
+                }
             });
         });
     }
@@ -229,22 +250,30 @@ impl Services {
                         app.update(|_, tx| tx.relaunch());
                         return;
                     }
-                    Ok(false) => "The update reported no changes".to_string(),
-                    Err(e) => e.to_string(),
+                    Ok(false) => None,
+                    Err(e) => Some(e.to_string()),
                 };
-                error!(%error, "failed to update");
-                app.update(move |s, _| s.update_failed(error));
+                error!(error = error.as_deref().unwrap_or("the update reported no changes"), "failed to update");
+                app.update(move |s, _| {
+                    let error = error.unwrap_or_else(|| {
+                        format_message!(&s.intl, id: "update.no-changes", default_message: "The update reported no changes")
+                    });
+                    s.update_failed(error)
+                });
             });
         }
     }
 
     /// Adds or removes the app from the programs Windows starts on login
-    pub fn set_run_on_start(&self, enabled: bool) -> Result<(), String> {
+    pub fn set_run_on_start(&self, enabled: bool, intl: &Intl) -> Result<(), String> {
         #[cfg(windows)]
-        return super::run_on_start::set_run_on_start(enabled).map_err(|e| e.to_string());
+        return super::run_on_start::set_run_on_start(enabled).map_err(|e| {
+            warn!(%e, "failed to change run on startup");
+            e.words(intl)
+        });
         #[cfg(not(windows))]
         {
-            let _ = enabled;
+            let _ = (enabled, intl);
             Err("Only available on Windows".into())
         }
     }
@@ -291,7 +320,13 @@ async fn write_export(app: AppHandle<Ui>, export: Export, path: PathBuf) {
         Err(e) => error!(%e, "Failed to save export to {}", path.display()),
     }
     app.update(move |s, tx| match result {
-        Ok(()) => s.notify_saved("Export saved", path, tx),
-        Err(e) => s.notify_error("Couldn't save the export", e, tx),
+        Ok(()) => {
+            let title = format_message!(&s.intl, id: "export.saved.title", default_message: "Export saved");
+            s.notify_saved(title, path, tx)
+        }
+        Err(e) => {
+            let title = format_message!(&s.intl, id: "export.save-failed.title", default_message: "Couldn't save the export");
+            s.notify_error(title, e, tx)
+        }
     });
 }

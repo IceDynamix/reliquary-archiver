@@ -10,14 +10,15 @@
 use rune::{Color, Cx, El, Icon, SurfaceFit, Tx, col, el, row, text};
 use rune_kit::{IconButton, IconButtonVariant, PopupItem, PopupList, ScrollBar, ScrollBarStyle, TextInput};
 
-use super::{COUNT, GAP, View, figure, label, outcome_color, outcome_suffix, rise, scrolling};
+use super::{COUNT, GAP, View, figure, outcome_color, pity_words, rise, scrolling};
 use crate::gui::art::Art;
 use crate::gui::icons;
 use crate::gui::state::{PageScroll, Ui, WarpPage, leave_wheel};
 use crate::gui::theme::{self, Theme};
-use crate::gui::view::format::{ago, clock, grouped, local, percent, utc};
+use crate::gui::view::format::{ago, clock, local, percent, utc};
 use crate::gui::view::parts::{Pill, dot_sep, kicker, option_row, pill, rule, submit_on_enter, tab, ticket_on};
 use crate::gui::view::warps::five_keys;
+use crate::i18n::{self, Intl, format_message};
 use crate::warps::service::{NO_ACCOUNT, Summary};
 use crate::warps::stats::{Correction, Highlight, Outcome, POOL_START, Place};
 
@@ -68,18 +69,24 @@ pub(super) fn page(s: &Ui, view: &View, width: f32, room: f32, cx: &Cx<Ui>, t: &
         .w_full()
         .pb(PAGE_FOOT)
         .gap(HEADING_GAP)
-        .child(rise(heading(view, t), 0.0))
+        .child(rise(heading(view, &s.intl, t), 0.0))
         .child(rise(body, 0.08))
 }
 
 /// The UID imports go into: typed, or picked from the accounts known in the list under it
 fn import_uid_field(s: &Ui, t: &Theme, layer: &mut Vec<El>) -> El {
+    let intl = &s.intl;
     let accounts = s.warp_accounts();
     let open = s.warps.import_list.is_some() && !accounts.is_empty();
     let highlighted = s.warps.import_list.flatten().and_then(|i| accounts.get(i));
     let mut field = TextInput::new(&s.warps.import_uid)
-        .label("Import into UID")
-        .placeholder("UID")
+        .label(format_message!(intl, id: "history.import-uid", default_message: "Import into UID"))
+        .placeholder(format_message!(
+            intl,
+            id: "history.import-uid.placeholder",
+            default_message: "UID",
+            description: "An account's number in the game",
+        ))
         .auto_complete(rune::AutoComplete::List)
         .active_descendant(highlighted.map(|uid| format!("import-uid-list-option-{uid}")))
         .on_edit(|s: &mut Ui| &mut s.warps.import_uid)
@@ -96,7 +103,12 @@ fn import_uid_field(s: &Ui, t: &Theme, layer: &mut Vec<El>) -> El {
         field = field.trailing(
             IconButton::new(chevron)
                 .variant(IconButtonVariant::Ghost)
-                .label("Accounts")
+                .label(format_message!(
+                    intl,
+                    id: "history.import-uid.accounts-button",
+                    default_message: "Accounts",
+                    description: "Button that opens the list of known accounts, for screen readers",
+                ))
                 .on_press(|s: &mut Ui| s.toggle_import_list())
                 .build(&t.kit)
                 // Open, the button would take a pressed fill, the chevron already says so
@@ -113,7 +125,12 @@ fn import_uid_field(s: &Ui, t: &Theme, layer: &mut Vec<El>) -> El {
         let current = s.import_target();
         PopupList::new("import-uid-list", "import-uid")
             .side(rune::Side::Bottom)
-            .label("Accounts")
+            .label(format_message!(
+                intl,
+                id: "history.import-uid.accounts",
+                default_message: "Accounts",
+                description: "Names the list of known accounts, for screen readers",
+            ))
             .open(true)
             .width(IMPORT_UID_W)
             // The rows' text lines up with the field's
@@ -150,17 +167,31 @@ const LIST_ROW_PADDING_X: f32 = 8.0;
 /// backups, with what may be missing, and the pick of a backup's profile when one waits. It's the
 /// account's, the same whichever warp is picked
 pub(super) fn import_export_page(s: &Ui, view: &View, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
+    let intl = &s.intl;
+    let title = format_message!(intl, id: "history.sources.title", default_message: "Warp history");
+    let page = format_message!(
+        intl,
+        id: "history.sources.page",
+        default_message: "Import / Export",
+        description: "Names the page, after \"Warp history\"",
+    );
+    let to_history = format_message!(
+        intl,
+        id: "history.sources.to-history",
+        default_message: "History",
+        description: "Button to the page with the warp history",
+    );
     let heading = row()
         .gap(10.0)
         .w_full()
         .center_y()
-        .child(kicker("Warp history", view.accent))
+        .child(kicker(&title, view.accent))
         .child(dot_sep(t))
-        .child(kicker("Import / Export", t.muted))
+        .child(kicker(&page, t.muted))
         .child(el().grow(1.0))
         .child(page_link(
             "import-export-to-history",
-            "History",
+            &to_history,
             Some(&icons::LIST),
             WarpPage::History,
             t,
@@ -177,6 +208,14 @@ pub(super) fn import_export_page(s: &Ui, view: &View, cx: &Cx<Ui>, t: &Theme, la
 
 /// For an account with no warps kept yet: how the history fills in, and where from
 pub(super) fn empty(s: &Ui, summary: &Summary, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
+    let intl = &s.intl;
+    let title = format_message!(intl, id: "history.empty.title", default_message: "No warps yet");
+    let detail = format_message!(
+        intl,
+        id: "history.empty.detail",
+        default_message: "New warps are saved automatically. For the last 6 months, open Warp → View Details in the game. For older ones, import a Star Rail Station backup.",
+        description: "Warp and View Details are buttons in the game, use its own words for them. Star Rail Station is a website",
+    );
     col()
         .key("history-empty")
         .w_full()
@@ -185,15 +224,8 @@ pub(super) fn empty(s: &Ui, summary: &Summary, cx: &Cx<Ui>, t: &Theme, layer: &m
             col()
                 .w_full()
                 .gap(8.0)
-                .child(text("No warps yet").font(theme::HEADLINE).color(t.text))
-                .child(
-                    text(
-                        "New warps are saved automatically. For the last 6 months, open Warp → View Details in the game. For older ones, import a Star Rail Station backup.",
-                    )
-                    .font(theme::BODY)
-                    .color(t.muted)
-                    .wrap(),
-                ),
+                .child(text(title).font(theme::HEADLINE).color(t.text))
+                .child(text(detail).font(theme::BODY).color(t.muted).wrap()),
         )
         .child(import_export_card(s, summary, cx, t, layer))
 }
@@ -203,7 +235,7 @@ fn import_export_card(s: &Ui, summary: &Summary, cx: &Cx<Ui>, t: &Theme, layer: 
     // No tab: the page's heading already names it. The top pads out to match the bottom
     let mut card = ticket_on("history-import-export-card", &[], None, cx, t).w_full().pt(8.0);
     if let Some(pick) = &s.warps.choose {
-        card = card.child(profile_picker(pick, t).px(22.0).pt(12.0));
+        card = card.child(profile_picker(pick, &s.intl, t).px(22.0).pt(12.0));
     }
     card.child(import_export(s, summary, t, layer).px(22.0).pt(12.0).pb(20.0))
 }
@@ -216,23 +248,60 @@ fn card(key: &str, title: &str, tint: Color, cx: &Cx<Ui>, t: &Theme) -> El {
 }
 
 /// The warp's name, and its numbers in a row
-fn heading(view: &View, t: &Theme) -> El {
+fn heading(view: &View, intl: &Intl, t: &Theme) -> El {
     let stats = view.stats;
+    let warps = format_message!(
+        intl,
+        id: "history.figure.warps",
+        default_message: "{count, plural, one {warp} other {warps}}",
+        description: "Under the number itself, in big digits",
+        values: { count: stats.total as u64 },
+    );
+    let fives = format_message!(
+        intl,
+        id: "history.figure.fives",
+        default_message: "{count, plural, one {5-star} other {5-stars}}",
+        description: "Under the number of them, in big digits",
+        values: { count: stats.count5 as u64 },
+    );
+    let fours = format_message!(
+        intl,
+        id: "history.figure.fours",
+        default_message: "{count, plural, one {4-star} other {4-stars}}",
+        description: "Under the number of them, in big digits",
+        values: { count: stats.count4 as u64 },
+    );
     let mut figures = vec![
-        figure(grouped(stats.total), "warps", t),
-        figure(grouped(stats.count5), "5-stars", t),
-        figure(grouped(stats.count4), "4-stars", t),
+        figure(i18n::number(intl, stats.total), &warps, t),
+        figure(i18n::number(intl, stats.count5), &fives, t),
+        figure(i18n::number(intl, stats.count4), &fours, t),
     ];
     if let Some(avg) = stats.avg_pity5 {
-        figures.push(figure(format!("{avg:.1}"), "average 5-star pity", t));
+        let words = format_message!(
+            intl,
+            id: "history.figure.average",
+            default_message: "average 5-star pity",
+            description: "Under the number itself, in big digits",
+        );
+        figures.push(figure(i18n::tenths(intl, avg.into()), &words, t));
     }
     if stats.played5 > 0 {
-        figures.push(figure(
-            percent(stats.won5 as f64 / stats.played5 as f64),
-            &format!("won {} of {} 50/50s", stats.won5, stats.played5),
-            t,
-        ));
+        let words = format_message!(
+            intl,
+            id: "history.figure.won",
+            default_message: "won {won, number} of {played, plural, one {# 50/50} other {# 50/50s}}",
+            description: "Under the share won as a percentage, in big digits. A 50/50 is the even chance that a 5-star is the featured one",
+            values: { won: stats.won5 as u64, played: stats.played5 as u64 },
+        );
+        figures.push(figure(percent(intl, stats.won5 as f64 / stats.played5 as f64), &words, t));
     }
+    let title = view.pool.full_name(intl);
+    let page = format_message!(
+        intl,
+        id: "history.page",
+        default_message: "History",
+        description: "Names the page, after the warp's name",
+    );
     col()
         .key("history-heading")
         .w_full()
@@ -242,32 +311,52 @@ fn heading(view: &View, t: &Theme) -> El {
                 .w_full()
                 .gap(10.0)
                 .center_y()
-                .child(kicker(&format!("{} warp", label(view.pool)), view.accent))
+                .child(kicker(&title, view.accent))
                 .child(dot_sep(t))
-                .child(kicker("History", t.muted))
+                .child(kicker(&page, t.muted))
                 .child(el().grow(1.0))
-                .child(set_pity_link(view, t))
-                .child(import_export_link(t)),
+                .child(set_pity_link(view, intl, t))
+                .child(import_export_link(intl, t)),
         )
         .child(row().w_full().gap(30.0).flex_wrap().children(figures))
 }
 
 /// A button in the history's heading that sets the pity now, for when the history is missing pulls
-fn set_pity_link(view: &View, t: &Theme) -> El {
+fn set_pity_link(view: &View, intl: &Intl, t: &Theme) -> El {
     let pool = view.pool;
-    let mut link = pill("history-set-pity", "Set pity", Pill::Quiet);
+    let label = format_message!(
+        intl,
+        id: "history.set-pity",
+        default_message: "Set pity",
+        description: "Button that sets the current pity by hand",
+    );
+    let mut link = pill("history-set-pity", &label, Pill::Quiet);
     link = link.glyph(&icons::EDIT);
     link.enabled(view.summary.uid != NO_ACCOUNT)
         .build(t, move |s: &mut Ui, _| s.edit_counters(pool, false))
         .h(28.0)
         .my(-6.0)
-        .help("Set the pity and guarantee from now on, when the history is missing pulls")
+        .help(format_message!(
+            intl,
+            id: "history.set-pity.help",
+            default_message: "Set the pity and guarantee from now on, when the history is missing pulls",
+        ))
 }
 
 /// A button down to the import and export page from the history's heading. How complete the history is
 /// shows on that page, so the button stays quiet
-fn import_export_link(t: &Theme) -> El {
-    page_link("history-to-import-export", "Import / Export", None, WarpPage::ImportExport, t).help("Import a backup, or export the history")
+fn import_export_link(intl: &Intl, t: &Theme) -> El {
+    let label = format_message!(
+        intl,
+        id: "history.to-import-export",
+        default_message: "Import / Export",
+        description: "Button to the page that imports and exports the history",
+    );
+    page_link("history-to-import-export", &label, None, WarpPage::ImportExport, t).help(format_message!(
+        intl,
+        id: "history.to-import-export.help",
+        default_message: "Import a backup, or export the history",
+    ))
 }
 
 /// A quiet button in a page's heading to the page `to`, no taller than the heading's line
@@ -283,16 +372,24 @@ fn page_link(key: &str, label: &str, glyph: Option<&'static Icon>, to: WarpPage,
 /// 50/50 went, with the pity it came at under it. When it `scrolls` the card fills the column it's
 /// in and the medallions scroll within it, the legend staying under them
 fn fives_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El {
+    let intl = &s.intl;
     let stats = view.stats;
-    let card = card("history-fives-card", "5-stars", view.accent, cx, t);
+    let title = format_message!(
+        intl,
+        id: "history.fives.title",
+        default_message: "5-stars",
+        description: "Title of the card with every 5-star pulled",
+    );
+    let card = card("history-fives-card", &title, view.accent, cx, t);
     if stats.fives.is_empty() {
-        let none = text("No 5-stars here yet").font(theme::BODY).color(t.muted);
+        let none = format_message!(intl, id: "history.fives.none", default_message: "No 5-stars here yet");
+        let none = text(none).font(theme::BODY).color(t.muted);
         return card.child(col().w_full().px(22.0).pt(16.0).pb(20.0).child(none));
     }
     let keys = five_keys(&stats.fives);
     let medallions = stats.fives.iter().zip(keys).map(|(five, key)| medallion(s, view, five, key, t));
     let grid = row().key("history-fives").w_full().flex_wrap().children(medallions);
-    let legend = view.pool.has_rate_up().then(|| legend(t).px(22.0).pb(20.0));
+    let legend = view.pool.has_rate_up().then(|| legend(intl, t).px(22.0).pb(20.0));
     if !scrolls {
         let grid = col()
             .w_full()
@@ -308,16 +405,26 @@ fn fives_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El 
 }
 
 fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> El {
-    let name = view.summary.name(five.item_id);
+    let intl = &s.intl;
+    let name = view.summary.name(five.item_id, intl);
     let ring = outcome_color(five.outcome, t);
-    let when = local(five.time, "%Y-%m-%d");
-    let outcome = outcome_suffix(five.outcome);
-    let live = if five.confirmed {
-        ""
-    } else {
-        "  ·  seen live, not in the game's history yet"
-    };
-    let edited = if five.correction.is_some() { "  ·  corrected" } else { "" };
+    let mut about = vec![name.clone(), pity_words(intl, five.pity, five.outcome), local(five.time, "%Y-%m-%d")];
+    if !five.confirmed {
+        about.push(format_message!(
+            intl,
+            id: "history.five.live",
+            default_message: "seen live, not in the game's history yet",
+            description: "Follows a 5-star's name, pity and date in its tooltip",
+        ));
+    }
+    if five.correction.is_some() {
+        about.push(format_message!(
+            intl,
+            id: "history.five.corrected",
+            default_message: "corrected",
+            description: "The user changed the pity or 50/50 by hand. Follows a 5-star's name, pity and date in its tooltip",
+        ));
+    }
 
     let inner = MEDALLION - 6.0;
     let mut face = el()
@@ -332,15 +439,23 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
         .gap(4.0)
         .center_y()
         .child(text(five.pity.to_string()).font(COUNT).color(ring))
-        .children((!five.confirmed).then(|| text("LIVE").font(theme::KICKER).color(t.warn)))
-        .children(five.correction.is_some().then(|| edited_mark(t)));
+        .children((!five.confirmed).then(|| {
+            let live = format_message!(
+                intl,
+                id: "history.five.live-badge",
+                default_message: "LIVE",
+                description: "Marks a 5-star seen as it was pulled, that isn't in the game's history yet. Room for about 5 letters",
+            );
+            text(live).font(theme::KICKER).color(t.warn)
+        }))
+        .children(five.correction.is_some().then(|| edited_mark(intl, t)));
     let mut cell = col()
         .key(key)
         .w(CELL)
         .pb(14.0)
         .gap(5.0)
         .items_center()
-        .help(format!("{name}  ·  pity {}{outcome}  ·  {when}{live}{edited}", five.pity));
+        .help(about.join("  ·  "));
     if let Some(row) = five.row {
         let pool = view.pool;
         cell = cell
@@ -361,8 +476,8 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
         .child(text(name).font(theme::SMALL).color(t.muted).truncate().max_w(CELL - 4.0))
 }
 
-fn legend(t: &Theme) -> El {
-    let entry = |label: &'static str, outcome: Outcome| {
+fn legend(intl: &Intl, t: &Theme) -> El {
+    let entry = |label: String, outcome: Outcome| {
         row()
             .gap(6.0)
             .center_y()
@@ -372,14 +487,29 @@ fn legend(t: &Theme) -> El {
     row()
         .gap(16.0)
         .flex_wrap()
-        .child(entry("Won the 50/50", Outcome::Won))
-        .child(entry("Guaranteed", Outcome::Guaranteed))
-        .child(entry("Lost the 50/50", Outcome::Lost))
+        .child(entry(
+            format_message!(intl, id: "history.legend.won", default_message: "Won the 50/50"),
+            Outcome::Won,
+        ))
+        .child(entry(
+            format_message!(
+                intl,
+                id: "history.legend.guaranteed",
+                default_message: "Guaranteed",
+                description: "There was no 50/50, the 5-star was sure to be the featured one",
+            ),
+            Outcome::Guaranteed,
+        ))
+        .child(entry(
+            format_message!(intl, id: "history.legend.lost", default_message: "Lost the 50/50"),
+            Outcome::Lost,
+        ))
 }
 
 /// The latest pulls, newest first, with the pity the 5 stars came at. When it `scrolls` the card
 /// fills the column it's in and the list scrolls within it, before the page turns
 fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El {
+    let intl = &s.intl;
     let now = jiff::Timestamp::now();
     let stats = view.stats;
     let shown = if scrolls { LATEST_SCROLLED } else { LATEST };
@@ -396,7 +526,14 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
         // Newest first: what was set after a pull comes above it
         if let Some(set) = set_after {
             let row = pull.row.unwrap_or(POOL_START);
-            rows.push(marker(&format!("set-after-{i}"), &format!("Pity set to {}", describe(set)), pool, row, i == 0, t));
+            let words = format_message!(
+                intl,
+                id: "history.latest.set-after",
+                default_message: "Pity set to {counters}",
+                description: "The counters are a 5-star pity, 4-star pity and whether the next is guaranteed, those that were set: 45 · 4★ 3 · guaranteed",
+                values: { counters: describe(set, intl) },
+            );
+            rows.push(marker(&format!("set-after-{i}"), words, pool, row, i == 0, intl, t));
         }
         let tint = match pull.rarity {
             5 => outcome_color(*outcome, t),
@@ -416,7 +553,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
             .center_y()
             .child(el().w(3.0).h(16.0).radius(1.5).fill(tint))
             .child(
-                text(view.summary.name(pull.item_id))
+                text(view.summary.name(pull.item_id, intl))
                     .font(if pull.rarity == 5 { theme::LABEL } else { theme::SMALL })
                     .color(name_color)
                     .truncate()
@@ -424,16 +561,20 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
                     .min_w(0.0),
             );
         if pull.id.is_none() {
-            line = line.child(super::live_badge(t.warn).help("Not yet in the game's history"));
+            line = line.child(super::live_badge(t.warn, intl).help(format_message!(
+                intl,
+                id: "history.latest.live.help",
+                default_message: "Not yet in the game's history",
+            )));
         }
         if correction.is_some() {
-            line = line.child(edited_mark(t));
+            line = line.child(edited_mark(intl, t));
         }
         let pity = if pull.rarity == 5 { pity.to_string() } else { String::new() };
         line = line
             .child(text(pity).font(COUNT).color(tint).w(30.0).align(rune::Align::End))
             .child(
-                text(ago(now, pull.time))
+                text(ago(intl, now, pull.time))
                     .font(theme::SMALL)
                     .color(t.faint)
                     .w(84.0)
@@ -447,7 +588,12 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
                 .radius(6.0)
                 .hover(t.text.alpha(0.05))
                 .cursor(rune::Cursor::Pointer)
-                .help("Correct its pity or 50/50")
+                .help(format_message!(
+                    intl,
+                    id: "history.latest.correct.help",
+                    default_message: "Correct its pity or 50/50",
+                    description: "Tooltip on a pull that opens its correction when clicked",
+                ))
                 .on_press(move |s: &mut Ui| s.edit_pull(pool, row));
         }
         rows.push(line);
@@ -455,8 +601,26 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
     // At the oldest end: what was carried in, or that it may not be the start
     if stats.recent.len() <= shown {
         if let Some(carried) = &stats.carried_in {
-            rows.push(marker("carried-in", &format!("Before the first pull: {}", describe(carried)), pool, POOL_START, false, t));
+            let words = format_message!(
+                intl,
+                id: "history.latest.carried-in",
+                default_message: "Before the first pull: {counters}",
+                description: "The counters are a 5-star pity, 4-star pity and whether the next is guaranteed, those that were set: 45 · 4★ 3 · guaranteed",
+                values: { counters: describe(carried, intl) },
+            );
+            rows.push(marker("carried-in", words, pool, POOL_START, false, intl, t));
         } else if stats.starts_unknown {
+            let words = format_message!(
+                intl,
+                id: "history.latest.starts-unknown",
+                default_message: "The history may start partway, so its first pity can be short.",
+            );
+            let set = format_message!(
+                intl,
+                id: "history.latest.set-start",
+                default_message: "Set",
+                description: "Button that sets the pity from before the first pull",
+            );
             rows.push(
                 row()
                     .key("starts-unknown")
@@ -465,7 +629,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
                     .gap(8.0)
                     .center_y()
                     .child(
-                        text("The history may start partway, so its first pity can be short.")
+                        text(words)
                             .font(theme::SMALL)
                             .color(t.faint)
                             .wrap()
@@ -473,7 +637,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
                             .min_w(0.0),
                     )
                     .child(
-                        pill("set-carried-in", "Set", Pill::Quiet)
+                        pill("set-carried-in", &set, Pill::Quiet)
                             .build(t, move |s: &mut Ui, _| s.edit_counters(pool, true))
                             .h(26.0),
                     ),
@@ -481,12 +645,14 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
         }
     }
     let body = if stats.recent.is_empty() {
-        col().child(text("No pulls yet").font(theme::BODY).color(t.muted))
+        let none = format_message!(intl, id: "history.latest.none", default_message: "No pulls yet");
+        col().child(text(none).font(theme::BODY).color(t.muted))
     } else {
         col().key("latest-rows").w_full().children(rows)
     };
     let body = body.px(22.0).pt(12.0).pb(16.0);
-    let card = card("history-latest-card", "Latest pulls", t.secondary, cx, t);
+    let title = format_message!(intl, id: "history.latest.title", default_message: "Latest pulls");
+    let card = card("history-latest-card", &title, t.secondary, cx, t);
     if !scrolls {
         return card.child(body);
     }
@@ -496,13 +662,18 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
 
 /// A row in the latest pulls for a correction to the counters, which opens it again, with a button
 /// that removes it. `latest` when it's after the latest pull: it's the pity now
-fn marker(key: &str, words: &str, pool: crate::warps::Pool, anchor: i64, latest: bool, t: &Theme) -> El {
+fn marker(key: &str, words: String, pool: crate::warps::Pool, anchor: i64, latest: bool, intl: &Intl, t: &Theme) -> El {
     let carried_in = anchor == POOL_START;
     let remove = el()
         .key("remove")
         .role("button")
-        .label("Remove")
-        .help("Remove this correction")
+        .label(format_message!(
+            intl,
+            id: "history.marker.remove",
+            default_message: "Remove",
+            description: "Button that removes a correction to the pity, for screen readers",
+        ))
+        .help(format_message!(intl, id: "history.marker.remove.help", default_message: "Remove this correction"))
         .focusable(true)
         .size(22.0, 22.0)
         .radius(11.0)
@@ -518,7 +689,7 @@ fn marker(key: &str, words: &str, pool: crate::warps::Pool, anchor: i64, latest:
         .gap(10.0)
         .center_y()
         .child(el().w(3.0).h(12.0).radius(1.5).fill(t.accent.alpha(0.6)))
-        .child(text(words.to_string()).font(theme::SMALL).color(t.accent).truncate().grow(1.0).min_w(0.0))
+        .child(text(words).font(theme::SMALL).color(t.accent).truncate().grow(1.0).min_w(0.0))
         .child(remove);
     if latest || carried_in {
         line = line
@@ -533,25 +704,46 @@ fn marker(key: &str, words: &str, pool: crate::warps::Pool, anchor: i64, latest:
 }
 
 /// What a correction to the counters sets, in a few words
-fn describe(set: &Correction) -> String {
+fn describe(set: &Correction, intl: &Intl) -> String {
     let mut parts = Vec::new();
     if let Some(pity) = set.pity5 {
         parts.push(pity.to_string());
     }
     if let Some(pity) = set.pity4 {
-        parts.push(format!("4★ {pity}"));
+        parts.push(format_message!(
+            intl,
+            id: "history.marker.pity4",
+            default_message: "4★ {pity, number}",
+            description: "The 4-star pity",
+            values: { pity: u64::from(pity) },
+        ));
     }
     match set.guarantee5 {
-        Some(true) => parts.push("guaranteed".into()),
-        Some(false) => parts.push("50/50".into()),
+        Some(true) => parts.push(format_message!(
+            intl,
+            id: "history.marker.guaranteed",
+            default_message: "guaranteed",
+            description: "The next 5-star is sure to be the featured one. In a row of what was set: 45 · 4★ 3 · guaranteed",
+        )),
+        Some(false) => parts.push(format_message!(
+            intl,
+            id: "history.marker.even",
+            default_message: "50/50",
+            description: "The next 5-star has an even chance to be the featured one. In a row of what was set: 45 · 4★ 3 · 50/50",
+        )),
         None => {}
     }
     parts.join("  ·  ")
 }
 
 /// Marks a pity or outcome the user corrected
-fn edited_mark(t: &Theme) -> El {
-    rune::icon(&icons::EDIT, 11.0).color(t.faint).help("Corrected by hand")
+fn edited_mark(intl: &Intl, t: &Theme) -> El {
+    rune::icon(&icons::EDIT, 11.0).color(t.faint).help(format_message!(
+        intl,
+        id: "history.edited.help",
+        default_message: "Corrected by hand",
+        description: "The user changed this pull's pity or 50/50",
+    ))
 }
 
 /// `content` in a column of the history that [`scrolling`] scrolls itself, with a scroll bar that
@@ -568,73 +760,136 @@ fn own_scroll(key: &str, content: El, scroll: &rune::Live<[f32; 2]>, t: &Theme) 
 
 /// Syncing the game's history, Star Rail Station backups, and CSV in and out
 fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> El {
+    let intl = &s.intl;
     let now = jiff::Timestamp::now();
     let busy = s.warps.busy.is_some();
     let usable = summary.key.as_ref().is_some_and(|key| key.usable(now));
 
     let key_detail = match &summary.key {
-        Some(key) if key.usable(now) => format!(
-            "Authkey from {}, {} · valid ~24h",
-            origin_label(key.origin),
-            ago(now, key.obtained_at)
+        Some(key) if key.usable(now) => key_words(key.origin, &ago(intl, now, key.obtained_at), intl),
+        Some(_) => format_message!(
+            intl,
+            id: "history.key.expired",
+            default_message: "The authkey has expired. Open Warp → View Details in the game for a new one.",
+            description: "The authkey is what lets the app read the game's warp history. Warp and View Details are buttons in the game, use its own words for them",
         ),
-        Some(_) => "The authkey has expired. Open Warp → View Details in the game for a new one.".to_string(),
-        None => "Open Warp → View Details in the game to sync.".to_string(),
+        None => format_message!(
+            intl,
+            id: "history.key.none",
+            default_message: "Open Warp → View Details in the game to sync.",
+            description: "Warp and View Details are buttons in the game, use its own words for them",
+        ),
     };
     let mut detail = col().gap(3.0).child(text(key_detail).font(theme::SMALL).color(t.muted).wrap());
     if let Some(at) = summary.last_sync {
-        let at = ago(now, at);
-        detail = detail.child(text(format!("Last synced {at}")).font(theme::SMALL).color(t.faint));
+        let words = format_message!(
+            intl,
+            id: "history.last-synced",
+            default_message: "Last synced {ago}",
+            description: "ago is one of the ago.* messages, or a date",
+            values: { ago: ago(intl, now, at) },
+        );
+        detail = detail.child(text(words).font(theme::SMALL).color(t.faint));
     }
     if let Some(error) = &summary.last_error {
-        detail = detail.child(text(error.clone()).font(theme::SMALL).color(t.bad).wrap());
+        detail = detail.child(text(error.words(intl)).font(theme::SMALL).color(t.bad).wrap());
     }
-    let sync = pill("sync-warps", "Sync", if usable { Pill::Primary } else { Pill::Secondary })
+    let sync = format_message!(
+        intl,
+        id: "history.sync",
+        default_message: "Sync",
+        description: "Button that fetches the warp history from the game's servers",
+    );
+    let sync = pill("sync-warps", &sync, if usable { Pill::Primary } else { Pill::Secondary })
         .glyph(&icons::SYNC)
         .enabled(usable && !busy)
         .build(t, |s: &mut Ui, _| s.sync_warps());
 
     let link_field = TextInput::new(&s.warps.link_edit)
-        .label("Warp history link")
-        .placeholder("Paste a warp history link")
+        .label(format_message!(intl, id: "history.link", default_message: "Warp history link"))
+        .placeholder(format_message!(
+            intl,
+            id: "history.link.placeholder",
+            default_message: "Paste a warp history link",
+        ))
         .on_edit(|s: &mut Ui| &mut s.warps.link_edit)
         .on_key(submit_on_enter(Ui::use_history_link))
         .build(&t.kit)
         .key("history-link")
         .grow(1.0)
         .min_w(0.0);
+    let use_link = format_message!(
+        intl,
+        id: "history.link.use",
+        default_message: "Use",
+        description: "Button that takes the pasted warp history link",
+    );
+    let from_cache = format_message!(
+        intl,
+        id: "history.key.from-cache",
+        default_message: "From game cache",
+        description: "Button that looks for an authkey in the files the game keeps",
+    );
     let key_actions = row()
         .w_full()
         .gap(8.0)
         .center_y()
         .child(link_field)
         .child(
-            pill("use-link", "Use", Pill::Secondary)
+            pill("use-link", &use_link, Pill::Secondary)
                 .enabled(!busy && !s.warps.link_edit.text.trim().is_empty())
                 .build(t, |s: &mut Ui, _| s.use_history_link()),
         )
         .child(
-            pill("find-cached-key", "From game cache", Pill::Secondary)
+            pill("find-cached-key", &from_cache, Pill::Secondary)
                 .glyph(&icons::KEY)
                 .enabled(!busy)
                 .build(t, |s: &mut Ui, _| s.find_cached_key()),
         );
 
-    let mut completeness = vec![format!(
-        "{} pulls in {} requests",
-        grouped(summary.total),
-        grouped(summary.requests)
+    let mut completeness = vec![format_message!(
+        intl,
+        id: "history.completeness",
+        default_message: "{pulls, plural, one {# pull} other {# pulls}} in {requests, plural, one {# request} other {# requests}}",
+        description: "A request is one time the player warped, for 1 or 10 pulls",
+        values: { pulls: summary.total as u64, requests: summary.requests as u64 },
     )];
     if summary.unconfirmed > 0 {
-        let when = summary.next_look.map_or(String::new(), |at| format!(" (next check {})", clock(at)));
-        completeness.push(format!("{} pending{when}", summary.unconfirmed));
+        let count = summary.unconfirmed as u64;
+        completeness.push(match summary.next_look {
+            Some(at) => format_message!(
+                intl,
+                id: "history.pending-next",
+                default_message: "{count, number} pending (next check {time})",
+                description: "How many pulls aren't in the game's history yet. The time is a time of day, such as 14:05",
+                values: { count: count, time: clock(at) },
+            ),
+            None => format_message!(
+                intl,
+                id: "history.pending",
+                default_message: "{count, number} pending",
+                description: "How many pulls aren't in the game's history yet",
+                values: { count: count },
+            ),
+        });
     }
     let gap_note = match summary.missing_requests() {
-        Some(0) => Some(("Complete".to_string(), t.good)),
+        Some(0) => Some((
+            format_message!(
+                intl,
+                id: "history.complete",
+                default_message: "Complete",
+                description: "The history has every pull the account made",
+            ),
+            t.good,
+        )),
         Some(missing) => Some((
-            format!(
-                "{missing} of {} requests missing. Import a Star Rail Station backup to fill in older pulls.",
-                grouped(summary.request_counter.unwrap_or_default() as usize + 1)
+            format_message!(
+                intl,
+                id: "history.incomplete",
+                default_message: "{missing, number} of {total, plural, one {# request} other {# requests}} missing. Import a Star Rail Station backup to fill in older pulls.",
+                description: "A request is one time the player warped, for 1 or 10 pulls. Star Rail Station is a website",
+                values: { missing: missing as u64, total: u64::from(summary.request_counter.unwrap_or_default()) + 1 },
             ),
             t.warn,
         )),
@@ -645,10 +900,24 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
     let target = s.import_target();
     let uid_field = import_uid_field(s, t, layer);
     let uid_note = match target {
-        Some(_) => "Backups and CSV files are imported into this account",
-        None if s.warps.import_uid.text.trim().is_empty() => "The account to import backups and CSV files into",
-        None => "A UID is 9 or 10 digits",
+        Some(_) => format_message!(
+            intl,
+            id: "history.import-into.set",
+            default_message: "Backups and CSV files are imported into this account",
+        ),
+        None if s.warps.import_uid.text.trim().is_empty() => format_message!(
+            intl,
+            id: "history.import-into.unset",
+            default_message: "The account to import backups and CSV files into",
+        ),
+        None => format_message!(intl, id: "history.import-into.invalid", default_message: "A UID is 9 or 10 digits"),
     };
+    let import_into = format_message!(
+        intl,
+        id: "history.import-into",
+        default_message: "Import into",
+        description: "Label of the field with the account's UID",
+    );
     let import_into = row()
         .key("import-into")
         .w_full()
@@ -659,18 +928,65 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text("Import into").font(theme::LABEL).color(t.text))
+                .child(text(import_into).font(theme::LABEL).color(t.text))
                 .child(text(uid_note).font(theme::SMALL).color(if target.is_none() && !s.warps.import_uid.text.trim().is_empty() { t.bad } else { t.muted }).wrap()),
         )
         .child(uid_field);
     let can_import = !busy && target.is_some();
     let can_export = !busy && summary.uid != NO_ACCOUNT;
 
+    let game_history = format_message!(
+        intl,
+        id: "history.game",
+        default_message: "Game history",
+        description: "The warp history the game itself shows, as a source to sync from",
+    );
+    let srs = format_message!(
+        intl,
+        id: "history.srs",
+        default_message: "Star Rail Station",
+        description: "The name of a website that keeps warp histories",
+    );
+    let srs_detail = format_message!(
+        intl,
+        id: "history.srs.detail",
+        default_message: "Import a .dat backup for older pulls",
+    );
+    let srs_import = format_message!(
+        intl,
+        id: "history.srs.import",
+        default_message: "Import…",
+        description: "Button that picks a Star Rail Station backup to import",
+    );
+    let csv = format_message!(
+        intl,
+        id: "history.csv",
+        default_message: "CSV",
+        description: "The file format",
+    );
+    let csv_detail = format_message!(
+        intl,
+        id: "history.csv.detail",
+        default_message: "Export or re-import your history",
+    );
+    let csv_import = format_message!(
+        intl,
+        id: "history.csv.import",
+        default_message: "Import…",
+        description: "Button that picks a CSV file to import",
+    );
+    let csv_export = format_message!(
+        intl,
+        id: "history.csv.export",
+        default_message: "Export…",
+        description: "Button that saves the history to a CSV file",
+    );
+
     let mut section = col()
         .key("history-import-export")
         .w_full()
         .gap(10.0)
-        .child(option_row("history-sync", &icons::SYNC, "Game history", detail, sync, t).py(4.0))
+        .child(option_row("history-sync", &icons::SYNC, &game_history, detail, sync, t).py(4.0))
         .child(key_actions)
         .child(spaced_rule(t))
         .child(import_into.py(4.0))
@@ -679,12 +995,9 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
             option_row(
                 "import-srs",
                 &icons::IMPORT,
-                "Star Rail Station",
-                text("Import a .dat backup for older pulls")
-                    .font(theme::SMALL)
-                    .color(t.muted)
-                    .wrap(),
-                pill("import-srs-file", "Import…", Pill::Secondary)
+                &srs,
+                text(srs_detail).font(theme::SMALL).color(t.muted).wrap(),
+                pill("import-srs-file", &srs_import, Pill::Secondary)
                     .enabled(can_import)
                     .build(t, |s: &mut Ui, tx: &mut Tx| s.import_srs(tx)),
                 t,
@@ -696,17 +1009,17 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
             option_row(
                 "warps-csv",
                 &icons::DOWNLOAD,
-                "CSV",
-                text("Export or re-import your history").font(theme::SMALL).color(t.muted).wrap(),
+                &csv,
+                text(csv_detail).font(theme::SMALL).color(t.muted).wrap(),
                 row()
                     .gap(8.0)
                     .child(
-                        pill("import-csv-file", "Import…", Pill::Secondary)
+                        pill("import-csv-file", &csv_import, Pill::Secondary)
                             .enabled(can_import)
                             .build(t, |s: &mut Ui, tx: &mut Tx| s.import_warps_csv(tx)),
                     )
                     .child(
-                        pill("export-csv-file", "Export…", Pill::Secondary)
+                        pill("export-csv-file", &csv_export, Pill::Secondary)
                             .enabled(can_export)
                             .build(t, |s: &mut Ui, tx: &mut Tx| s.export_warps_csv(tx)),
                     ),
@@ -728,12 +1041,37 @@ fn spaced_rule(t: &Theme) -> El {
 }
 
 /// Asks which profile of a backup is the account
-fn profile_picker(pick: &crate::gui::state::ProfilePick, t: &Theme) -> El {
+fn profile_picker(pick: &crate::gui::state::ProfilePick, intl: &Intl, t: &Theme) -> El {
+    let import = format_message!(
+        intl,
+        id: "history.profile.import",
+        default_message: "Import",
+        description: "Button that imports this profile of the backup",
+    );
     let rows = pick.profiles.iter().map(|profile| {
-        let latest = profile
-            .latest
-            .map_or(String::new(), |at| format!(" · latest {}", utc(at, "%Y-%m-%d")));
-        let fits = if profile.fits { "" } else { " · another account's" };
+        let mut about = vec![format_message!(
+            intl,
+            id: "history.profile.pulls",
+            default_message: "{count, plural, one {# pull} other {# pulls}}",
+            values: { count: profile.pulls as u64 },
+        )];
+        if let Some(at) = profile.latest {
+            about.push(format_message!(
+                intl,
+                id: "history.profile.latest",
+                default_message: "latest {date}",
+                description: "When the profile's newest pull was made",
+                values: { date: utc(at, "%Y-%m-%d") },
+            ));
+        }
+        if !profile.fits {
+            about.push(format_message!(
+                intl,
+                id: "history.profile.other-account",
+                default_message: "another account's",
+                description: "The profile in the backup belongs to another account, so it can't be picked",
+            ));
+        }
         let key = profile.key.clone();
         row()
             .key(format!("profile-{}", profile.key))
@@ -747,17 +1085,36 @@ fn profile_picker(pick: &crate::gui::state::ProfilePick, t: &Theme) -> El {
                     .gap(2.0)
                     .child(text(profile.name.clone()).font(theme::LABEL).color(t.text).truncate())
                     .child(
-                        text(format!("{} pulls{latest}{fits}", grouped(profile.pulls)))
+                        text(about.join(" · "))
                             .font(theme::SMALL)
                             .color(if profile.fits { t.muted } else { t.bad }),
                     ),
             )
             .child(
-                pill(&format!("pick-{}", profile.key), "Import", Pill::Secondary)
+                pill(&format!("pick-{}", profile.key), &import, Pill::Secondary)
                     .enabled(profile.fits)
                     .build(t, move |s: &mut Ui, _| s.choose_profile(Some(key.clone()))),
             )
     });
+    let title = format_message!(
+        intl,
+        id: "history.profile.title",
+        default_message: "Which profile is this account?",
+        description: "A Star Rail Station backup can have several profiles",
+    );
+    let detail = format_message!(
+        intl,
+        id: "history.profile.detail",
+        default_message: "Several profiles could match UID {uid}. Duplicates are skipped.",
+        description: "Duplicates are pulls that are already saved",
+        values: { uid: u64::from(pick.uid) },
+    );
+    let cancel = format_message!(
+        intl,
+        id: "history.profile.cancel",
+        default_message: "Cancel",
+        description: "Button that imports none of the profiles",
+    );
     col().key("profile-picker").w_full().child(
         col()
             .w_full()
@@ -765,28 +1122,42 @@ fn profile_picker(pick: &crate::gui::state::ProfilePick, t: &Theme) -> El {
             .gap(10.0)
             .fill(t.well)
             .border(1.0, t.accent_line)
-            .child(kicker("Which profile is this account?", t.accent))
-            .child(
-                text(format!("Several profiles could match UID {}. Duplicates are skipped.", pick.uid))
-                    .font(theme::SMALL)
-                    .color(t.muted)
-                    .wrap(),
-            )
+            .child(kicker(&title, t.accent))
+            .child(text(detail).font(theme::SMALL).color(t.muted).wrap())
             .children(rows)
             .child(
                 row()
                     .w_full()
                     .child(el().grow(1.0))
-                    .child(pill("cancel-pick", "Cancel", Pill::Quiet).build(t, |s: &mut Ui, _| s.choose_profile(None))),
+                    .child(pill("cancel-pick", &cancel, Pill::Quiet).build(t, |s: &mut Ui, _| s.choose_profile(None))),
             ),
     )
 }
 
-fn origin_label(origin: crate::warps::store::KeyOrigin) -> &'static str {
+/// Where a usable authkey came from and how long `ago`
+fn key_words(origin: crate::warps::store::KeyOrigin, ago: &str, intl: &Intl) -> String {
     use crate::warps::store::KeyOrigin;
     match origin {
-        KeyOrigin::Capture => "the game",
-        KeyOrigin::Cache => "the game's cache",
-        KeyOrigin::Link => "a pasted link",
+        KeyOrigin::Capture => format_message!(
+            intl,
+            id: "history.key.capture",
+            default_message: "Authkey from the game, {ago} · valid ~24h",
+            description: "The authkey is what lets the app read the game's warp history. ago is one of the ago.* messages, or a date",
+            values: { ago: ago },
+        ),
+        KeyOrigin::Cache => format_message!(
+            intl,
+            id: "history.key.cache",
+            default_message: "Authkey from the game's cache, {ago} · valid ~24h",
+            description: "The cache is files the game keeps. ago is one of the ago.* messages, or a date",
+            values: { ago: ago },
+        ),
+        KeyOrigin::Link => format_message!(
+            intl,
+            id: "history.key.link",
+            default_message: "Authkey from a pasted link, {ago} · valid ~24h",
+            description: "ago is one of the ago.* messages, or a date",
+            values: { ago: ago },
+        ),
     }
 }

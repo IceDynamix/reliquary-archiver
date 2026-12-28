@@ -21,6 +21,8 @@ jobs:
         run: cargo build --verbose --no-default-features --features pcap,pktmon,stream,gui
       - name: Test with the window
         run: cargo test --no-default-features --features pcap,pktmon,stream,gui
+      - name: List missing translations
+        run: cargo test --no-default-features --features pcap,pktmon,stream,gui i18n::tests::every_translation -- --nocapture
       - uses: actions/upload-artifact@v4
         with:
           name: reliquary-archiver-x64

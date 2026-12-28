@@ -11,6 +11,7 @@ use serde_with::{DisplayFromStr, serde_as};
 use tracing::{debug, info};
 
 use super::{Pool, Pull, Sources};
+use crate::i18n::{Intl, format_message};
 
 /// What a request to the history needs besides the pool and page
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,7 +46,7 @@ impl HistoryKey {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ApiError {
     /// The authkey is too old, the game hands out a new one when the history page is opened
     Expired,
@@ -59,16 +60,44 @@ pub enum ApiError {
     Other(i64, String),
 }
 
+impl ApiError {
+    /// What went wrong, in `intl`'s language. The messages in it are the server's and the system's own
+    pub fn words(&self, intl: &Intl) -> String {
+        match self {
+            ApiError::Expired => format_message!(intl, id: "warps.api.expired", default_message: "The authkey has expired"),
+            ApiError::Rejected(message) => format_message!(
+                intl,
+                id: "warps.api.rejected",
+                default_message: "The authkey was refused ({message})",
+                values: { message: message.as_str() },
+            ),
+            ApiError::Throttled => format_message!(intl, id: "warps.api.throttled", default_message: "The server asks to slow down"),
+            ApiError::Network(message) => format_message!(
+                intl,
+                id: "warps.api.network",
+                default_message: "Couldn't reach the server: {message}",
+                values: { message: message.as_str() },
+            ),
+            ApiError::Malformed(message) => format_message!(
+                intl,
+                id: "warps.api.malformed",
+                default_message: "The server's answer didn't make sense: {message}",
+                values: { message: message.as_str() },
+            ),
+            ApiError::Other(code, message) => format_message!(
+                intl,
+                id: "warps.api.other",
+                default_message: "The server said {message} ({code})",
+                values: { message: message.as_str(), code: *code },
+            ),
+        }
+    }
+}
+
+/// In English, for the logs
 impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ApiError::Expired => write!(f, "the authkey has expired"),
-            ApiError::Rejected(message) => write!(f, "the authkey was refused ({message})"),
-            ApiError::Throttled => write!(f, "the server asks to slow down"),
-            ApiError::Network(message) => write!(f, "couldn't reach the server: {message}"),
-            ApiError::Malformed(message) => write!(f, "the server's answer didn't make sense: {message}"),
-            ApiError::Other(code, message) => write!(f, "the server said {message} ({code})"),
-        }
+        f.write_str(&self.words(crate::i18n::english()))
     }
 }
 

@@ -33,6 +33,7 @@ use tracing::info;
 
 use crate::accounts::{Captured, MultiAccountManager};
 use crate::capture::Tap;
+use crate::i18n::{Intl, format_message};
 use crate::session::SessionEvent;
 use crate::warps::item;
 use crate::warps::service::{Command as WarpCommand, WarpService};
@@ -209,15 +210,21 @@ pub fn run(taps: Vec<Tap>, options: Options) {
         // Snapshots and scripts draw the scenes from the default settings, with nothing running
         // behind them, so they look the same on every machine
         if rune::tooling::headless_run().is_some() {
-            return Ui::new(settings::Settings::default());
+            let mut ui = Ui::new(settings::Settings::default());
+            // To look over a translation, or with `en-XA` for text that can't be translated yet
+            if let Ok(tag) = std::env::var("ARCHIVER_LANGUAGE") {
+                ui.intl = crate::i18n::for_language(&tag);
+            }
+            return ui;
         }
         let mut ui = Ui::new(settings.clone());
+        ui.follow_language();
         ui.needs_admin = options.needs_admin;
         std::thread::spawn(crate::dirs::prune_cache);
         // Started in the tray, the warp screen's art is only fetched ahead until the window shows
         ui.visible = !start_in_tray;
 
-        let tray = tray(handle.clone(), !start_in_tray && !minimize);
+        let tray = tray(handle.clone(), &ui.intl, !start_in_tray && !minimize);
         if start_in_tray && tray.is_none() {
             handle.open();
         }
@@ -449,30 +456,59 @@ pub struct AppTray {
 
 impl AppTray {
     /// Has the menu offer to hide the window while it's on screen, and to show it otherwise
-    fn window_on_screen(&mut self, on_screen: bool) {
+    fn window_on_screen(&mut self, intl: &Intl, on_screen: bool) {
         if on_screen != self.offers_hide {
             self.offers_hide = on_screen;
-            self.icon.set_menu(tray_menu(on_screen));
+            self.write_menu(intl);
         }
+    }
+
+    /// Writes the menu in `intl`'s language
+    fn write_menu(&mut self, intl: &Intl) {
+        self.icon.set_menu(tray_menu(intl, self.offers_hide));
     }
 }
 
-fn tray_menu(window_on_screen: bool) -> Vec<TrayItem> {
+fn tray_menu(intl: &Intl, window_on_screen: bool) -> Vec<TrayItem> {
     vec![
         if window_on_screen {
-            TrayItem::action("hide", "Hide window")
+            TrayItem::action(
+                "hide",
+                format_message!(
+                    intl,
+                    id: "tray.hide",
+                    default_message: "Hide window",
+                    description: "In the tray icon's menu",
+                ),
+            )
         } else {
-            TrayItem::action("show", "Show window")
+            TrayItem::action(
+                "show",
+                format_message!(
+                    intl,
+                    id: "tray.show",
+                    default_message: "Show window",
+                    description: "In the tray icon's menu",
+                ),
+            )
         },
         TrayItem::Separator,
-        TrayItem::action("quit", "Quit"),
+        TrayItem::action(
+            "quit",
+            format_message!(
+                intl,
+                id: "tray.quit",
+                default_message: "Quit",
+                description: "In the tray icon's menu, closes the app",
+            ),
+        ),
     ]
 }
 
 /// The window came on screen or went off it, as far as the tray's menu goes
 fn tray_window_on_screen(s: &mut Ui, on_screen: bool) {
     if let Some(tray) = s.services.as_mut().and_then(|services| services.tray.as_mut()) {
-        tray.window_on_screen(on_screen);
+        tray.window_on_screen(&s.intl, on_screen);
     }
 }
 
@@ -524,10 +560,10 @@ impl TrayAsk {
 
 /// The tray icon, which brings the window back after it was closed to the tray, and hides it.
 /// Its menu starts out as fits the window being on screen or not
-fn tray(app: AppHandle<Ui>, window_on_screen: bool) -> Option<AppTray> {
+fn tray(app: AppHandle<Ui>, intl: &Intl, window_on_screen: bool) -> Option<AppTray> {
     let spec = TraySpec::new("reliquary-archiver", TITLE, tray_icon()?)
         .tooltip(TITLE)
-        .menu(tray_menu(window_on_screen));
+        .menu(tray_menu(intl, window_on_screen));
 
     let tray = Tray::new(spec, move |event| {
         let Some(ask) = TrayAsk::of(event) else { return };

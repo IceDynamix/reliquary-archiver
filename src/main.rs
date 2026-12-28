@@ -25,6 +25,8 @@ mod accounts;
 mod capture;
 mod cli;
 mod dirs;
+#[cfg_attr(not(feature = "gui"), allow(dead_code, unused_imports))]
+mod i18n;
 mod logging;
 mod merge;
 mod session;

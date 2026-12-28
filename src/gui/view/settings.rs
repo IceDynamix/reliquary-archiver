@@ -2,7 +2,7 @@
 //! saved once the server could open it.
 
 use rune::{Color, Cx, Drag, El, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{ControlSize, SegmentedControl, Switch, TextInput};
+use rune_kit::{ColorPickerLabel, ControlSize, SegmentedControl, Select, SelectOption, Switch, TextInput};
 
 use super::parts::{Pill, Sheet, TileLook, kicker, pill, sheet, submit_on_enter, tile};
 use crate::gui::background::Grab;
@@ -11,6 +11,7 @@ use crate::gui::icons;
 use crate::gui::settings::{Accent, Anchor, BackgroundFill, ImageFit, Settings, ThemeMode};
 use crate::gui::state::{Panel, Ui, Update};
 use crate::gui::theme::{self, Theme};
+use crate::i18n::{self, Intl, format_message};
 
 pub fn dialog(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
     if s.panel != Some(Panel::Settings) {
@@ -26,7 +27,9 @@ pub fn dialog(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
             .scroll(ScrollSpec { stick_bottom: false })
             .scroll_edge_fade(12.0)
     };
-    let mut rest = vec![appearance(s, t), live_sync(s, t), window(s, t)];
+    // What opens over the sheet
+    let mut over = Vec::new();
+    let mut rest = vec![appearance(s, t, &mut over), live_sync(s, t), window(s, t)];
     if s.updates_supported {
         rest.push(updates(s, t));
     }
@@ -67,14 +70,16 @@ pub fn dialog(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
     };
     let spec = Sheet {
         key: "settings",
-        title: "Settings",
+        title: format_message!(&s.intl, id: "settings.title", default_message: "Settings"),
         width,
         close: |s| {
             s.panel = None;
+            s.language_open = false;
             s.background.trial = None;
         },
     };
-    sheet(spec, body, cx, t, layer);
+    sheet(spec, body, &s.intl, cx, t, layer);
+    layer.append(&mut over);
 }
 
 /// The narrowest window the sheet has the background beside the other settings in
@@ -84,7 +89,7 @@ const NARROW: f32 = 420.0;
 /// The width of the other settings beside the background
 const LEFT: f32 = 400.0;
 
-fn section(key: &'static str, title: &'static str, t: &Theme) -> El {
+fn section(key: &'static str, title: &str, t: &Theme) -> El {
     col().key(key).w_full().px(22.0).pb(22.0).gap(12.0).child(kicker(title, t.accent))
 }
 
@@ -107,7 +112,7 @@ fn setting_row(label: &str, detail: Option<String>, control: El, t: &Theme) -> E
 }
 
 /// A setting that's on or off: a [`setting_row`] with a switch
-fn toggle(key: &'static str, label: &'static str, description: Option<&str>, on: bool, toggle: fn(&mut Ui), t: &Theme) -> El {
+fn toggle(key: &'static str, label: &str, description: Option<String>, on: bool, toggle: fn(&mut Ui), t: &Theme) -> El {
     let switch = Switch::new(on)
         .label(label)
         .hide_label()
@@ -115,7 +120,7 @@ fn toggle(key: &'static str, label: &'static str, description: Option<&str>, on:
         .on_toggle(toggle)
         .build(&t.kit)
         .key("switch");
-    setting_row(label, description.map(str::to_string), switch, t).key(key)
+    setting_row(label, description, switch, t).key(key)
 }
 
 /// A line of small print under a setting
@@ -130,8 +135,15 @@ fn error_note(content: impl rune::IntoTextStr, t: &Theme) -> El {
 
 fn live_sync(s: &Ui, t: &Theme) -> El {
     let k = &t.kit;
+    let intl = &s.intl;
+    let port_label = format_message!(
+        intl,
+        id: "settings.port",
+        default_message: "Port",
+        description: "The network port live sync is served on",
+    );
     let field = TextInput::new(&s.port.edit)
-        .label("Port")
+        .label(&port_label)
         .placeholder("23313")
         .width(Some(120.0))
         .invalid(s.port.error.is_some())
@@ -140,29 +152,64 @@ fn live_sync(s: &Ui, t: &Theme) -> El {
         .build(k)
         .key("port");
     let can_apply = s.port_edited() && s.port.pending.is_none();
-    let apply = pill("apply-port", "Apply", Pill::Secondary)
+    let apply_label = format_message!(
+        intl,
+        id: "settings.port.apply",
+        default_message: "Apply",
+        description: "Button that switches to the port typed in",
+    );
+    let apply = pill("apply-port", &apply_label, Pill::Secondary)
         .enabled(can_apply)
         .build(t, |s, _| s.apply_port());
 
     let note = match (&s.port.error, s.port.pending) {
-        (Some(error), _) => error_note(error.clone(), t),
-        (None, Some(port)) => note(format!("Switching to port {port}…"), t),
-        (None, None) => note("Port 0 picks a free port.", t),
+        (Some(error), _) => error_note(error.words(intl), t),
+        (None, Some(port)) => note(
+            format_message!(
+                intl,
+                id: "settings.port.switching",
+                default_message: "Switching to port {port}…",
+                values: { port: u64::from(port) },
+            ),
+            t,
+        ),
+        (None, None) => note(
+            format_message!(intl, id: "settings.port.hint", default_message: "Port 0 picks a free port."),
+            t,
+        ),
     };
 
-    section("live-sync-settings", "Live sync", t)
-        .child(setting_row("Port", None, row().gap(8.0).center_y().child(field).child(apply), t))
+    let title = format_message!(intl, id: "settings.live-sync", default_message: "Live sync");
+    section("live-sync-settings", &title, t)
+        .child(setting_row(
+            &port_label,
+            None,
+            row().gap(8.0).center_y().child(field).child(apply),
+            t,
+        ))
         .child(note)
 }
 
 fn window(s: &Ui, t: &Theme) -> El {
-    let mut section = section("window-settings", "Window", t);
+    let intl = &s.intl;
+    let title = format_message!(
+        intl,
+        id: "settings.window",
+        default_message: "Window",
+        description: "Title of the settings for the app's window: closing to the tray, starting minimized",
+    );
+    let mut section = section("window-settings", &title, t);
 
     if s.has_tray {
         section = section.child(toggle(
             "close-to-tray",
-            "Close to tray",
-            Some("Live sync keeps running"),
+            &format_message!(intl, id: "settings.close-to-tray", default_message: "Close to tray"),
+            Some(format_message!(
+                intl,
+                id: "settings.close-to-tray.detail",
+                default_message: "Live sync keeps running",
+                description: "What closing the window to the tray means",
+            )),
             s.settings.close_to_tray,
             |s| s.settings_mut(|s| s.close_to_tray = !s.close_to_tray),
             t,
@@ -171,7 +218,7 @@ fn window(s: &Ui, t: &Theme) -> El {
 
     section = section.child(toggle(
         "start-minimized",
-        "Start minimized",
+        &format_message!(intl, id: "settings.start-minimized", default_message: "Start minimized"),
         None,
         s.settings.start_minimized,
         |s| s.settings_mut(|s| s.start_minimized = !s.start_minimized),
@@ -181,22 +228,34 @@ fn window(s: &Ui, t: &Theme) -> El {
     if cfg!(windows) {
         section = section.child(toggle(
             "run-on-start",
-            "Start with Windows",
+            &format_message!(intl, id: "settings.run-on-start", default_message: "Start with Windows"),
             None,
             s.settings.run_on_start,
             |s| s.set_run_on_start(!s.settings.run_on_start),
             t,
         ));
         if let Some(error) = &s.run_on_start_error {
-            section = section.child(error_note(format!("Couldn't update: {error}"), t));
+            let words = format_message!(
+                intl,
+                id: "settings.run-on-start.failed",
+                default_message: "Couldn't update: {error}",
+                description: "Under \"Start with Windows\", when it couldn't be turned on or off",
+                values: { error: error.as_str() },
+            );
+            section = section.child(error_note(words, t));
         }
     }
 
     if cfg!(feature = "pktmon") {
         section = section.child(toggle(
             "start-as-admin",
-            "Start as administrator",
-            Some("Works without Npcap, but Windows asks every time"),
+            &format_message!(intl, id: "settings.start-as-admin", default_message: "Start as administrator"),
+            Some(format_message!(
+                intl,
+                id: "settings.start-as-admin.detail",
+                default_message: "Works without Npcap, but Windows asks every time",
+                description: "Windows asks for permission each time the app starts. Npcap is a program's name",
+            )),
             s.settings.start_as_admin,
             |s| s.settings_mut(|s| s.start_as_admin = !s.start_as_admin),
             t,
@@ -205,68 +264,118 @@ fn window(s: &Ui, t: &Theme) -> El {
     section
 }
 
-/// The fit modes in the order the settings offer them, with their labels
-const FITS: [(ImageFit, &str); 5] = [
-    (ImageFit::Cover, "Cover"),
-    (ImageFit::Contain, "Fit"),
-    (ImageFit::Fill, "Stretch"),
-    (ImageFit::ScaleDown, "Shrink"),
-    (ImageFit::None, "Original"),
+/// The fit modes in the order the settings offer them
+const FITS: [ImageFit; 5] = [
+    ImageFit::Cover,
+    ImageFit::Contain,
+    ImageFit::Fill,
+    ImageFit::ScaleDown,
+    ImageFit::None,
 ];
 
-/// The theme modes in the order the settings offer them, with their labels
-const MODES: [(ThemeMode, &str); 3] = [
-    (ThemeMode::System, "System"),
-    (ThemeMode::Dark, "Dark"),
-    (ThemeMode::Light, "Light"),
-];
+/// The theme modes in the order the settings offer them
+const MODES: [ThemeMode; 3] = [ThemeMode::System, ThemeMode::Dark, ThemeMode::Light];
 
-fn appearance(s: &Ui, t: &Theme) -> El {
-    let labels = MODES.map(|(_, label)| label);
-    let mode = MODES.iter().position(|(mode, _)| *mode == s.settings.theme);
-    section("appearance-settings", "Appearance", t)
+fn appearance(s: &Ui, t: &Theme, over: &mut Vec<El>) -> El {
+    let intl = &s.intl;
+    let labels = MODES.map(|mode| mode.label(intl));
+    let mode = MODES.iter().position(|mode| *mode == s.settings.theme);
+    let title = format_message!(intl, id: "settings.appearance", default_message: "Appearance");
+    let theme_label = format_message!(
+        intl,
+        id: "settings.theme",
+        default_message: "Theme",
+        description: "Whether the window is dark or light",
+    );
+    let accent_label = format_message!(
+        intl,
+        id: "settings.accent",
+        default_message: "Accent",
+        description: "The accent color",
+    );
+    let anchor_label = format_message!(
+        intl,
+        id: "settings.card-position",
+        default_message: "Card position",
+        description: "Where in the window its panels sit",
+    );
+    section("appearance-settings", &title, t)
+        .children(language_picker(s, t, over))
         .child(setting_row(
-            "Theme",
+            &theme_label,
             None,
             SegmentedControl::new(&labels, mode)
-                .label("Theme")
+                .label(&theme_label)
                 .fit()
-                .on_pick(|s: &mut Ui, i, _| s.settings_mut(|s| s.theme = MODES[i].0))
+                .on_pick(|s: &mut Ui, i, _| s.settings_mut(|s| s.theme = MODES[i]))
                 .build(&t.kit)
                 .key("theme-mode"),
             t,
         ))
         .child(setting_row(
-            "Accent",
-            Some(s.settings.accent.label().into()),
-            accent_picker(s.settings.accent, t),
+            &accent_label,
+            Some(s.settings.accent.label(intl)),
+            accent_picker(s.settings.accent, &accent_label, intl, t),
             t,
         ))
         .child(setting_row(
-            "Card position",
-            Some(s.settings.card_anchor.label().into()),
-            anchor_picker(s.settings.card_anchor, t),
+            &anchor_label,
+            Some(s.settings.card_anchor.label(intl)),
+            anchor_picker(s.settings.card_anchor, &anchor_label, intl, t),
             t,
         ))
 }
 
+/// Picks the language, once there's more than English
+fn language_picker(s: &Ui, t: &Theme, over: &mut Vec<El>) -> Option<El> {
+    /// Stands for the system's language among the tags
+    const SYSTEM: &str = "system";
+    if i18n::languages().count() < 2 {
+        return None;
+    }
+    let label = format_message!(&s.intl, id: "settings.language", default_message: "Language");
+    let system = format_message!(
+        &s.intl,
+        id: "settings.language.system",
+        default_message: "System",
+        description: "The language the system is in, next to a list of languages",
+    );
+    let options =
+        std::iter::once(SelectOption::new(SYSTEM, system)).chain(i18n::languages().map(|(tag, name)| SelectOption::new(tag, name)));
+    let picker = Select::options("language", options)
+        .label(&label)
+        .current(Some(s.settings.language.as_deref().unwrap_or(SYSTEM)))
+        .open(s.language_open)
+        .on_toggle(|s: &mut Ui| s.language_open = !s.language_open)
+        .on_close(|s: &mut Ui| s.language_open = false)
+        .on_choose(|s: &mut Ui, chosen: &str, _: &mut Tx| {
+            s.language_open = false;
+            let language = (chosen != SYSTEM).then(|| chosen.to_string());
+            s.settings_mut(|settings| settings.language = language);
+            s.follow_language();
+        })
+        .build(&t.kit, over);
+    Some(setting_row(&label, None, picker, t))
+}
+
 /// A face down tile from each accent's set, its back in that set's color. The chosen one stands
 /// a little taller, with a mark under it
-fn accent_picker(current: Accent, t: &Theme) -> El {
+fn accent_picker(current: Accent, label: &str, intl: &Intl, t: &Theme) -> El {
     let swatch = |accent: Accent| {
         let selected = accent == current;
         let (back, edge) = theme::tile_back(accent, t.dark);
         let look = TileLook::face_down(back, edge, t);
+        let name = accent.label(intl);
         col()
-            .key(format!("accent-{}", accent.label().to_lowercase()))
+            .key(format!("accent-{accent:?}").to_lowercase())
             .w(26.0)
             .h(40.0)
             .gap(4.0)
             .items_center()
             .justify_end()
             .role("radio")
-            .label(accent.label())
-            .help(accent.label())
+            .label(&name)
+            .help(&name)
             .checked(selected)
             .focusable(true)
             .radius(4.0)
@@ -287,7 +396,7 @@ fn accent_picker(current: Accent, t: &Theme) -> El {
     row()
         .key("accent-picker")
         .role("radiogroup")
-        .label("Accent")
+        .label(label)
         .focus_group()
         .focus_follows()
         .gap(2.0)
@@ -297,7 +406,7 @@ fn accent_picker(current: Accent, t: &Theme) -> El {
 
 /// A small window with nine spots to put the cards in. The chosen spot shows the cards as a
 /// tile, the others are dots to click
-fn anchor_picker(current: Anchor, t: &Theme) -> El {
+fn anchor_picker(current: Anchor, label: &str, intl: &Intl, t: &Theme) -> El {
     const CELL: (f32, f32) = (30.0, 22.0);
     let spot = |anchor: Anchor| {
         let selected = anchor == current;
@@ -313,7 +422,7 @@ fn anchor_picker(current: Anchor, t: &Theme) -> El {
             .center()
             .radius(4.0)
             .role("radio")
-            .label(anchor.label())
+            .label(anchor.label(intl))
             .checked(selected)
             .focusable(true)
             .hover(t.accent.alpha(0.12))
@@ -328,7 +437,7 @@ fn anchor_picker(current: Anchor, t: &Theme) -> El {
     col()
         .key("card-anchor")
         .role("radiogroup")
-        .label("Card position")
+        .label(label)
         .focus_group()
         .focus_follows()
         // The cards jump to the picked spot rather than fading across
@@ -342,11 +451,26 @@ fn anchor_picker(current: Anchor, t: &Theme) -> El {
 }
 
 fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
+    let intl = &s.intl;
     let path = &s.settings.background_image;
     let chosen = !path.is_empty();
-    let mut section = section("background-settings", "Background", t).child(image_row(s, t));
+    let title = format_message!(
+        intl,
+        id: "settings.background",
+        default_message: "Background",
+        description: "Title of the settings for the image behind the window's content",
+    );
+    let mut section = section("background-settings", &title, t).child(image_row(s, t));
     if !chosen {
-        return section.child(note("Shown faded behind the window.", t));
+        return section.child(note(
+            format_message!(
+                intl,
+                id: "settings.background.hint",
+                default_message: "Shown faded behind the window.",
+                description: "What a background image does, before one is chosen",
+            ),
+            t,
+        ));
     }
     let error = s.background.error.clone().or_else(|| {
         s.background
@@ -356,23 +480,56 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
             .map(|e| e.to_string())
     });
     if s.background.loading.is_some() {
-        section = section.child(note("Loading…", t));
+        section = section.child(note(
+            format_message!(
+                intl,
+                id: "settings.background.loading",
+                default_message: "Loading…",
+                description: "The background image is loading",
+            ),
+            t,
+        ));
     }
     if let Some(error) = error {
-        section = section.child(error_note(format!("Couldn't load that image: {error}"), t));
+        let words = format_message!(
+            intl,
+            id: "settings.background.failed",
+            default_message: "Couldn't load that image: {error}",
+            values: { error: error.as_str() },
+        );
+        section = section.child(error_note(words, t));
     }
 
-    let labels = FITS.map(|(_, label)| label);
-    let fit = FITS.iter().position(|(fit, _)| *fit == s.settings.image_fit);
+    let labels = FITS.map(|fit| fit.label(intl));
+    let fit = FITS.iter().position(|fit| *fit == s.settings.image_fit);
     let opacity = s.settings.background_opacity;
     let zoom = s.settings.background_zoom;
     let defaults = Settings::default();
     let zoom = slider_row(
         "zoom",
-        "Zoom",
+        &format_message!(
+            intl,
+            id: "settings.zoom",
+            default_message: "Zoom",
+            description: "How large the background image is drawn. There's little room, keep it short",
+        ),
+        &format_message!(
+            intl,
+            id: "settings.zoom.slider",
+            default_message: "Background zoom",
+            description: "Read out by screen readers",
+        ),
         zoom_along(zoom),
-        percent(zoom),
-        (zoom != defaults.background_zoom).then(|| percent(defaults.background_zoom)),
+        percent(zoom, intl),
+        (zoom != defaults.background_zoom).then(|| {
+            format_message!(
+                intl,
+                id: "settings.zoom.reset",
+                default_message: "Reset zoom to {default}",
+                description: "The default is a percentage, like 100%",
+                values: { default: percent(defaults.background_zoom, intl) },
+            )
+        }),
         |s, along| s.set_background_zoom(zoom_at(along)),
         // A step is a tenth of the image's fit
         |s, delta| s.set_background_zoom(s.settings.background_zoom + delta * 0.1),
@@ -381,10 +538,29 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
     );
     let opacity = slider_row(
         "opacity",
-        "Opacity",
+        &format_message!(
+            intl,
+            id: "settings.opacity",
+            default_message: "Opacity",
+            description: "How strongly the background image shows. There's little room, keep it short",
+        ),
+        &format_message!(
+            intl,
+            id: "settings.opacity.slider",
+            default_message: "Background opacity",
+            description: "Read out by screen readers",
+        ),
         opacity,
-        percent(opacity),
-        (opacity != defaults.background_opacity).then(|| percent(defaults.background_opacity)),
+        percent(opacity, intl),
+        (opacity != defaults.background_opacity).then(|| {
+            format_message!(
+                intl,
+                id: "settings.opacity.reset",
+                default_message: "Reset opacity to {default}",
+                description: "The default is a percentage, like 100%",
+                values: { default: percent(defaults.background_opacity, intl) },
+            )
+        }),
         |s, along| s.set_background_opacity(along),
         |s, delta| s.set_background_opacity(s.settings.background_opacity + delta * 0.05),
         |s| s.set_background_opacity(Settings::default().background_opacity),
@@ -403,12 +579,22 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
     section
         .children(placement(s, cx, room, t))
         .child(setting_row(
-            "Fit",
+            &format_message!(
+                intl,
+                id: "settings.fit",
+                default_message: "Fit",
+                description: "How the background image is sized to the window: cover, fit, stretch, shrink or original",
+            ),
             None,
             SegmentedControl::new(&labels, fit)
-                .label("Background fit")
+                .label(format_message!(
+                    intl,
+                    id: "settings.fit.picker",
+                    default_message: "Background fit",
+                    description: "Read out by screen readers",
+                ))
                 .fit()
-                .on_pick(|s: &mut Ui, i, _| s.set_image_fit(FITS[i].0))
+                .on_pick(|s: &mut Ui, i, _| s.set_image_fit(FITS[i]))
                 .build(&t.kit)
                 .key("background-fit"),
             t,
@@ -416,8 +602,12 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
         .child(sliders)
         .child(toggle(
             "background-vignette",
-            "Fade top and bottom",
-            Some("Darkens the image behind the header and footer so they stay readable."),
+            &format_message!(intl, id: "settings.vignette", default_message: "Fade top and bottom"),
+            Some(format_message!(
+                intl,
+                id: "settings.vignette.detail",
+                default_message: "Darkens the image behind the header and footer so they stay readable.",
+            )),
             s.settings.background_vignette,
             |s| s.settings_mut(|settings| settings.background_vignette = !settings.background_vignette),
             t,
@@ -425,15 +615,16 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
         .children(fill_picker(s, room, t))
 }
 
-/// A setting's name, its [`slider`], its value, and a button back to the default (`default`, in
-/// words) when it's been changed
+/// A setting's name, its [`slider`] (`label` to screen readers), its value, and a button back to
+/// the default when it's been changed, which `reset_label` describes
 #[allow(clippy::too_many_arguments)]
 fn slider_row(
     key: &str,
     name: &str,
+    label: &str,
     along: f32,
     value: String,
-    default: Option<String>,
+    reset_label: Option<String>,
     set: impl Fn(&mut Ui, f32) + 'static,
     step: impl Fn(&mut Ui, f32) + 'static,
     reset: impl Fn(&mut Ui) + 'static,
@@ -441,29 +632,27 @@ fn slider_row(
 ) -> El {
     // The button's room is kept when it's hidden, so the slider doesn't jump
     const RESET: f32 = 24.0;
-    let reset = match default {
-        Some(default) => {
-            let name = format!("Reset {} to {default}", name.to_lowercase());
-            el().key(format!("{key}-reset"))
-                .role("button")
-                .label(&name)
-                .help(&name)
-                .focusable(true)
-                .size(RESET, RESET)
-                .radius(RESET / 2.0)
-                .center()
-                .hover(t.text.alpha(0.08))
-                .cursor(rune::Cursor::Pointer)
-                .on_press(reset)
-                .child(icon(&icons::RESET, 14.0).color(t.muted))
-        }
+    let reset = match reset_label {
+        Some(label) => el()
+            .key(format!("{key}-reset"))
+            .role("button")
+            .label(&label)
+            .help(&label)
+            .focusable(true)
+            .size(RESET, RESET)
+            .radius(RESET / 2.0)
+            .center()
+            .hover(t.text.alpha(0.08))
+            .cursor(rune::Cursor::Pointer)
+            .on_press(reset)
+            .child(icon(&icons::RESET, 14.0).color(t.muted)),
         None => el().size(RESET, RESET),
     };
     row()
         .gap(12.0)
         .center_y()
         .child(text(name).font(theme::BODY).color(t.text).w(64.0))
-        .child(slider(key, &format!("Background {}", name.to_lowercase()), along, set, step, t).grow(1.0))
+        .child(slider(key, label, along, set, step, t).grow(1.0))
         .child(
             row()
                 .gap(2.0)
@@ -473,8 +662,14 @@ fn slider_row(
         )
 }
 
-fn percent(share: f32) -> String {
-    format!("{}%", (share * 100.0).round())
+fn percent(share: f32, intl: &Intl) -> String {
+    format_message!(
+        intl,
+        id: "settings.percent",
+        default_message: "{percent, number}%",
+        description: "The background's zoom or opacity",
+        values: { percent: (share * 100.0).round() as i64 },
+    )
 }
 
 /// How far along the zoom slider `zoom` is. It's even in doublings, so 50% to 100% takes as
@@ -493,11 +688,20 @@ fn zoom_at(along: f32) -> f32 {
 /// The image chosen, as a thumbnail with its name and size, and the buttons to change it
 fn image_row(s: &Ui, t: &Theme) -> El {
     const THUMB: [f32; 2] = [56.0, 38.0];
+    let intl = &s.intl;
     let path = &s.settings.background_image;
     let chosen = !path.is_empty();
-    let name = std::path::Path::new(path)
-        .file_name()
-        .map_or_else(|| "No image".to_string(), |name| name.to_string_lossy().into_owned());
+    let name = std::path::Path::new(path).file_name().map_or_else(
+        || {
+            format_message!(
+                intl,
+                id: "settings.background.none",
+                default_message: "No image",
+                description: "Shown in place of the background image's file name",
+            )
+        },
+        |name| name.to_string_lossy().into_owned(),
+    );
     let image = s.background.image();
     let mut thumb = el()
         .key("background-thumb")
@@ -528,22 +732,32 @@ fn image_row(s: &Ui, t: &Theme) -> El {
             .children(size.map(|size| text(size).font(theme::SMALL).color(t.faint))),
     );
     if chosen {
-        row_ = row_.child(pill("remove-background", "Remove", Pill::Quiet).build(t, |s, _| s.remove_background()));
+        let remove = format_message!(
+            intl,
+            id: "settings.background.remove",
+            default_message: "Remove",
+            description: "Button that removes the background image",
+        );
+        row_ = row_.child(pill("remove-background", &remove, Pill::Quiet).build(t, |s, _| s.remove_background()));
     }
-    row_.child(
-        pill(
-            "choose-background",
-            if chosen { "Change…" } else { "Choose image…" },
-            Pill::Secondary,
+    let choose = if chosen {
+        format_message!(
+            intl,
+            id: "settings.background.change",
+            default_message: "Change…",
+            description: "Button that picks another background image",
         )
-        .build(t, |s: &mut Ui, tx: &mut Tx| s.choose_background(tx)),
-    )
+    } else {
+        format_message!(intl, id: "settings.background.choose", default_message: "Choose image…")
+    };
+    row_.child(pill("choose-background", &choose, Pill::Secondary).build(t, |s: &mut Ui, tx: &mut Tx| s.choose_background(tx)))
 }
 
 /// Where the image sits, as a preview to place it on. Dragging the image moves it; dragging the
 /// pin picks the point that holds still when the window resizes, the image staying put; dragging
 /// the frame's corner tries the window at another size; and Ctrl + scroll or a pinch zooms
 fn placement(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> Option<El> {
+    let intl = &s.intl;
     let image = s.background.image()?;
     let scale = cx.env().scale;
     let own = image.size().map(|[w, h]| [w as f32 / scale, h as f32 / scale])?;
@@ -613,7 +827,11 @@ fn placement(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> Option<El> {
         .fill(t.well)
         .border(1.0, t.line)
         .role("slider")
-        .label("Where the image sits in the window")
+        .label(format_message!(
+            intl,
+            id: "settings.placement",
+            default_message: "Where the image sits in the window",
+        ))
         .focusable(true)
         .child(beyond)
         .child(shown)
@@ -625,15 +843,37 @@ fn placement(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> Option<El> {
 
     let mut actions = row().gap(4.0).center_y();
     if s.settings.background_target.is_some() {
-        actions = actions.child(pill("background-unpin", "Unpin", Pill::Quiet).build(t, move |s, _| stage.unpin(s)));
+        let unpin = format_message!(
+            intl,
+            id: "settings.placement.unpin",
+            default_message: "Unpin",
+            description: "Button that removes the anchor point set by dragging the pin",
+        );
+        actions = actions.child(pill("background-unpin", &unpin, Pill::Quiet).build(t, move |s, _| stage.unpin(s)));
     }
     if s.background.trial.is_some() {
-        actions = actions.child(pill("background-untry", "Back to this window", Pill::Quiet).build(t, |s, _| s.background.trial = None));
+        let untry = format_message!(
+            intl,
+            id: "settings.placement.untry",
+            default_message: "Back to this window",
+            description: "Button that stops previewing the background at another window size",
+        );
+        actions = actions.child(pill("background-untry", &untry, Pill::Quiet).build(t, |s, _| s.background.trial = None));
     }
     let hint = if s.settings.background_target.is_some() {
-        "Drag to move. Drag the pin to change the anchor point. Resize from the corner to preview."
+        format_message!(
+            intl,
+            id: "settings.placement.hint.pinned",
+            default_message: "Drag to move. Drag the pin to change the anchor point. Resize from the corner to preview.",
+            description: "The anchor point is the part of the image that stays put when the window resizes",
+        )
     } else {
-        "Drag to move. Drag the pin to set an anchor point. Resize from the corner to preview."
+        format_message!(
+            intl,
+            id: "settings.placement.hint",
+            default_message: "Drag to move. Drag the pin to set an anchor point. Resize from the corner to preview.",
+            description: "The anchor point is the part of the image that stays put when the window resizes",
+        )
     };
 
     let mut block = col().key("background-placement").w_full().gap(8.0).child(surface).child(
@@ -646,7 +886,15 @@ fn placement(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> Option<El> {
     );
     // Stretched to the window and not zoomed, it's the same wherever it's placed
     if s.settings.image_fit == ImageFit::Fill && s.settings.background_zoom == 1.0 {
-        block = block.child(note("Zoom to reposition a stretched image.", t));
+        block = block.child(note(
+            format_message!(
+                intl,
+                id: "settings.placement.stretched",
+                default_message: "Zoom to reposition a stretched image.",
+                description: "A stretched image fills the window exactly, so it can't be moved until it's zoomed",
+            ),
+            t,
+        ));
     }
     Some(block)
 }
@@ -741,6 +989,7 @@ fn fill_picker(s: &Ui, room: f32, t: &Theme) -> Option<El> {
     const PER_ROW: usize = 4;
     const GAP: f32 = 8.0;
     const TILE_H: [f32; 2] = [58.0, 80.0];
+    let intl = &s.intl;
     let image = s.background.image()?;
     let [iw, ih] = image.size().map(|[w, h]| [w as f32, h as f32])?;
     // Zoomed out, even a covering fit leaves room around the image
@@ -774,12 +1023,13 @@ fn fill_picker(s: &Ui, room: f32, t: &Theme) -> Option<El> {
             reach: 0.05,
         }
         .build();
+        let name = fill.label(intl);
         col()
-            .key(format!("fill-{}", fill.label().to_lowercase().replace([' ', ','], "-")))
+            .key(format!("fill-{}", fill.key()))
             .w(tile_w)
             .gap(5.0)
             .role("radio")
-            .label(fill.label())
+            .label(&name)
             .checked(on)
             .focusable(true)
             .cursor(rune::Cursor::Pointer)
@@ -793,16 +1043,28 @@ fn fill_picker(s: &Ui, room: f32, t: &Theme) -> Option<El> {
                     .hover(t.accent.alpha(0.12))
                     .child(el().pin(Some(0.0), Some(0.0), None, None).inert().child(picture)),
             )
-            .child(
-                text(fill.label())
-                    .font(theme::SMALL)
-                    .color(if on { t.text } else { t.muted })
-                    .truncate(),
-            )
+            .child(text(name).font(theme::SMALL).color(if on { t.text } else { t.muted }).truncate())
     };
     let rows = BackgroundFill::ALL
         .chunks(PER_ROW)
         .map(|fills| row().gap(GAP).children(fills.iter().copied().map(tile)));
+
+    let title = format_message!(
+        intl,
+        id: "settings.fill",
+        default_message: "Around the image",
+        description: "What fills the window around a background image smaller than it",
+    );
+    let hint = if covers {
+        format_message!(
+            intl,
+            id: "settings.fill.covered",
+            default_message: "Not visible at this fit. Try Fit, Shrink, Original, or zoom out.",
+            description: "Names the choices settings.fit.contain, settings.fit.scale-down and settings.fit.none",
+        )
+    } else {
+        format_message!(intl, id: "settings.fill.hint", default_message: "Fills the space around the image.")
+    };
 
     let mut block = col()
         .key("background-fill")
@@ -811,20 +1073,13 @@ fn fill_picker(s: &Ui, room: f32, t: &Theme) -> Option<El> {
         .child(
             col()
                 .gap(2.0)
-                .child(text("Around the image").font(theme::BODY).color(t.text))
-                .child(note(
-                    if covers {
-                        "Not visible at this fit. Try Fit, Shrink, Original, or zoom out."
-                    } else {
-                        "Fills the space around the image."
-                    },
-                    t,
-                )),
+                .child(text(&title).font(theme::BODY).color(t.text))
+                .child(note(hint, t)),
         )
         .child(
             col()
                 .role("radiogroup")
-                .label("Around the image")
+                .label(&title)
                 .focus_group()
                 .focus_follows()
                 .gap(10.0)
@@ -887,29 +1142,77 @@ fn slider(
 }
 
 fn updates(s: &Ui, t: &Theme) -> El {
+    let intl = &s.intl;
     let version = env!("CARGO_PKG_VERSION");
-    let (status, error) = match &s.update {
-        Update::Idle => (format!("Version {version}"), false),
-        Update::Checking => ("Checking for updates…".to_string(), false),
-        Update::UpToDate => (format!("Version {version} is the latest"), false),
-        Update::Available { version: latest } => (format!("Version {latest} available (you have {version})"), false),
-        Update::Installing => ("Installing…".to_string(), false),
-        Update::Failed(e) => (format!("Couldn't update: {e}"), true),
+    let status = match &s.update {
+        Update::Idle => format_message!(
+            intl,
+            id: "settings.updates.idle",
+            default_message: "Version {version}",
+            values: { version: version },
+        ),
+        Update::Checking => format_message!(intl, id: "settings.updates.checking", default_message: "Checking for updates…"),
+        Update::UpToDate => format_message!(
+            intl,
+            id: "settings.updates.up-to-date",
+            default_message: "Version {version} is the latest",
+            values: { version: version },
+        ),
+        Update::Available { version: latest } => format_message!(
+            intl,
+            id: "settings.updates.available",
+            default_message: "Version {latest} available (you have {version})",
+            values: { latest: latest.as_str(), version: version },
+        ),
+        Update::Installing => format_message!(
+            intl,
+            id: "settings.updates.installing",
+            default_message: "Installing…",
+            description: "The new version is being installed",
+        ),
+        Update::Failed(error) => format_message!(
+            intl,
+            id: "settings.updates.failed",
+            default_message: "Couldn't update: {error}",
+            description: "Checking for or installing a new version failed",
+            values: { error: error.as_str() },
+        ),
     };
+    let error = matches!(s.update, Update::Failed(_));
     let action = match &s.update {
-        Update::Available { .. } => pill("update-action", "Update", Pill::Primary).build(t, |s, _| s.install_update()),
+        Update::Available { .. } => {
+            let label = format_message!(
+                intl,
+                id: "settings.updates.install",
+                default_message: "Update",
+                description: "Button that installs the new version",
+            );
+            pill("update-action", &label, Pill::Primary).build(t, |s, _| s.install_update())
+        }
         update => {
             let busy = matches!(update, Update::Checking | Update::Installing);
-            pill("update-action", "Check now", Pill::Secondary)
+            let label = format_message!(
+                intl,
+                id: "settings.updates.check",
+                default_message: "Check now",
+                description: "Button that checks for a new version",
+            );
+            pill("update-action", &label, Pill::Secondary)
                 .enabled(!busy)
                 .build(t, |s, _| s.check_for_update())
         }
     };
 
-    section("update-settings", "Updates", t)
+    let title = format_message!(
+        intl,
+        id: "settings.updates",
+        default_message: "Updates",
+        description: "Title of the settings for updating the app",
+    );
+    section("update-settings", &title, t)
         .child(toggle(
             "always-update",
-            "Install updates automatically",
+            &format_message!(intl, id: "settings.always-update", default_message: "Install updates automatically"),
             None,
             s.settings.always_update,
             |s| s.settings_mut(|s| s.always_update = !s.always_update),
@@ -941,11 +1244,12 @@ fn color_picker(s: &Ui, room: f32, t: &Theme) -> El {
     }
     let swatches = swatches.into_iter().map(rune_kit::Hsv::from_color);
     let mut picker = rune_kit::ColorPicker::new(s.background_color(t.bg))
-        .label("Color around the image")
+        .label(format_message!(&s.intl, id: "settings.fill-color", default_message: "Color around the image"))
         .size(room, 132.0)
         .swatches(swatches)
         .on_change(|s: &mut Ui, hsv, _| s.set_background_color(hsv))
-        .hex_field(&s.background.hex, |s: &mut Ui| &mut s.background.hex);
+        .hex_field(&s.background.hex, |s: &mut Ui| &mut s.background.hex)
+        .labels(picker_labels(&s.intl));
     if s.background.sample.is_some() {
         picker = picker.eyedropper(s.background.dropper, |s: &mut Ui, _| s.background.dropper = !s.background.dropper);
     }
@@ -955,6 +1259,62 @@ fn color_picker(s: &Ui, room: f32, t: &Theme) -> El {
         .gap(12.0)
         .children(s.background.dropper.then(|| dropper(s, room, t)).flatten())
         .child(picker.build(&t.kit))
+}
+
+/// The color picker's own text. What it falls back to English for is either not shown here, or
+/// the same in every language (`#rrggbb`, degrees)
+fn picker_labels(intl: &Intl) -> impl Fn(ColorPickerLabel) -> Option<String> + 'static {
+    // The picker keeps this, so it can't borrow the window's
+    let intl = i18n::for_language(&intl.locale().to_string());
+    move |label| {
+        let intl = &intl;
+        Some(match label {
+            ColorPickerLabel::Square => format_message!(
+                intl,
+                id: "settings.fill-color.square",
+                default_message: "Saturation and brightness",
+                description: "Read out by screen readers, for the square a color is picked on",
+            ),
+            ColorPickerLabel::SquareValue { saturation, brightness } => format_message!(
+                intl,
+                id: "settings.fill-color.square.value",
+                default_message: "Saturation {saturation, number}%, brightness {brightness, number}%",
+                description: "Read out by screen readers",
+                values: { saturation: u64::from(saturation), brightness: u64::from(brightness) },
+            ),
+            ColorPickerLabel::Hue => format_message!(
+                intl,
+                id: "settings.fill-color.hue",
+                default_message: "Hue",
+                description: "Read out by screen readers, for the slider that picks a color's hue",
+            ),
+            ColorPickerLabel::Hex => format_message!(
+                intl,
+                id: "settings.fill-color.hex",
+                default_message: "Hex",
+                description: "Read out by screen readers, for the field a color's code is typed in, like #ff8800",
+            ),
+            ColorPickerLabel::Eyedropper => format_message!(
+                intl,
+                id: "settings.fill-color.eyedropper",
+                default_message: "Eyedropper",
+                description: "The tool that picks a color from the image",
+            ),
+            ColorPickerLabel::EyedropperHelp => format_message!(
+                intl,
+                id: "settings.fill-color.eyedropper.help",
+                default_message: "Pick a color",
+                description: "The eyedropper's tooltip",
+            ),
+            ColorPickerLabel::Swatches => format_message!(
+                intl,
+                id: "settings.fill-color.swatches",
+                default_message: "Suggested colors",
+                description: "Read out by screen readers",
+            ),
+            _ => return None,
+        })
+    }
 }
 
 /// The image to pick a color from with the eyedropper, as wide as the sheet: pressing picks the
@@ -971,7 +1331,11 @@ fn dropper(s: &Ui, room: f32, t: &Theme) -> Option<El> {
         .clip_rounded(6.0)
         .border(2.0, t.accent)
         .role("button")
-        .label("Pick a color from the image")
+        .label(format_message!(
+            &s.intl,
+            id: "settings.dropper",
+            default_message: "Pick a color from the image",
+        ))
         .cursor(rune::Cursor::Crosshair)
         .pixels(image.pixels())
         .on_drag(|s: &mut Ui, drag: &mut Drag, _: &mut Tx| {
@@ -980,12 +1344,8 @@ fn dropper(s: &Ui, room: f32, t: &Theme) -> Option<El> {
                 s.background.dropper = false;
             }
         });
-    Some(
-        col()
-            .w_full()
-            .gap(6.0)
-            .items_center()
-            .child(surface)
-            .child(note("Click to pick a color.", t)),
-    )
+    Some(col().w_full().gap(6.0).items_center().child(surface).child(note(
+        format_message!(&s.intl, id: "settings.dropper.hint", default_message: "Click to pick a color."),
+        t,
+    )))
 }

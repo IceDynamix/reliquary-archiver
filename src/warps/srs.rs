@@ -42,13 +42,20 @@ impl Profile {
     }
 }
 
-pub fn read(path: &Path) -> Result<Vec<Profile>, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("couldn't read it: {e}"))?;
+/// Why a backup couldn't be read
+#[derive(Debug)]
+pub enum BackupError {
+    File(std::io::Error),
+    NotABackup,
+}
+
+pub fn read(path: &Path) -> Result<Vec<Profile>, BackupError> {
+    let text = std::fs::read_to_string(path).map_err(BackupError::File)?;
     parse(&text)
 }
 
-pub fn parse(text: &str) -> Result<Vec<Profile>, String> {
-    let not_a_backup = || "it isn't a Star Rail Station backup".to_string();
+pub fn parse(text: &str) -> Result<Vec<Profile>, BackupError> {
+    let not_a_backup = || BackupError::NotABackup;
     let compressed = text.strip_prefix("srs").ok_or_else(not_a_backup)?;
     let wide = lz_str::decompress_from_utf16(compressed).ok_or_else(not_a_backup)?;
     let json = String::from_utf16(&wide).map_err(|_| not_a_backup())?;

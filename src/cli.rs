@@ -195,16 +195,17 @@ async fn capture(args: &Args, source: &SourceSpec) -> Option<Export> {
 #[cfg(feature = "warps")]
 fn log_warp_update(update: Update) {
     match update {
-        Update::Unavailable(why) => warn!("not keeping warps: {why}"),
+        Update::Unavailable(why) => warn!("not keeping warps: {}", why.words(crate::i18n::english())),
         Update::Notice(notice) => {
-            let title = notice.title();
-            let detail = notice.detail().map(|detail| format!(": {detail}")).unwrap_or_default();
+            let intl = crate::i18n::english();
+            let title = notice.title(intl);
+            let detail = notice.detail(intl).map(|detail| format!(": {detail}")).unwrap_or_default();
             match notice.tone() {
                 Tone::Info => info!("{title}{detail}"),
                 Tone::Error => warn!("{title}{detail}"),
             }
         }
-        Update::Busy { what: Some(what), .. } => tracing::debug!("{what}"),
+        Update::Busy { what: Some(what), .. } => tracing::debug!("{}", what.words(crate::i18n::english())),
         _ => {}
     }
 }
