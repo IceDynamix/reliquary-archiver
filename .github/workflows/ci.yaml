@@ -11,6 +11,18 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Pinned, so that a new nightly can't start failing the check. Keep in sync with rustfmt.toml
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-09-29
+          components: rustfmt
+      - name: Check formatting
+        run: cargo fmt --check
+
   build-windows:
     runs-on: windows-latest
     steps:
@@ -21,8 +33,6 @@ jobs:
         run: cargo build --verbose --no-default-features --features pcap,pktmon,stream,gui
       - name: Test with the window
         run: cargo test --no-default-features --features pcap,pktmon,stream,gui
-      - name: List missing translations
-        run: cargo test --no-default-features --features pcap,pktmon,stream,gui i18n::tests::every_translation -- --nocapture
       - uses: actions/upload-artifact@v4
         with:
           name: reliquary-archiver-x64
