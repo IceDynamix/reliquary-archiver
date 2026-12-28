@@ -100,7 +100,7 @@ impl BackgroundFill {
         BackgroundFill::Repeat,
     ];
 
-    /// What tells its tile from the others, whatever the language
+    /// The key of its tile, which doesn't depend on the language
     pub fn key(self) -> &'static str {
         match self {
             BackgroundFill::None => "none",
@@ -376,7 +376,7 @@ pub struct Settings {
     pub card_anchor: Anchor,
     pub theme: ThemeMode,
     pub accent: Accent,
-    /// The tag of the language the window is in, none for the system's
+    /// The selected language's tag. `None` follows the system
     pub language: Option<String>,
     /// Install updates without asking
     pub always_update: bool,

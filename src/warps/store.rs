@@ -594,7 +594,7 @@ impl Store {
                     Ok(AccountState {
                         request_counter: row.get(0)?,
                         last_sync: row.get::<_, Option<i64>>(1)?.map(from_second),
-                        // Earlier versions kept the error's words, which the next sync replaces
+                        // Earlier versions stored plain text, which the next sync replaces
                         last_error: row
                             .get::<_, Option<String>>(2)?
                             .and_then(|error| serde_json::from_str(&error).ok()),

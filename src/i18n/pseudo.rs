@@ -1,5 +1,5 @@
-//! English with accents on it, made from `locales/en.json`. Text in the window without accents isn't
-//! a message yet, or `locales/en.json` is out of date
+//! A pseudo-locale: English with accents, generated from `locales/en.json`. Text that shows up
+//! without accents isn't translatable yet, or `locales/en.json` is out of date
 
 use std::collections::HashMap;
 
@@ -8,7 +8,7 @@ use formatjs_intl::PrecompiledMessages;
 
 use super::Entry;
 
-/// The tag for accented English that Android and Chrome use as well
+/// The pseudo-locale tag that Android and Chrome use as well
 pub const TAG: &str = "en-XA";
 pub const NAME: &str = "Áççéñtéd";
 
@@ -25,7 +25,7 @@ pub fn messages() -> PrecompiledMessages {
         .collect()
 }
 
-/// Puts accents on the text in a message, not on the names of its values
+/// Adds accents to a message's text, but not to its placeholders
 fn accent(message: &mut [MessageFormatElement]) {
     for element in message {
         match element {

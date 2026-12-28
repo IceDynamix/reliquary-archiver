@@ -1,6 +1,5 @@
-//! What the warp service has to tell, in words. The service reports a [`Notice`] with what
-//! happened; the window, in its language, and the headless log, in English, show it as
-//! [`Notice::title`] and [`Notice::detail`].
+//! Notices from the warp service. [`Notice::title`] and [`Notice::detail`] format them, in the current
+//! language for the window and in English for the headless log.
 
 use std::path::PathBuf;
 
@@ -62,7 +61,7 @@ pub enum Notice {
     CorrectionFailed(String),
 }
 
-/// Why warps can't be kept
+/// Why warps can't be saved
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unavailable {
     NoFolder,
@@ -70,7 +69,7 @@ pub enum Unavailable {
 }
 
 impl Unavailable {
-    pub fn words(&self, intl: &Intl) -> String {
+    pub fn message(&self, intl: &Intl) -> String {
         match self {
             Unavailable::NoFolder => {
                 format_message!(intl, id: "warps.unavailable.no-folder", default_message: "There's no folder to keep the database in")
@@ -85,12 +84,12 @@ impl Unavailable {
     }
 }
 
-/// What the warp service is busy with
+/// What the warp service is doing
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Progress {
-    /// A sync was asked for and hasn't got to a pool yet
+    /// A sync was requested, but hasn't reached a pool yet
     Syncing,
-    /// `pulls` were fetched so far, of this pool and those before it
+    /// `pulls` is the number fetched so far, including earlier pools
     SyncingPool { pool: Pool, pulls: usize },
     FindingKey,
     CheckingLink,
@@ -99,7 +98,7 @@ pub enum Progress {
 }
 
 impl Progress {
-    pub fn words(self, intl: &Intl) -> String {
+    pub fn message(self, intl: &Intl) -> String {
         match self {
             Progress::Syncing => format_message!(intl, id: "warps.progress.syncing", default_message: "Syncing…"),
             Progress::SyncingPool { pool, pulls } => format_message!(
@@ -122,8 +121,8 @@ impl Progress {
 }
 
 impl Pool {
-    /// Its short name in the window, to show on its own. Inside a message it's [`Pool::full_name`],
-    /// and [`Pool::label`] is its name in exports
+    /// The short name, for showing on its own. Use [`Pool::full_name`] inside a message, and
+    /// [`Pool::label`] in exports
     pub fn name(self, intl: &Intl) -> String {
         match self {
             Pool::Character => format_message!(intl, id: "pool.character", default_message: "Character"),
@@ -135,8 +134,8 @@ impl Pool {
         }
     }
 
-    /// Its whole name, close to the game's. Messages set it apart with punctuation, as its form
-    /// can't change to fit a sentence
+    /// The full name, close to the game's. Set it apart with punctuation inside a message, because
+    /// it can't be inflected to fit a sentence
     pub fn full_name(self, intl: &Intl) -> String {
         match self {
             Pool::Character => format_message!(
@@ -277,7 +276,7 @@ impl Notice {
                 intl,
                 id: "notice.no-cached-key.no-history",
                 default_message: "The game hasn't opened its warp history lately. Open Warp → View Details in the game, then try again.",
-                description: "Warp and View Details are buttons in the game, use its own words for them",
+                description: "Warp and View Details are buttons in the game, use the names from the game",
             ),
             Notice::NotAHistoryLink => {
                 format_message!(intl, id: "notice.not-a-history-link.detail", default_message: "It needs to have an authkey in it")
@@ -286,14 +285,14 @@ impl Notice {
                 intl,
                 id: "notice.key-expired.detail",
                 default_message: "Open Warp → View Details in the game for a new one",
-                description: "Warp and View Details are buttons in the game, use its own words for them",
+                description: "Warp and View Details are buttons in the game, use the names from the game",
             ),
-            Notice::KeyFailed(error) | Notice::KeyRefused(error) => error.words(intl),
+            Notice::KeyFailed(error) | Notice::KeyRefused(error) => error.message(intl),
             Notice::NoKeyToSync => format_message!(
                 intl,
                 id: "notice.no-key-to-sync.detail",
                 default_message: "Open Warp → View Details in the game while the archiver runs",
-                description: "Warp and View Details are buttons in the game, use its own words for them",
+                description: "Warp and View Details are buttons in the game, use the names from the game",
             ),
             Notice::KeyOfAnotherAccount { other } => format_message!(
                 intl,
@@ -306,9 +305,9 @@ impl Notice {
                 id: "notice.sync-failed.retrying",
                 default_message: "{error}. What synced so far is saved, the rest is tried again in a few minutes.",
                 description: "The error is one of the warps.api messages",
-                values: { error: error.words(intl) },
+                values: { error: error.message(intl) },
             ),
-            Notice::SyncFailed { error, retrying: false } => error.words(intl),
+            Notice::SyncFailed { error, retrying: false } => error.message(intl),
             Notice::Synced { added, confirmed, waiting } => {
                 let mut parts = Vec::new();
                 if *added > 0 {

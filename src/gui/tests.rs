@@ -209,7 +209,7 @@ fn the_content_moves_down_for_the_strip_only_where_there_is_one() {
 }
 
 #[test]
-fn picking_a_language_changes_the_windows_words() {
+fn selecting_a_language_translates_the_window() {
     let mut rt = runtime("settings");
     click(&mut rt, "language-trigger");
     click(&mut rt, "language-option-en-XA");

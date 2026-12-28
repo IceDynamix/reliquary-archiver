@@ -163,7 +163,7 @@ fn live_sync(s: &Ui, t: &Theme) -> El {
         .build(t, |s, _| s.apply_port());
 
     let note = match (&s.port.error, s.port.pending) {
-        (Some(error), _) => error_note(error.words(intl), t),
+        (Some(error), _) => error_note(error.message(intl), t),
         (None, Some(port)) => note(
             format_message!(
                 intl,
@@ -326,9 +326,9 @@ fn appearance(s: &Ui, t: &Theme, over: &mut Vec<El>) -> El {
         ))
 }
 
-/// Picks the language, once there's more than English
+/// The language dropdown, hidden while English is the only language
 fn language_picker(s: &Ui, t: &Theme, over: &mut Vec<El>) -> Option<El> {
-    /// Stands for the system's language among the tags
+    /// The dropdown value for following the system language
     const SYSTEM: &str = "system";
     if i18n::languages().count() < 2 {
         return None;
@@ -1261,8 +1261,8 @@ fn color_picker(s: &Ui, room: f32, t: &Theme) -> El {
         .child(picker.build(&t.kit))
 }
 
-/// The color picker's own text. What it falls back to English for is either not shown here, or
-/// the same in every language (`#rrggbb`, degrees)
+/// Labels for the color picker. The ones missing here fall back to English, because they're either
+/// not shown or the same in every language (`#rrggbb`, degrees)
 fn picker_labels(intl: &Intl) -> impl Fn(ColorPickerLabel) -> Option<String> + 'static {
     // The picker keeps this, so it can't borrow the window's
     let intl = i18n::for_language(&intl.locale().to_string());

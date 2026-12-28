@@ -208,8 +208,8 @@ impl Summary {
         self.banners.iter().filter(move |b| b.pool == pool)
     }
 
-    /// What the character or light cone is called in `intl`'s language, in English if the app
-    /// doesn't have that
+    /// The character's or light cone's name in `intl`'s language, or in English if there's no
+    /// translation
     pub fn name(&self, item_id: u32, intl: &Intl) -> String {
         if let Some(name) = i18n::item_name(intl, item_id) {
             return name.to_string();

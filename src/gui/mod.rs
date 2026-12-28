@@ -211,7 +211,7 @@ pub fn run(taps: Vec<Tap>, options: Options) {
         // behind them, so they look the same on every machine
         if rune::tooling::headless_run().is_some() {
             let mut ui = Ui::new(settings::Settings::default());
-            // To look over a translation, or with `en-XA` for text that can't be translated yet
+            // For previewing a translation, or finding untranslatable text with `en-XA`
             if let Ok(tag) = std::env::var("ARCHIVER_LANGUAGE") {
                 ui.intl = crate::i18n::for_language(&tag);
             }
@@ -463,7 +463,7 @@ impl AppTray {
         }
     }
 
-    /// Writes the menu in `intl`'s language
+    /// Rebuilds the menu in `intl`'s language
     fn write_menu(&mut self, intl: &Intl) {
         self.icon.set_menu(tray_menu(intl, self.offers_hide));
     }

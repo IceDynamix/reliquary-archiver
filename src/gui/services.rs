@@ -269,7 +269,7 @@ impl Services {
         #[cfg(windows)]
         return super::run_on_start::set_run_on_start(enabled).map_err(|e| {
             warn!(%e, "failed to change run on startup");
-            e.words(intl)
+            e.message(intl)
         });
         #[cfg(not(windows))]
         {

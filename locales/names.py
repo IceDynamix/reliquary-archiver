@@ -19,7 +19,7 @@ from pathlib import Path
 DATA = "https://raw.githubusercontent.com/DimbreathBot/TurnBasedGameData/main"
 NAMES = Path(__file__).parent / "names"
 
-# What the game's data calls each language
+# Language codes used by the game's data
 GAME_LANGUAGES = {
     "de": "DE",
     "es": "ES",
@@ -35,7 +35,7 @@ GAME_LANGUAGES = {
     "zh-TW": "CHT",
 }
 
-# The Trailblazer goes by the player's name, so the data has none. Warps don't have them either
+# The Trailblazer is named after the player, so the data has no name for them. They aren't in warps either
 FIRST_TRAILBLAZER_ID = 8001
 
 
@@ -71,7 +71,7 @@ def main():
     NAMES.mkdir(exist_ok=True)
     for tag in tags:
         texts = text_map(GAME_LANGUAGES[tag])
-        # Names carry the game's markup, like "Silver Wolf LV.<unbreak>999</unbreak>"
+        # Names can contain markup, like "Silver Wolf LV.<unbreak>999</unbreak>"
         names = {str(item): re.sub("<[^>]*>", "", texts[hash]) for item, hash in sorted(items.items()) if texts.get(hash)}
         file = NAMES / f"{tag}.json"
         file.write_text(json.dumps(names, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

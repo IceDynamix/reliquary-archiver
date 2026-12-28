@@ -51,14 +51,14 @@ pub struct Ui {
     /// The update banner was dismissed for this run
     pub update_dismissed: bool,
     pub settings: Settings,
-    /// The window's text, in its language
+    /// Formats messages in the current language
     pub intl: Intl,
     /// The port field in the settings panel
     pub port: PortField,
     /// Why run on startup couldn't be changed
     pub run_on_start_error: Option<String>,
     pub panel: Option<Panel>,
-    /// The list of languages in the settings is open
+    /// Whether the language dropdown in the settings is open
     pub language_open: bool,
     pub notice: Option<Notice>,
     pub log_level: LevelFilter,
@@ -94,12 +94,12 @@ pub struct PortField {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PortError {
     Server(ServerError),
-    /// This was typed in instead of a port
+    /// The input isn't a valid port
     NotAPort(String),
 }
 
 impl PortError {
-    pub fn words(&self, intl: &Intl) -> String {
+    pub fn message(&self, intl: &Intl) -> String {
         match self {
             PortError::Server(error) => server_error(intl, error),
             PortError::NotAPort(text) => format_message!(
@@ -112,7 +112,7 @@ impl PortError {
     }
 }
 
-/// Why the WebSocket server couldn't start, for the window
+/// The error shown when the WebSocket server can't start
 pub fn server_error(intl: &Intl, error: &ServerError) -> String {
     match error {
         ServerError::PortInUse(port) => format_message!(
@@ -393,7 +393,7 @@ impl Default for Warps {
     }
 }
 
-/// What the file dialogs call CSV files
+/// The name of the CSV filter in file dialogs
 fn csv_files(intl: &Intl) -> String {
     format_message!(intl, id: "dialog.files.csv", default_message: "CSV files")
 }
@@ -404,7 +404,7 @@ pub struct Editing {
     /// The row of the pull it's pinned to, or [`POOL_START`]
     pub anchor: i64,
     pub place: Place,
-    /// The name of the item pulled, at a pull
+    /// The pulled item's name, when correcting a pull
     pub subject: String,
     /// The pull's star rating, at a pull: which counter its pity is, and whether it has a 50/50
     pub rarity: u8,
@@ -601,7 +601,7 @@ pub enum Stage {
 }
 
 impl Ui {
-    /// In English, until [`Ui::follow_language`]
+    /// Starts in English. [`Ui::follow_language`] applies the language setting
     pub fn new(settings: Settings) -> Self {
         Self {
             intl: i18n::for_language("en"),
@@ -663,7 +663,7 @@ impl Ui {
         }
     }
 
-    /// Takes up the language the settings ask for, the system's if they don't
+    /// Switches to the language selected in the settings, or the system's if none is
     pub fn follow_language(&mut self) {
         self.intl = match &self.settings.language {
             Some(tag) => i18n::for_language(tag),
@@ -2111,7 +2111,7 @@ mod tests {
         ui.apply_port();
         ui.sync_failed(ServerError::PortInUse(80));
         assert_eq!(ui.sync, LiveSync::Running { port: 23313, clients: 0 });
-        let error = ui.port.error.as_ref().map(|error| error.words(i18n::english()));
+        let error = ui.port.error.as_ref().map(|error| error.message(i18n::english()));
         assert_eq!(
             error.as_deref(),
             Some("Port 80 is in use. Close other copies or choose another port.")

@@ -1,4 +1,4 @@
-//! Times and chances as the window writes them. Numbers are written by [`crate::i18n::number`]
+//! Formats times and probabilities. For plain numbers, see [`crate::i18n::number`]
 
 use crate::i18n::{Intl, format_message};
 

@@ -153,7 +153,7 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
                     ),
                 ];
                 let picked = OUTCOMES.iter().position(|outcome| *outcome == editing.outcome);
-                let odds = editing.pool.toss();
+                let odds = editing.pool.odds();
                 body = body.child(
                     col().w_full().gap(6.0).child(text(odds).font(theme::BODY).color(t.text)).child(
                         SegmentedControl::new(&labels, picked)
@@ -192,7 +192,7 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
                         default_message: "Auto",
                         description: "Whether the next 5-star is guaranteed is worked out from the history, not set by hand",
                     ),
-                    editing.pool.toss().to_string(),
+                    editing.pool.odds().to_string(),
                     format_message!(
                         intl,
                         id: "correction.guarantee.guaranteed",
@@ -205,7 +205,7 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
                     intl,
                     id: "correction.guarantee",
                     default_message: "Next 5-star",
-                    description: "Heads the choice between Auto, 50/50 and Guaranteed",
+                    description: "Label above the choice between Auto, 50/50 and Guaranteed",
                 );
                 body = body.child(
                     col().w_full().gap(6.0).child(text(heading).font(theme::BODY).color(t.text)).child(

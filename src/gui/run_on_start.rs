@@ -22,8 +22,8 @@ pub enum RegistryError {
 }
 
 impl RegistryError {
-    /// What the settings say about it. Windows words the part after the colon
-    pub fn words(&self, intl: &Intl) -> String {
+    /// The error shown in the settings. The part after the colon comes from Windows
+    pub fn message(&self, intl: &Intl) -> String {
         match self {
             Self::OpenKey(e) => format_message!(
                 intl,
@@ -53,10 +53,10 @@ impl RegistryError {
     }
 }
 
-/// For the log, in English
+/// English, for the logs
 impl fmt::Display for RegistryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.words(i18n::english()))
+        f.write_str(&self.message(i18n::english()))
     }
 }
 

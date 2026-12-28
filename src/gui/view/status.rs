@@ -370,7 +370,7 @@ fn ready(s: &Ui, t: &Theme, uid: u32, inventory: Inventory) -> El {
             .child(kicker(&label, t.muted))
     };
     let divider = || el().w(1.0).h(40.0).fill(t.line).self_center();
-    // Each is under how many of them the account has
+    // Captions, each shown under its count
     let relics = format_message!(intl, id: "status.inventory.relics", default_message: "Relics");
     let light_cones = format_message!(intl, id: "status.inventory.light-cones", default_message: "Light cones");
     let characters = format_message!(intl, id: "status.inventory.characters", default_message: "Characters");

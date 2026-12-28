@@ -161,10 +161,10 @@ impl SyncStatus {
     pub fn of(s: &Ui) -> SyncStatus {
         let now = jiff::Timestamp::now();
         if let Some(error) = &s.warps.unavailable {
-            return SyncStatus::Unavailable(error.words(&s.intl));
+            return SyncStatus::Unavailable(error.message(&s.intl));
         }
         if let Some(busy) = s.warps.busy {
-            return SyncStatus::Busy(busy.words(&s.intl));
+            return SyncStatus::Busy(busy.message(&s.intl));
         }
         if s.warps_uid().is_none() {
             return SyncStatus::LoggedOut;
@@ -218,7 +218,7 @@ impl SyncStatus {
                 intl,
                 id: "warps.status.pending-key",
                 default_message: "{count, plural, one {# pull} other {# pulls}} pending · open Warp → View Details to sync",
-                description: "Warp and View Details are buttons in the game, use its own words for them",
+                description: "Warp and View Details are buttons in the game, use the names from the game",
                 values: { count: *count as u64 },
             ),
             SyncStatus::Synced { ago } => format_message!(
@@ -233,7 +233,7 @@ impl SyncStatus {
                 intl,
                 id: "warps.status.kept",
                 default_message: "{total, plural, one {# pull} other {# pulls}} · open Warp → View Details to sync",
-                description: "Warp and View Details are buttons in the game, use its own words for them",
+                description: "Warp and View Details are buttons in the game, use the names from the game",
                 values: { total: *total as u64 },
             ),
             SyncStatus::Reading => format_message!(intl, id: "warps.status.reading", default_message: "Reading your warps…"),

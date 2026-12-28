@@ -38,7 +38,7 @@
   },
   "correction.guarantee": {
     "message": "Next 5-star",
-    "description": "Heads the choice between Auto, 50/50 and Guaranteed"
+    "description": "Label above the choice between Auto, 50/50 and Guaranteed"
   },
   "correction.guarantee.auto": {
     "message": "Auto",
@@ -187,7 +187,7 @@
   },
   "history.empty.detail": {
     "message": "New warps are saved automatically. For the last 6 months, open Warp → View Details in the game. For older ones, import a Star Rail Station backup.",
-    "description": "Warp and View Details are buttons in the game, use its own words for them. Star Rail Station is a website"
+    "description": "Warp and View Details are buttons in the game, use the names from the game. Star Rail Station is a website"
   },
   "history.empty.title": {
     "message": "No warps yet"
@@ -277,7 +277,7 @@
   },
   "history.key.expired": {
     "message": "The authkey has expired. Open Warp → View Details in the game for a new one.",
-    "description": "The authkey is what lets the app read the game's warp history. Warp and View Details are buttons in the game, use its own words for them"
+    "description": "The authkey is what lets the app read the game's warp history. Warp and View Details are buttons in the game, use the names from the game"
   },
   "history.key.from-cache": {
     "message": "From game cache",
@@ -289,7 +289,7 @@
   },
   "history.key.none": {
     "message": "Open Warp → View Details in the game to sync.",
-    "description": "Warp and View Details are buttons in the game, use its own words for them"
+    "description": "Warp and View Details are buttons in the game, use the names from the game"
   },
   "history.last-synced": {
     "message": "Last synced {ago}",
@@ -513,7 +513,7 @@
   },
   "notice.key-expired.detail": {
     "message": "Open Warp → View Details in the game for a new one",
-    "description": "Warp and View Details are buttons in the game, use its own words for them"
+    "description": "Warp and View Details are buttons in the game, use the names from the game"
   },
   "notice.key-expired.title": {
     "message": "The authkey has expired"
@@ -535,7 +535,7 @@
   },
   "notice.no-cached-key.no-history": {
     "message": "The game hasn't opened its warp history lately. Open Warp → View Details in the game, then try again.",
-    "description": "Warp and View Details are buttons in the game, use its own words for them"
+    "description": "Warp and View Details are buttons in the game, use the names from the game"
   },
   "notice.no-cached-key.no-pages": {
     "message": "The game hasn't opened any web pages yet."
@@ -548,7 +548,7 @@
   },
   "notice.no-key-to-sync.detail": {
     "message": "Open Warp → View Details in the game while the archiver runs",
-    "description": "Warp and View Details are buttons in the game, use its own words for them"
+    "description": "Warp and View Details are buttons in the game, use the names from the game"
   },
   "notice.no-key-to-sync.title": {
     "message": "No authkey to sync with"
@@ -1337,7 +1337,7 @@
   },
   "warp-screen.average.most": {
     "message": "at most",
-    "description": "Under the most warps the 5-star can take"
+    "description": "Shown under the maximum number of warps for the 5-star"
   },
   "warp-screen.average.title": {
     "message": "Average warps needed"
@@ -1397,7 +1397,7 @@
     "message": "next 4-star featured",
     "description": "The next 4-star is sure to be a featured one"
   },
-  "warp-screen.four-star.toss": {
+  "warp-screen.four-star.odds": {
     "message": "next 4-star a {odds}",
     "description": "The odds for the next 4-star to be a featured one: 50/50, or 75/25 on light cone warps"
   },
@@ -1431,7 +1431,7 @@
   },
   "warp-screen.funds.total": {
     "message": "Total",
-    "description": "Beside how many warps all the passes and currencies above come to"
+    "description": "Label of the total number of warps from all the passes and currencies above"
   },
   "warp-screen.funds.total-warps": {
     "message": "{count, plural, one {# warp} other {# warps}}"
@@ -1508,7 +1508,7 @@
   },
   "warp-screen.odds.covered": {
     "message": "at most, covered",
-    "description": "Under the most warps the 5-star can take, which the account has"
+    "description": "Shown under the maximum number of warps for the 5-star, when the account has enough"
   },
   "warp-screen.odds.featured": {
     "message": "the featured one",
@@ -1520,7 +1520,7 @@
   },
   "warp-screen.odds.short": {
     "message": "at most, {missing, number} short",
-    "description": "Under the most warps the 5-star can take: how many more than the account has that is"
+    "description": "Shown under the maximum number of warps for the 5-star. {missing} is how many more the account needs"
   },
   "warp-screen.odds.title": {
     "message": "Your odds",
@@ -1618,7 +1618,7 @@
   },
   "warp-screen.ticket.pity": {
     "message": "{warp}, pity {pity, number} of {hard, number}",
-    "description": "The warp is one of the pool.*.full messages. Pity is the warps since the last 5-star, which comes by the last number at the latest"
+    "description": "The warp is one of the pool.*.full messages. Pity is the number of warps since the last 5-star. A 5-star is guaranteed at the second number"
   },
   "warp-screen.title": {
     "message": "Warp",
@@ -1690,7 +1690,7 @@
   },
   "warps.status.kept": {
     "message": "{total, plural, one {# pull} other {# pulls}} · open Warp → View Details to sync",
-    "description": "Warp and View Details are buttons in the game, use its own words for them"
+    "description": "Warp and View Details are buttons in the game, use the names from the game"
   },
   "warps.status.kept.short": {
     "message": "{total, plural, one {# pull} other {# pulls}}"
@@ -1706,7 +1706,7 @@
   },
   "warps.status.pending-key": {
     "message": "{count, plural, one {# pull} other {# pulls}} pending · open Warp → View Details to sync",
-    "description": "Warp and View Details are buttons in the game, use its own words for them"
+    "description": "Warp and View Details are buttons in the game, use the names from the game"
   },
   "warps.status.pending-next": {
     "message": "{count, plural, one {# pull} other {# pulls}} pending · next check {time}",

@@ -131,8 +131,8 @@ impl Pool {
         !matches!(self, Pool::Standard | Pool::Departure)
     }
 
-    /// What it's called when a 4 or 5 star can be the featured one or not, after its odds
-    pub fn toss(self) -> &'static str {
+    /// The odds of a 4 or 5 star being a featured one, when that isn't guaranteed
+    pub fn odds(self) -> &'static str {
         if self.is_light_cone() { "75/25" } else { "50/50" }
     }
 

@@ -1,7 +1,7 @@
 //! Collects the messages in the source and checks the files in `locales` against them.
 //!
-//! The source is read as tokens instead of with FormatJS's own tool, which skips the messages inside
-//! other macros such as `vec![…]` without a word.
+//! This scans the source's tokens instead of using FormatJS's own tool, which silently skips messages
+//! inside other macros such as `vec![…]`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -13,14 +13,14 @@ use super::*;
 
 type Catalog = BTreeMap<String, Entry>;
 
-/// The macros a message can be in
+/// The macros that define a message
 const MACROS: [&str; 3] = ["format_message", "formatted_message", "message_descriptor"];
 
 fn locales() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("locales")
 }
 
-/// Adds the messages in `source` to `found`, and what's wrong with them to `problems`
+/// Adds the messages in `source` to `found`, and any errors in them to `problems`
 fn collect(source: TokenStream, file: &str, found: &mut Catalog, problems: &mut Vec<String>) {
     let tokens: Vec<TokenTree> = source.into_iter().collect();
     for (i, token) in tokens.iter().enumerate() {
@@ -60,9 +60,9 @@ fn literal(arguments: &[TokenTree], name: &str) -> Option<String> {
 
 type Arguments = BTreeMap<String, std::collections::BTreeSet<ArgumentKind>>;
 
-/// The values a message takes, or why it can't be read
+/// The placeholders in a message, or the parse error
 fn arguments(message: &str) -> Result<Arguments, String> {
-    // An apostrophe there quotes the brace, which then shows up as text
+    // An apostrophe before a brace escapes it, so the placeholder would show up as text
     if message.contains("'{") || message.contains("'}") {
         return Err("has ' right before a brace, which ICU takes for a quote. Use ’".into());
     }
@@ -82,7 +82,7 @@ fn problems_in_english(message: &str) -> impl Iterator<Item = String> {
     arguments(message).err().into_iter().chain(spaces)
 }
 
-/// What would keep `translation` from being shown as it's meant to
+/// The errors in `translation`, compared to the messages in the source
 fn problems_in_translation(source: &Catalog, translation: &Catalog) -> Vec<String> {
     let mut problems = Vec::new();
     for (id, entry) in translation {
@@ -99,7 +99,7 @@ fn problems_in_translation(source: &Catalog, translation: &Catalog) -> Vec<Strin
                 for (name, kinds) in &given {
                     match expected.get(name) {
                         None => problems.push(format!("{id}: the English has no {{{name}}}")),
-                        // Any value can be shown plainly, but only a number has a plural
+                        // Any value works as a plain placeholder, but only numbers can be pluralized
                         Some(expected) if kinds.iter().any(|kind| *kind != ArgumentKind::Value && !expected.contains(kind)) => {
                             problems.push(format!("{id}: {{{name}}} is something else in the English"));
                         }
@@ -181,7 +181,7 @@ fn every_translation_can_be_shown() {
         let problems = problems_in_translation(&source, &translation);
         assert!(problems.is_empty(), "{}:\n{}", language.tag, problems.join("\n"));
 
-        // Seen with `--nocapture`, as CI runs it
+        // Only visible with `--nocapture`, which CI uses
         let missing: Vec<&String> = source.keys().filter(|id| !translation.contains_key(*id)).collect();
         println!("{}: {} of {} translated", language.tag, source.len() - missing.len(), source.len());
         for id in missing {

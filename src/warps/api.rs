@@ -61,8 +61,8 @@ pub enum ApiError {
 }
 
 impl ApiError {
-    /// What went wrong, in `intl`'s language. The messages in it are the server's and the system's own
-    pub fn words(&self, intl: &Intl) -> String {
+    /// The error in `intl`'s language. Details from the server or the system aren't translated
+    pub fn message(&self, intl: &Intl) -> String {
         match self {
             ApiError::Expired => format_message!(intl, id: "warps.api.expired", default_message: "The authkey has expired"),
             ApiError::Rejected(message) => format_message!(
@@ -94,10 +94,10 @@ impl ApiError {
     }
 }
 
-/// In English, for the logs
+/// English, for the logs
 impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.words(crate::i18n::english()))
+        f.write_str(&self.message(crate::i18n::english()))
     }
 }
 

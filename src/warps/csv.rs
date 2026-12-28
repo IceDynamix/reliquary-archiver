@@ -92,7 +92,7 @@ pub struct CsvImport {
 pub enum CsvError {
     Empty,
     MissingColumns(Vec<&'static str>),
-    /// The row, counted as a spreadsheet does, has nothing usable in the column
+    /// The column has no usable value in this row. Rows are numbered as in a spreadsheet
     BadField {
         row: usize,
         column: &'static str,

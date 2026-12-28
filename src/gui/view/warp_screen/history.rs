@@ -10,7 +10,7 @@
 use rune::{Color, Cx, El, Icon, SurfaceFit, Tx, col, el, row, text};
 use rune_kit::{IconButton, IconButtonVariant, PopupItem, PopupList, ScrollBar, ScrollBarStyle, TextInput};
 
-use super::{COUNT, GAP, View, figure, outcome_color, pity_words, rise, scrolling};
+use super::{COUNT, GAP, View, figure, outcome_color, pity_text, rise, scrolling};
 use crate::gui::art::Art;
 use crate::gui::icons;
 use crate::gui::state::{PageScroll, Ui, WarpPage, leave_wheel};
@@ -215,7 +215,7 @@ pub(super) fn empty(s: &Ui, summary: &Summary, cx: &Cx<Ui>, t: &Theme, layer: &m
         intl,
         id: "history.empty.detail",
         default_message: "New warps are saved automatically. For the last 6 months, open Warp → View Details in the game. For older ones, import a Star Rail Station backup.",
-        description: "Warp and View Details are buttons in the game, use its own words for them. Star Rail Station is a website",
+        description: "Warp and View Details are buttons in the game, use the names from the game. Star Rail Station is a website",
     );
     col()
         .key("history-empty")
@@ -292,7 +292,7 @@ fn heading(view: &View, intl: &Intl, t: &Theme) -> El {
             id: "history.figure.won",
             default_message: "won {won, number} of {played, plural, one {# {odds}} other {# {odds}s}}",
             description: "Under the share won as a percentage, in big digits. The odds for a 5-star to be the featured one are 50/50, or 75/25 on light cone warps",
-            values: { won: stats.won5 as u64, played: stats.played5 as u64, odds: view.pool.toss() },
+            values: { won: stats.won5 as u64, played: stats.played5 as u64, odds: view.pool.odds() },
         );
         figures.push(figure(percent(intl, stats.won5 as f64 / stats.played5 as f64), &words, t));
     }
@@ -409,7 +409,7 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
     let intl = &s.intl;
     let name = view.summary.name(five.item_id, intl);
     let ring = outcome_color(five.outcome, t);
-    let mut about = vec![name.clone(), pity_words(intl, view.pool, five.pity, five.outcome), local(five.time, "%Y-%m-%d")];
+    let mut about = vec![name.clone(), pity_text(intl, view.pool, five.pity, five.outcome), local(five.time, "%Y-%m-%d")];
     if !five.confirmed {
         about.push(format_message!(
             intl,
@@ -494,7 +494,7 @@ fn legend(pool: Pool, intl: &Intl, t: &Theme) -> El {
                 id: "history.legend.won",
                 default_message: "Won the {odds}",
                 description: "The odds are 50/50, or 75/25 on light cone warps",
-                values: { odds: pool.toss() },
+                values: { odds: pool.odds() },
             ),
             Outcome::Won,
         ))
@@ -513,7 +513,7 @@ fn legend(pool: Pool, intl: &Intl, t: &Theme) -> El {
                 id: "history.legend.lost",
                 default_message: "Lost the {odds}",
                 description: "The odds are 50/50, or 75/25 on light cone warps",
-                values: { odds: pool.toss() },
+                values: { odds: pool.odds() },
             ),
             Outcome::Lost,
         ))
@@ -606,7 +606,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
                     id: "history.latest.correct.help",
                     default_message: "Correct its pity or {odds}",
                     description: "Tooltip on a pull that opens its correction when clicked. The odds are 50/50, or 75/25 on light cone warps",
-                    values: { odds: pool.toss() },
+                    values: { odds: pool.odds() },
                 ))
                 .on_press(move |s: &mut Ui| s.edit_pull(pool, row));
         }
@@ -739,7 +739,7 @@ fn describe(pool: Pool, set: &Correction, intl: &Intl) -> String {
             default_message: "guaranteed",
             description: "The next 5-star is sure to be the featured one. In a row of what was set: 45 · 4★ 3 · guaranteed",
         )),
-        Some(false) => parts.push(pool.toss().to_string()),
+        Some(false) => parts.push(pool.odds().to_string()),
         None => {}
     }
     parts.join("  ·  ")
@@ -775,18 +775,18 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
     let usable = summary.key.as_ref().is_some_and(|key| key.usable(now));
 
     let key_detail = match &summary.key {
-        Some(key) if key.usable(now) => key_words(key.origin, &ago(intl, now, key.obtained_at), intl),
+        Some(key) if key.usable(now) => key_text(key.origin, &ago(intl, now, key.obtained_at), intl),
         Some(_) => format_message!(
             intl,
             id: "history.key.expired",
             default_message: "The authkey has expired. Open Warp → View Details in the game for a new one.",
-            description: "The authkey is what lets the app read the game's warp history. Warp and View Details are buttons in the game, use its own words for them",
+            description: "The authkey is what lets the app read the game's warp history. Warp and View Details are buttons in the game, use the names from the game",
         ),
         None => format_message!(
             intl,
             id: "history.key.none",
             default_message: "Open Warp → View Details in the game to sync.",
-            description: "Warp and View Details are buttons in the game, use its own words for them",
+            description: "Warp and View Details are buttons in the game, use the names from the game",
         ),
     };
     let mut detail = col().gap(3.0).child(text(key_detail).font(theme::SMALL).color(t.muted).wrap());
@@ -801,7 +801,7 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
         detail = detail.child(text(words).font(theme::SMALL).color(t.faint));
     }
     if let Some(error) = &summary.last_error {
-        detail = detail.child(text(error.words(intl)).font(theme::SMALL).color(t.bad).wrap());
+        detail = detail.child(text(error.message(intl)).font(theme::SMALL).color(t.bad).wrap());
     }
     let sync = format_message!(
         intl,
@@ -1144,7 +1144,7 @@ fn profile_picker(pick: &crate::gui::state::ProfilePick, intl: &Intl, t: &Theme)
 }
 
 /// Where a usable authkey came from and how long `ago`
-fn key_words(origin: crate::warps::store::KeyOrigin, ago: &str, intl: &Intl) -> String {
+fn key_text(origin: crate::warps::store::KeyOrigin, ago: &str, intl: &Intl) -> String {
     use crate::warps::store::KeyOrigin;
     match origin {
         KeyOrigin::Capture => format_message!(
