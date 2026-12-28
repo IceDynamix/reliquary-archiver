@@ -93,10 +93,11 @@ fn correction_body(editing: &Editing, t: &Theme) -> El {
                 ];
                 let labels = OUTCOMES.map(|(_, label)| label);
                 let picked = OUTCOMES.iter().position(|(outcome, _)| *outcome == editing.outcome);
+                let odds = editing.pool.odds();
                 body = body.child(
-                    col().w_full().gap(6.0).child(text("50/50").font(theme::BODY).color(t.text)).child(
+                    col().w_full().gap(6.0).child(text(odds).font(theme::BODY).color(t.text)).child(
                         SegmentedControl::new(&labels, picked)
-                            .label("How its 50/50 went")
+                            .label(format!("How its {odds} went"))
                             .fit()
                             .on_pick(|s: &mut Ui, i, _| {
                                 if let Some(editing) = s.warps.editing.as_mut() {
@@ -114,9 +115,9 @@ fn correction_body(editing: &Editing, t: &Theme) -> El {
                 .child(number("correct-pity5", "5-star pity", &editing.pity5, |e| &mut e.pity5))
                 .child(number("correct-pity4", "4-star pity", &editing.pity4, |e| &mut e.pity4));
             if editing.rate_up {
-                const GUARANTEES: [(Option<bool>, &str); 3] = [(None, "Auto"), (Some(false), "50/50"), (Some(true), "Guaranteed")];
-                let labels = GUARANTEES.map(|(_, label)| label);
-                let picked = GUARANTEES.iter().position(|(g, _)| *g == editing.guarantee5);
+                const GUARANTEES: [Option<bool>; 3] = [None, Some(false), Some(true)];
+                let labels = ["Auto", editing.pool.odds(), "Guaranteed"];
+                let picked = GUARANTEES.iter().position(|g| *g == editing.guarantee5);
                 body = body.child(
                     col()
                         .w_full()
@@ -128,7 +129,7 @@ fn correction_body(editing: &Editing, t: &Theme) -> El {
                                 .fit()
                                 .on_pick(|s: &mut Ui, i, _| {
                                     if let Some(editing) = s.warps.editing.as_mut() {
-                                        editing.guarantee5 = GUARANTEES[i].0;
+                                        editing.guarantee5 = GUARANTEES[i];
                                     }
                                 })
                                 .build(&t.kit)

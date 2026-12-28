@@ -18,6 +18,7 @@ use crate::gui::theme::{self, Theme};
 use crate::gui::view::format::{ago, clock, grouped, local, percent, utc};
 use crate::gui::view::parts::{Pill, dot_sep, kicker, option_row, pill, rule, submit_on_enter, tab, ticket_on};
 use crate::gui::view::warps::five_keys;
+use crate::warps::Pool;
 use crate::warps::service::{NO_ACCOUNT, Summary};
 use crate::warps::stats::{Correction, Highlight, Outcome, POOL_START, Place};
 
@@ -229,7 +230,7 @@ fn heading(view: &View, t: &Theme) -> El {
     if stats.played5 > 0 {
         figures.push(figure(
             percent(stats.won5 as f64 / stats.played5 as f64),
-            &format!("won {} of {} 50/50s", stats.won5, stats.played5),
+            &format!("won {} of {} {}s", stats.won5, stats.played5, view.pool.odds()),
             t,
         ));
     }
@@ -292,7 +293,7 @@ fn fives_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El 
     let keys = five_keys(&stats.fives);
     let medallions = stats.fives.iter().zip(keys).map(|(five, key)| medallion(s, view, five, key, t));
     let grid = row().key("history-fives").w_full().flex_wrap().children(medallions);
-    let legend = view.pool.has_rate_up().then(|| legend(t).px(22.0).pb(20.0));
+    let legend = view.pool.has_rate_up().then(|| legend(view.pool, t).px(22.0).pb(20.0));
     if !scrolls {
         let grid = col()
             .w_full()
@@ -313,7 +314,7 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
     let name = view.summary.name(five.item_id);
     let ring = outcome_color(five.outcome, t);
     let when = local(five.time, "%Y-%m-%d");
-    let outcome = outcome_suffix(five.outcome);
+    let outcome = outcome_suffix(view.pool, five.outcome);
     let live = if five.confirmed {
         ""
     } else {
@@ -362,8 +363,8 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
     .child(text(name).font(theme::SMALL).color(t.muted).truncate().max_w(CELL - 4.0))
 }
 
-fn legend(t: &Theme) -> El {
-    let entry = |label: &'static str, outcome: Outcome| {
+fn legend(pool: Pool, t: &Theme) -> El {
+    let entry = |label: String, outcome: Outcome| {
         row()
             .gap(6.0)
             .center_y()
@@ -373,9 +374,9 @@ fn legend(t: &Theme) -> El {
     row()
         .gap(16.0)
         .flex_wrap()
-        .child(entry("Won the 50/50", Outcome::Won))
-        .child(entry("Guaranteed", Outcome::Guaranteed))
-        .child(entry("Lost the 50/50", Outcome::Lost))
+        .child(entry(format!("Won the {}", pool.odds()), Outcome::Won))
+        .child(entry("Guaranteed".into(), Outcome::Guaranteed))
+        .child(entry(format!("Lost the {}", pool.odds()), Outcome::Lost))
 }
 
 /// The latest pulls, newest first, with the pity the 5 stars came at. When it `scrolls` the card
@@ -399,7 +400,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
             let row = pull.row.unwrap_or(POOL_START);
             rows.push(marker(
                 &format!("set-after-{i}"),
-                &format!("Pity set to {}", describe(set)),
+                &format!("Pity set to {}", describe(pool, set)),
                 pool,
                 row,
                 i == 0,
@@ -455,7 +456,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
                 .radius(6.0)
                 .hover(t.text.alpha(0.05))
                 .cursor(rune::Cursor::Pointer)
-                .help("Correct its pity or 50/50")
+                .help(format!("Correct its pity or {}", pool.odds()))
                 .on_press(move |s: &mut Ui| s.edit_pull(pool, row));
         }
         rows.push(line);
@@ -465,7 +466,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
         if let Some(carried) = &stats.carried_in {
             rows.push(marker(
                 "carried-in",
-                &format!("Before the first pull: {}", describe(carried)),
+                &format!("Before the first pull: {}", describe(pool, carried)),
                 pool,
                 POOL_START,
                 false,
@@ -511,7 +512,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
 
 /// A row in the latest pulls for a correction to the counters, which opens it again, with a button
 /// that removes it. `latest` when it's after the latest pull: it's the pity now
-fn marker(key: &str, words: &str, pool: crate::warps::Pool, anchor: i64, latest: bool, t: &Theme) -> El {
+fn marker(key: &str, words: &str, pool: Pool, anchor: i64, latest: bool, t: &Theme) -> El {
     let carried_in = anchor == POOL_START;
     let remove = el()
         .key("remove")
@@ -555,7 +556,7 @@ fn marker(key: &str, words: &str, pool: crate::warps::Pool, anchor: i64, latest:
 }
 
 /// What a correction to the counters sets, in a few words
-fn describe(set: &Correction) -> String {
+fn describe(pool: Pool, set: &Correction) -> String {
     let mut parts = Vec::new();
     if let Some(pity) = set.pity5 {
         parts.push(pity.to_string());
@@ -565,7 +566,7 @@ fn describe(set: &Correction) -> String {
     }
     match set.guarantee5 {
         Some(true) => parts.push("guaranteed".into()),
-        Some(false) => parts.push("50/50".into()),
+        Some(false) => parts.push(pool.odds().into()),
         None => {}
     }
     parts.join("  ·  ")

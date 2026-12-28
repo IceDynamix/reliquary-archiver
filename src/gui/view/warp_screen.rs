@@ -39,7 +39,7 @@ use crate::gui::state::{Funds, PageScroll, Roster, Ui, WarpPage, snap_wheel, tur
 use crate::gui::theme::{self, Theme};
 use crate::warps::odds::{self, Rates};
 use crate::warps::service::{PoolBanner, Summary};
-use crate::warps::stats::{Highlight, Outcome, PoolStats};
+use crate::warps::stats::{Highlight, Outcome, PoolStats, RecentPull};
 use crate::warps::{FOUR_STAR_PITY, Pool, item};
 
 /// Narrower than this, the screen stacks
@@ -204,19 +204,26 @@ fn outcome_color(outcome: Outcome, t: &Theme) -> Color {
     }
 }
 
-/// How a 5 star's 50/50 went, when there's something to say
-fn outcome_words(outcome: Outcome) -> Option<&'static str> {
+/// How a 5 star's 50/50 went (a 75/25 for light cones), when there's something to say
+fn outcome_words(pool: Pool, outcome: Outcome) -> Option<String> {
     match outcome {
-        Outcome::Won => Some("won the 50/50"),
-        Outcome::Guaranteed => Some("guaranteed"),
-        Outcome::Lost => Some("lost the 50/50"),
+        Outcome::Won => Some(format!("won the {}", pool.odds())),
+        Outcome::Guaranteed => Some("guaranteed".into()),
+        Outcome::Lost => Some(format!("lost the {}", pool.odds())),
         Outcome::Unknown | Outcome::None => None,
     }
 }
 
 /// [`outcome_words`] to follow a 5 star's pity: `, won the 50/50`, or nothing
-fn outcome_suffix(outcome: Outcome) -> String {
-    outcome_words(outcome).map_or(String::new(), |words| format!(", {words}"))
+fn outcome_suffix(pool: Pool, outcome: Outcome) -> String {
+    outcome_words(pool, outcome).map_or(String::new(), |words| format!(", {words}"))
+}
+
+/// A 5 star pulled this session: `Silver Wolf at 71 (won the 50/50)`. The odds are those of the
+/// warp it came from, which needn't be the one selected
+fn session_five(recent: &RecentPull, name: &str) -> String {
+    let outcome = outcome_words(recent.pull.pool, recent.outcome).map_or(String::new(), |words| format!(" ({words})"));
+    format!("{name} at {}{outcome}", recent.pity)
 }
 
 /// Everything the screen shows of one pool
@@ -1307,13 +1314,13 @@ fn finished_block(view: &View, t: &Theme) -> El {
             col()
                 .pb(10.0)
                 .gap(8.0)
-                .child(big_pill("Finished", t.gold))
+                .child(big_pill("Finished".into(), t.gold))
                 .child(text(format!("of {total} warps")).font(theme::LABEL).color(t.muted)),
         )
 }
 
 /// The outlined word next to the big number
-fn big_pill(words: &'static str, tint: Color) -> El {
+fn big_pill(words: String, tint: Color) -> El {
     row()
         .h(24.0)
         .px(11.0)
@@ -1333,9 +1340,9 @@ fn pity_block(view: &View, cx: &Cx<Ui>, t: &Theme) -> El {
 
     let state = match (view.pool.has_rate_up(), stats.guarantee5) {
         (false, _) => None,
-        (true, Some(true)) => Some(("Guaranteed", gold)),
-        (true, Some(false)) => Some(("50/50", t.text.alpha(0.75))),
-        (true, None) => Some(("50/50?", t.text.alpha(0.5))),
+        (true, Some(true)) => Some(("Guaranteed".to_string(), gold)),
+        (true, Some(false)) => Some((view.pool.odds().to_string(), t.text.alpha(0.75))),
+        (true, None) => Some((format!("{}?", view.pool.odds()), t.text.alpha(0.5))),
     };
     let number = row()
         .key(format!("pity-{}", view.pool.gacha_type()))
@@ -1405,9 +1412,9 @@ fn pity_block(view: &View, cx: &Cx<Ui>, t: &Theme) -> El {
         None => format!("{to_hard} to hard pity"),
     };
     let four = match stats.guarantee4 {
-        Some(true) => "  ·  next 4-star featured",
-        Some(false) => "  ·  next 4-star a 50/50",
-        None => "",
+        Some(true) => "  ·  next 4-star featured".to_string(),
+        Some(false) => format!("  ·  next 4-star a {}", view.pool.odds()),
+        None => String::new(),
     };
     col().key("pity-block").w_full().gap(8.0).child(number).child(meter.mt(6.0)).child(
         text(format!(
@@ -1568,7 +1575,7 @@ fn name_tags(view: &View, item: u32, t: &Theme) -> El {
         "Featured 5-star".to_string()
     } else {
         view.stats.fives.first().map_or("5-star".into(), |f| {
-            format!("Latest 5-star  ·  pity {}{}", f.pity, outcome_suffix(f.outcome))
+            format!("Latest 5-star  ·  pity {}{}", f.pity, outcome_suffix(view.pool, f.outcome))
         })
     };
     let owned = view.roster.map(|r| r.copies(item)).map(|c| match c {
@@ -1620,7 +1627,7 @@ fn history_strip(view: &View, width: f32, t: &Theme) -> El {
     let keys = five_keys(shown.iter().copied());
     let bars = shown.iter().zip(keys).rev().enumerate().map(|(i, (five, key))| {
         let when = local(five.time, "%Y-%m-%d");
-        let outcome = outcome_suffix(five.outcome);
+        let outcome = outcome_suffix(view.pool, five.outcome);
         el().key(key)
             .w(bar_w)
             .h(4.0 + (tall - 4.0) * (five.pity as f32 / hard).min(1.0))
@@ -1709,10 +1716,8 @@ fn session_row(s: &Ui, view: &View, t: &Theme) -> Option<El> {
     for recent in view.summary.session(s.warps.session_start) {
         warps += 1;
         if recent.pull.rarity == 5 {
-            fives.push_str(&format!("  ·  {} at {}", view.summary.name(recent.pull.item_id), recent.pity));
-            if let Some(words) = outcome_words(recent.outcome) {
-                fives.push_str(&format!(" ({words})"));
-            }
+            fives.push_str("  ·  ");
+            fives.push_str(&session_five(recent, &view.summary.name(recent.pull.item_id)));
         }
     }
     if warps == 0 {
@@ -1764,5 +1769,41 @@ fn ends(end: jiff::Timestamp) -> String {
         format!("{days}d {hours}h left")
     } else {
         format!("{hours}h {}m left", left % 3600 / 60)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::warps::{Pull, Sources};
+
+    #[test]
+    fn a_five_star_has_the_odds_of_the_warp_it_came_from() {
+        let words = |pool, outcome| {
+            let recent = RecentPull {
+                pull: Pull {
+                    id: None,
+                    uid: 600000001,
+                    pool,
+                    gacha_id: 1,
+                    item_id: 1,
+                    rarity: 5,
+                    time: jiff::Timestamp::UNIX_EPOCH,
+                    request_no: None,
+                    batch_index: 0,
+                    sources: Sources::LIVE,
+                    row: None,
+                },
+                pity: 71,
+                outcome,
+                correction: None,
+                set_after: None,
+            };
+            session_five(&recent, "It")
+        };
+        assert_eq!(words(Pool::Character, Outcome::Lost), "It at 71 (lost the 50/50)");
+        assert_eq!(words(Pool::LightCone, Outcome::Lost), "It at 71 (lost the 75/25)");
+        assert_eq!(words(Pool::CollabLightCone, Outcome::Won), "It at 71 (won the 75/25)");
+        assert_eq!(words(Pool::Standard, Outcome::None), "It at 71");
     }
 }
