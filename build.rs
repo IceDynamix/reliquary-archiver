@@ -1,14 +1,15 @@
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fs::File;
 use std::path::Path;
 
-use reliquary::resource::ResourceMap;
 use reliquary::resource::excel::{
     AvatarConfig, AvatarConfigMap, AvatarExRankConfig, AvatarExRankConfigMap, AvatarSkillTreeConfig, AvatarSkillTreeConfigMap,
     EquipmentConfig, EquipmentConfigMap, ItemConfig, ItemConfigMap, MultiplePathAvatarConfig, MultiplePathAvatarConfigMap, RelicConfig,
     RelicConfigMap, RelicMainAffixConfig, RelicMainAffixConfigMap, RelicSetConfig, RelicSetConfigMap, RelicSubAffixConfig,
     RelicSubAffixConfigMap,
 };
+use reliquary::resource::{ResourceMap, TextMapEntry};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -26,18 +27,28 @@ fn main() {
         println!("cargo::rustc-cfg=pktmon_only");
     }
 
-    // The names in these aren't downloaded, because the game's text is over 50 MB.
-    // `locales/names.py` keeps the ones that are needed in the repository
-    download_config::<AvatarConfigMap, AvatarConfig>(&["AvatarConfigLD.json"]);
-    download_config::<EquipmentConfigMap, EquipmentConfig>(&[]);
-    download_config::<RelicSetConfigMap, RelicSetConfig>(&[]);
-    download_config::<ItemConfigMap, ItemConfig>(&[]);
+    // the text map is really, REALLY large (>25MB), so we're optimizing by only
+    // keeping the entries used from relevant config files where the strings are required
+    // for the export
+    let mut text_hashes: HashSet<TextMapEntry> = HashSet::new();
+
+    let avatars = download_config::<AvatarConfigMap, AvatarConfig>(&["AvatarConfigLD.json"]);
+    text_hashes.extend(avatars.iter().map(|cfg| cfg.AvatarName));
+    let equipment = download_config::<EquipmentConfigMap, EquipmentConfig>(&[]);
+    text_hashes.extend(equipment.iter().map(|cfg| cfg.EquipmentName));
+    let relic_sets = download_config::<RelicSetConfigMap, RelicSetConfig>(&[]);
+    text_hashes.extend(relic_sets.iter().map(|cfg| cfg.SetName));
+    let items = download_config::<ItemConfigMap, ItemConfig>(&[]);
+    text_hashes.extend(items.iter().filter_map(|cfg| cfg.ItemName));
+
     download_config::<AvatarSkillTreeConfigMap, AvatarSkillTreeConfig>(&["AvatarSkillTreeConfigLD.json"]);
     download_config::<MultiplePathAvatarConfigMap, MultiplePathAvatarConfig>(&[]);
     download_config::<RelicConfigMap, RelicConfig>(&[]);
     download_config::<RelicMainAffixConfigMap, RelicMainAffixConfig>(&[]);
     download_config::<RelicSubAffixConfigMap, RelicSubAffixConfig>(&[]);
     download_config::<AvatarExRankConfigMap, AvatarExRankConfig>(&[]);
+
+    save_text_map(&text_hashes, "EN");
 
     if env::var_os("CARGO_FEATURE_WARPS").is_some() {
         download_warp_banners();
@@ -52,13 +63,27 @@ fn main() {
 }
 
 /// Downloads the entries of config map `M`, plus those in `more_files` (configs some entries are
-/// kept apart in), and writes them all to OUT_DIR as `M`'s file.
-fn download_config<M: ResourceMap, Entry: Serialize + DeserializeOwned>(more_files: &[&str]) {
+/// kept apart in), and writes them all to OUT_DIR as `M`'s file. Returns the entries.
+fn download_config<M: ResourceMap, Entry: Serialize + DeserializeOwned>(more_files: &[&str]) -> Vec<Entry> {
     let files = std::iter::once(M::get_json_name()).chain(more_files.iter().copied());
     let entries: Vec<Entry> = files
         .flat_map(|file| download_as_json::<Vec<Entry>>(&resource_path(file)))
         .collect();
     write_to_out(&entries, M::get_json_name());
+    entries
+}
+
+fn save_text_map(hashes: &HashSet<TextMapEntry>, language: &str) {
+    let hashes: HashSet<String> = hashes.iter().map(|k| k.Hash.to_string()).collect();
+
+    let file_name = format!("TextMap{language}.json");
+
+    let text_map: HashMap<String, String> = download_as_json::<HashMap<String, String>>(&format!("TextMap/{file_name}"))
+        .into_iter()
+        .filter(|(k, _)| hashes.contains(k))
+        .collect();
+
+    write_to_out(&text_map, &file_name);
 }
 
 fn resource_path(name: &str) -> String {
@@ -99,6 +124,9 @@ fn download_with_ureq<T: DeserializeOwned>(url: &str) -> Result<T, String> {
         .call()
         .map_err(|e| e.to_string())?
         .body_mut()
+        .with_config()
+        // at time of writing, textmap is ~60 MiB
+        .limit(80 * 1024 * 1024)
         .read_json()
         .map_err(|e| format!("invalid json: {e}"))
 }

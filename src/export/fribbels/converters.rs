@@ -16,8 +16,7 @@ use crate::export::fribbels::utils::*;
 pub fn export_proto_material(db: &Database, proto: &ProtoMaterial) -> Option<Material> {
     let cfg = db.item_config.get(&proto.tid)?;
     let id = cfg.ID;
-    // Items without a name of any kind are the game's own, such as the pieces of a minigame
-    let name = cfg.ItemName?.lookup(&db.text_map).map(|s| s.to_string()).unwrap_or_default();
+    let name = cfg.ItemName.and_then(|hash| db.text_map.get(&hash)).map(|s| s.to_string())?;
     let count = proto.num;
 
     debug!(material = name, count, "detected");
@@ -146,7 +145,7 @@ pub fn export_proto_light_cone(db: &Database, proto: &ProtoLightCone) -> Option<
         return None;
     };
     let id = cfg.EquipmentID;
-    let name = cfg.EquipmentName.lookup(&db.text_map).map(|s| s.to_string()).unwrap_or_default();
+    let name = cfg.EquipmentName.lookup(&db.text_map).map(|s| s.to_string())?;
 
     let level = proto.level;
     let superimposition = proto.rank;
@@ -170,7 +169,7 @@ pub fn export_proto_light_cone(db: &Database, proto: &ProtoLightCone) -> Option<
 /// Converts a proto multipath character to an export character
 pub fn export_proto_multipath_character(db: &Database, proto: &ProtoAvatarPathData) -> Option<Character> {
     let id = proto.avatar_id;
-    let name = db.lookup_avatar_name(id).unwrap_or_default();
+    let name = db.lookup_avatar_name(id)?;
     let path = avatar_path_lookup(db, id)?.to_owned();
     let affinitive_eidolons = db
         .avatar_ex_rank_config
