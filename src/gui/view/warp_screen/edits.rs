@@ -54,7 +54,7 @@ pub fn dialogs(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
     if let Some(editing) = &s.warps.editing {
         let spec = Sheet {
             key: "correct",
-            title: format_message!(&s.intl, id: "correction.title", default_message: "Pity Correction"),
+            title: format_message!(&s.intl, id: "correction.title", default_message: "Edit Pity"),
             width: 440.0,
             close: |s| s.warps.editing = None,
         };
@@ -153,16 +153,17 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
                     ),
                 ];
                 let picked = OUTCOMES.iter().position(|outcome| *outcome == editing.outcome);
-                let heading = format_message!(
-                    intl,
-                    id: "correction.outcome",
-                    default_message: "50/50",
-                    description: "The even chance that a 5-star is the featured one. Heads the choice of how it went",
-                );
+                let odds = editing.pool.toss();
                 body = body.child(
-                    col().w_full().gap(6.0).child(text(heading).font(theme::BODY).color(t.text)).child(
+                    col().w_full().gap(6.0).child(text(odds).font(theme::BODY).color(t.text)).child(
                         SegmentedControl::new(&labels, picked)
-                            .label(format_message!(intl, id: "correction.outcome.label", default_message: "How its 50/50 went"))
+                            .label(format_message!(
+                                intl,
+                                id: "correction.outcome.label",
+                                default_message: "How its {odds} went",
+                                description: "The odds are 50/50, or 75/25 on light cone warps",
+                                values: { odds: odds },
+                            ))
                             .fit()
                             .on_pick(|s: &mut Ui, i, _| {
                                 if let Some(editing) = s.warps.editing.as_mut() {
@@ -191,12 +192,7 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
                         default_message: "Auto",
                         description: "Whether the next 5-star is guaranteed is worked out from the history, not set by hand",
                     ),
-                    format_message!(
-                        intl,
-                        id: "correction.guarantee.even",
-                        default_message: "50/50",
-                        description: "The next 5-star has an even chance to be the featured one",
-                    ),
+                    editing.pool.toss().to_string(),
                     format_message!(
                         intl,
                         id: "correction.guarantee.guaranteed",

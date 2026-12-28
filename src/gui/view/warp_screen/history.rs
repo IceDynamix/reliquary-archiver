@@ -19,6 +19,7 @@ use crate::gui::view::format::{ago, clock, local, percent, utc};
 use crate::gui::view::parts::{Pill, dot_sep, kicker, option_row, pill, rule, submit_on_enter, tab, ticket_on};
 use crate::gui::view::warps::five_keys;
 use crate::i18n::{self, Intl, format_message};
+use crate::warps::Pool;
 use crate::warps::service::{NO_ACCOUNT, Summary};
 use crate::warps::stats::{Correction, Highlight, Outcome, POOL_START, Place};
 
@@ -289,9 +290,9 @@ fn heading(view: &View, intl: &Intl, t: &Theme) -> El {
         let words = format_message!(
             intl,
             id: "history.figure.won",
-            default_message: "won {won, number} of {played, plural, one {# 50/50} other {# 50/50s}}",
-            description: "Under the share won as a percentage, in big digits. A 50/50 is the even chance that a 5-star is the featured one",
-            values: { won: stats.won5 as u64, played: stats.played5 as u64 },
+            default_message: "won {won, number} of {played, plural, one {# {odds}} other {# {odds}s}}",
+            description: "Under the share won as a percentage, in big digits. The odds for a 5-star to be the featured one are 50/50, or 75/25 on light cone warps",
+            values: { won: stats.won5 as u64, played: stats.played5 as u64, odds: view.pool.toss() },
         );
         figures.push(figure(percent(intl, stats.won5 as f64 / stats.played5 as f64), &words, t));
     }
@@ -389,7 +390,7 @@ fn fives_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El 
     let keys = five_keys(&stats.fives);
     let medallions = stats.fives.iter().zip(keys).map(|(five, key)| medallion(s, view, five, key, t));
     let grid = row().key("history-fives").w_full().flex_wrap().children(medallions);
-    let legend = view.pool.has_rate_up().then(|| legend(intl, t).px(22.0).pb(20.0));
+    let legend = view.pool.has_rate_up().then(|| legend(view.pool, intl, t).px(22.0).pb(20.0));
     if !scrolls {
         let grid = col()
             .w_full()
@@ -408,7 +409,7 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
     let intl = &s.intl;
     let name = view.summary.name(five.item_id, intl);
     let ring = outcome_color(five.outcome, t);
-    let mut about = vec![name.clone(), pity_words(intl, five.pity, five.outcome), local(five.time, "%Y-%m-%d")];
+    let mut about = vec![name.clone(), pity_words(intl, view.pool, five.pity, five.outcome), local(five.time, "%Y-%m-%d")];
     if !five.confirmed {
         about.push(format_message!(
             intl,
@@ -476,7 +477,7 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
         .child(text(name).font(theme::SMALL).color(t.muted).truncate().max_w(CELL - 4.0))
 }
 
-fn legend(intl: &Intl, t: &Theme) -> El {
+fn legend(pool: Pool, intl: &Intl, t: &Theme) -> El {
     let entry = |label: String, outcome: Outcome| {
         row()
             .gap(6.0)
@@ -488,7 +489,13 @@ fn legend(intl: &Intl, t: &Theme) -> El {
         .gap(16.0)
         .flex_wrap()
         .child(entry(
-            format_message!(intl, id: "history.legend.won", default_message: "Won the 50/50"),
+            format_message!(
+                intl,
+                id: "history.legend.won",
+                default_message: "Won the {odds}",
+                description: "The odds are 50/50, or 75/25 on light cone warps",
+                values: { odds: pool.toss() },
+            ),
             Outcome::Won,
         ))
         .child(entry(
@@ -501,7 +508,13 @@ fn legend(intl: &Intl, t: &Theme) -> El {
             Outcome::Guaranteed,
         ))
         .child(entry(
-            format_message!(intl, id: "history.legend.lost", default_message: "Lost the 50/50"),
+            format_message!(
+                intl,
+                id: "history.legend.lost",
+                default_message: "Lost the {odds}",
+                description: "The odds are 50/50, or 75/25 on light cone warps",
+                values: { odds: pool.toss() },
+            ),
             Outcome::Lost,
         ))
 }
@@ -531,7 +544,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
                 id: "history.latest.set-after",
                 default_message: "Pity set to {counters}",
                 description: "The counters are a 5-star pity, 4-star pity and whether the next is guaranteed, those that were set: 45 · 4★ 3 · guaranteed",
-                values: { counters: describe(set, intl) },
+                values: { counters: describe(pool, set, intl) },
             );
             rows.push(marker(&format!("set-after-{i}"), words, pool, row, i == 0, intl, t));
         }
@@ -591,8 +604,9 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
                 .help(format_message!(
                     intl,
                     id: "history.latest.correct.help",
-                    default_message: "Correct its pity or 50/50",
-                    description: "Tooltip on a pull that opens its correction when clicked",
+                    default_message: "Correct its pity or {odds}",
+                    description: "Tooltip on a pull that opens its correction when clicked. The odds are 50/50, or 75/25 on light cone warps",
+                    values: { odds: pool.toss() },
                 ))
                 .on_press(move |s: &mut Ui| s.edit_pull(pool, row));
         }
@@ -606,7 +620,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
                 id: "history.latest.carried-in",
                 default_message: "Before the first pull: {counters}",
                 description: "The counters are a 5-star pity, 4-star pity and whether the next is guaranteed, those that were set: 45 · 4★ 3 · guaranteed",
-                values: { counters: describe(carried, intl) },
+                values: { counters: describe(pool, carried, intl) },
             );
             rows.push(marker("carried-in", words, pool, POOL_START, false, intl, t));
         } else if stats.starts_unknown {
@@ -662,7 +676,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
 
 /// A row in the latest pulls for a correction to the counters, which opens it again, with a button
 /// that removes it. `latest` when it's after the latest pull: it's the pity now
-fn marker(key: &str, words: String, pool: crate::warps::Pool, anchor: i64, latest: bool, intl: &Intl, t: &Theme) -> El {
+fn marker(key: &str, words: String, pool: Pool, anchor: i64, latest: bool, intl: &Intl, t: &Theme) -> El {
     let carried_in = anchor == POOL_START;
     let remove = el()
         .key("remove")
@@ -704,7 +718,7 @@ fn marker(key: &str, words: String, pool: crate::warps::Pool, anchor: i64, lates
 }
 
 /// What a correction to the counters sets, in a few words
-fn describe(set: &Correction, intl: &Intl) -> String {
+fn describe(pool: Pool, set: &Correction, intl: &Intl) -> String {
     let mut parts = Vec::new();
     if let Some(pity) = set.pity5 {
         parts.push(pity.to_string());
@@ -725,12 +739,7 @@ fn describe(set: &Correction, intl: &Intl) -> String {
             default_message: "guaranteed",
             description: "The next 5-star is sure to be the featured one. In a row of what was set: 45 · 4★ 3 · guaranteed",
         )),
-        Some(false) => parts.push(format_message!(
-            intl,
-            id: "history.marker.even",
-            default_message: "50/50",
-            description: "The next 5-star has an even chance to be the featured one. In a row of what was set: 45 · 4★ 3 · 50/50",
-        )),
+        Some(false) => parts.push(pool.toss().to_string()),
         None => {}
     }
     parts.join("  ·  ")

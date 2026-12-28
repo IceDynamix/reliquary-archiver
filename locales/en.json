@@ -44,10 +44,6 @@
     "message": "Auto",
     "description": "Whether the next 5-star is guaranteed is worked out from the history, not set by hand"
   },
-  "correction.guarantee.even": {
-    "message": "50/50",
-    "description": "The next 5-star has an even chance to be the featured one"
-  },
   "correction.guarantee.guaranteed": {
     "message": "Guaranteed",
     "description": "The next 5-star is sure to be the featured one"
@@ -61,10 +57,6 @@
   "correction.out-of-range": {
     "message": "A pity is from 1 to {most, number}"
   },
-  "correction.outcome": {
-    "message": "50/50",
-    "description": "The even chance that a 5-star is the featured one. Heads the choice of how it went"
-  },
   "correction.outcome.auto": {
     "message": "Auto",
     "description": "How the 50/50 went is worked out from the history, not set by hand"
@@ -74,7 +66,8 @@
     "description": "There was no 50/50, the 5-star was sure to be the featured one"
   },
   "correction.outcome.label": {
-    "message": "How its 50/50 went"
+    "message": "How its {odds} went",
+    "description": "The odds are 50/50, or 75/25 on light cone warps"
   },
   "correction.outcome.lost": {
     "message": "Lost",
@@ -100,7 +93,7 @@
     "description": "Button that saves the correction"
   },
   "correction.title": {
-    "message": "Pity Correction"
+    "message": "Edit Pity"
   },
   "dialog.background": {
     "message": "Choose a background image"
@@ -216,8 +209,8 @@
     "description": "Under the number itself, in big digits"
   },
   "history.figure.won": {
-    "message": "won {won, number} of {played, plural, one {# 50/50} other {# 50/50s}}",
-    "description": "Under the share won as a percentage, in big digits. A 50/50 is the even chance that a 5-star is the featured one"
+    "message": "won {won, number} of {played, plural, one {# {odds}} other {# {odds}s}}",
+    "description": "Under the share won as a percentage, in big digits. The odds for a 5-star to be the featured one are 50/50, or 75/25 on light cone warps"
   },
   "history.five.corrected": {
     "message": "corrected",
@@ -307,8 +300,8 @@
     "description": "The counters are a 5-star pity, 4-star pity and whether the next is guaranteed, those that were set: 45 · 4★ 3 · guaranteed"
   },
   "history.latest.correct.help": {
-    "message": "Correct its pity or 50/50",
-    "description": "Tooltip on a pull that opens its correction when clicked"
+    "message": "Correct its pity or {odds}",
+    "description": "Tooltip on a pull that opens its correction when clicked. The odds are 50/50, or 75/25 on light cone warps"
   },
   "history.latest.live.help": {
     "message": "Not yet in the game's history"
@@ -335,10 +328,12 @@
     "description": "There was no 50/50, the 5-star was sure to be the featured one"
   },
   "history.legend.lost": {
-    "message": "Lost the 50/50"
+    "message": "Lost the {odds}",
+    "description": "The odds are 50/50, or 75/25 on light cone warps"
   },
   "history.legend.won": {
-    "message": "Won the 50/50"
+    "message": "Won the {odds}",
+    "description": "The odds are 50/50, or 75/25 on light cone warps"
   },
   "history.link": {
     "message": "Warp history link"
@@ -349,10 +344,6 @@
   "history.link.use": {
     "message": "Use",
     "description": "Button that takes the pasted warp history link"
-  },
-  "history.marker.even": {
-    "message": "50/50",
-    "description": "The next 5-star has an even chance to be the featured one. In a row of what was set: 45 · 4★ 3 · 50/50"
   },
   "history.marker.guaranteed": {
     "message": "guaranteed",
@@ -1054,8 +1045,8 @@
     "message": "Start as administrator"
   },
   "settings.start-as-admin.detail": {
-    "message": "Works without Npcap, but Windows asks every time",
-    "description": "Windows asks for permission each time the app starts. Npcap is a program's name"
+    "message": "Allows capture without Npcap by using Pktmon",
+    "description": "Npcap and Pktmon are names of programs"
   },
   "settings.start-minimized": {
     "message": "Start minimized"
@@ -1406,9 +1397,9 @@
     "message": "next 4-star featured",
     "description": "The next 4-star is sure to be a featured one"
   },
-  "warp-screen.four-star.fifty-fifty": {
-    "message": "next 4-star a 50/50",
-    "description": "The next 4-star may or may not be a featured one"
+  "warp-screen.four-star.toss": {
+    "message": "next 4-star a {odds}",
+    "description": "The odds for the next 4-star to be a featured one: 50/50, or 75/25 on light cone warps"
   },
   "warp-screen.funds.jade": {
     "message": "Stellar Jade",
@@ -1503,17 +1494,13 @@
     "message": "Soft {soft, number}",
     "description": "Short for soft pity, the warp a 5-star gets likelier from. Keep it short"
   },
-  "warp-screen.next.fifty-fifty": {
-    "message": "50/50",
-    "description": "The next 5-star may or may not be the featured one"
-  },
   "warp-screen.next.guaranteed": {
     "message": "Guaranteed",
     "description": "The next 5-star is sure to be the featured one"
   },
   "warp-screen.next.unknown": {
-    "message": "50/50?",
-    "description": "It isn't known whether the next 5-star is a 50/50 or guaranteed to be the featured one"
+    "message": "{odds}?",
+    "description": "The odds are 50/50, or 75/25 on light cone warps. It isn't known whether the next 5-star has them or is sure to be the featured one"
   },
   "warp-screen.no-banner": {
     "message": "No rate-up banner seen yet",
@@ -1548,16 +1535,16 @@
     "description": "Pity is how many warps a 5-star took. This one was sure to be the featured one"
   },
   "warp-screen.pity.lost": {
-    "message": "pity {pity, number}, lost the 50/50",
-    "description": "Pity is how many warps a 5-star took. 50/50 is the chance for it to be the featured one"
+    "message": "pity {pity, number}, lost the {odds}",
+    "description": "Pity is how many warps a 5-star took. The odds for it to be the featured one are 50/50, or 75/25 on light cone warps"
   },
   "warp-screen.pity.of": {
     "message": "of {hard, number} pity",
     "description": "Shown beside the warps since the last 5-star, large: 71 of 90 pity"
   },
   "warp-screen.pity.won": {
-    "message": "pity {pity, number}, won the 50/50",
-    "description": "Pity is how many warps a 5-star took. 50/50 is the chance for it to be the featured one"
+    "message": "pity {pity, number}, won the {odds}",
+    "description": "Pity is how many warps a 5-star took. The odds for it to be the featured one are 50/50, or 75/25 on light cone warps"
   },
   "warp-screen.reading-banners": {
     "message": "Reading the banners…"
@@ -1578,12 +1565,12 @@
     "description": "The 5-star pulled, and how many warps it took"
   },
   "warp-screen.session.five.lost": {
-    "message": "{name} at {pity, number} (lost the 50/50)",
-    "description": "The 5-star pulled, and how many warps it took"
+    "message": "{name} at {pity, number} (lost the {odds})",
+    "description": "The 5-star pulled, and how many warps it took. The odds are 50/50, or 75/25 on light cone warps"
   },
   "warp-screen.session.five.won": {
-    "message": "{name} at {pity, number} (won the 50/50)",
-    "description": "The 5-star pulled, and how many warps it took"
+    "message": "{name} at {pity, number} (won the {odds})",
+    "description": "The 5-star pulled, and how many warps it took. The odds are 50/50, or 75/25 on light cone warps"
   },
   "warp-screen.session.waiting": {
     "message": "{count, number} waiting for the game's history",

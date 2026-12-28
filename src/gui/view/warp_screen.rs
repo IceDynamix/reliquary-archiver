@@ -182,15 +182,15 @@ fn outcome_color(outcome: Outcome, t: &Theme) -> Color {
 }
 
 /// A 5 star's pity, and how its 50/50 went when there's something to say
-fn pity_words(intl: &Intl, pity: u32, outcome: Outcome) -> String {
+fn pity_words(intl: &Intl, pool: Pool, pity: u32, outcome: Outcome) -> String {
     let pity = u64::from(pity);
     match outcome {
         Outcome::Won => format_message!(
             intl,
             id: "warp-screen.pity.won",
-            default_message: "pity {pity, number}, won the 50/50",
-            description: "Pity is how many warps a 5-star took. 50/50 is the chance for it to be the featured one",
-            values: { pity: pity },
+            default_message: "pity {pity, number}, won the {odds}",
+            description: "Pity is how many warps a 5-star took. The odds for it to be the featured one are 50/50, or 75/25 on light cone warps",
+            values: { pity: pity, odds: pool.toss() },
         ),
         Outcome::Guaranteed => format_message!(
             intl,
@@ -202,9 +202,9 @@ fn pity_words(intl: &Intl, pity: u32, outcome: Outcome) -> String {
         Outcome::Lost => format_message!(
             intl,
             id: "warp-screen.pity.lost",
-            default_message: "pity {pity, number}, lost the 50/50",
-            description: "Pity is how many warps a 5-star took. 50/50 is the chance for it to be the featured one",
-            values: { pity: pity },
+            default_message: "pity {pity, number}, lost the {odds}",
+            description: "Pity is how many warps a 5-star took. The odds for it to be the featured one are 50/50, or 75/25 on light cone warps",
+            values: { pity: pity, odds: pool.toss() },
         ),
         Outcome::Unknown | Outcome::None => format_message!(
             intl,
@@ -1489,21 +1489,14 @@ fn pity_block(view: &View, intl: &Intl, cx: &Cx<Ui>, t: &Theme) -> El {
             );
             Some((words, gold))
         }
-        (true, Some(false)) => {
-            let words = format_message!(
-                intl,
-                id: "warp-screen.next.fifty-fifty",
-                default_message: "50/50",
-                description: "The next 5-star may or may not be the featured one",
-            );
-            Some((words, t.text.alpha(0.75)))
-        }
+        (true, Some(false)) => Some((view.pool.toss().to_string(), t.text.alpha(0.75))),
         (true, None) => {
             let words = format_message!(
                 intl,
                 id: "warp-screen.next.unknown",
-                default_message: "50/50?",
-                description: "It isn't known whether the next 5-star is a 50/50 or guaranteed to be the featured one",
+                default_message: "{odds}?",
+                description: "The odds are 50/50, or 75/25 on light cone warps. It isn't known whether the next 5-star has them or is sure to be the featured one",
+                values: { odds: view.pool.toss() },
             );
             Some((words, t.text.alpha(0.5)))
         }
@@ -1648,9 +1641,10 @@ fn pity_block(view: &View, intl: &Intl, cx: &Cx<Ui>, t: &Theme) -> El {
         } else {
             format_message!(
                 intl,
-                id: "warp-screen.four-star.fifty-fifty",
-                default_message: "next 4-star a 50/50",
-                description: "The next 4-star may or may not be a featured one",
+                id: "warp-screen.four-star.toss",
+                default_message: "next 4-star a {odds}",
+                description: "The odds for the next 4-star to be a featured one: 50/50, or 75/25 on light cone warps",
+                values: { odds: view.pool.toss() },
             )
         });
     }
@@ -1912,7 +1906,7 @@ fn name_tags(view: &View, item: u32, intl: &Intl, t: &Theme) -> El {
                 default_message: "Latest 5-star",
                 description: "Under the name of the last 5-star pulled",
             );
-            format!("{latest}  ·  {}", pity_words(intl, five.pity, five.outcome))
+            format!("{latest}  ·  {}", pity_words(intl, view.pool, five.pity, five.outcome))
         }
         (None, None) => format_message!(intl, id: "warp-screen.hero.five-star", default_message: "5-star"),
     };
@@ -1985,7 +1979,7 @@ fn history_strip(view: &View, width: f32, intl: &Intl, t: &Theme) -> El {
             .help(format!(
                 "{}  ·  {}  ·  {when}",
                 view.summary.name(five.item_id, intl),
-                pity_words(intl, five.pity, five.outcome)
+                pity_words(intl, view.pool, five.pity, five.outcome)
             ))
             .transition(
                 Transition::offset(0.0, 10.0)
@@ -2112,7 +2106,13 @@ fn session_row(s: &Ui, view: &View, t: &Theme) -> Option<El> {
         warps += 1;
         if recent.pull.rarity == 5 {
             fives.push_str("  ·  ");
-            fives.push_str(&session_five(intl, view.summary.name(recent.pull.item_id, intl), recent.pity, recent.outcome));
+            fives.push_str(&session_five(
+                intl,
+                view.pool,
+                view.summary.name(recent.pull.item_id, intl),
+                recent.pity,
+                recent.outcome,
+            ));
         }
     }
     if warps == 0 {
@@ -2156,15 +2156,15 @@ fn session_row(s: &Ui, view: &View, t: &Theme) -> Option<El> {
 }
 
 /// A 5 star pulled this session: its name, its pity, and how its 50/50 went when that's known
-fn session_five(intl: &Intl, name: String, pity: u32, outcome: Outcome) -> String {
+fn session_five(intl: &Intl, pool: Pool, name: String, pity: u32, outcome: Outcome) -> String {
     let pity = u64::from(pity);
     match outcome {
         Outcome::Won => format_message!(
             intl,
             id: "warp-screen.session.five.won",
-            default_message: "{name} at {pity, number} (won the 50/50)",
-            description: "The 5-star pulled, and how many warps it took",
-            values: { name: name, pity: pity },
+            default_message: "{name} at {pity, number} (won the {odds})",
+            description: "The 5-star pulled, and how many warps it took. The odds are 50/50, or 75/25 on light cone warps",
+            values: { name: name, pity: pity, odds: pool.toss() },
         ),
         Outcome::Guaranteed => format_message!(
             intl,
@@ -2176,9 +2176,9 @@ fn session_five(intl: &Intl, name: String, pity: u32, outcome: Outcome) -> Strin
         Outcome::Lost => format_message!(
             intl,
             id: "warp-screen.session.five.lost",
-            default_message: "{name} at {pity, number} (lost the 50/50)",
-            description: "The 5-star pulled, and how many warps it took",
-            values: { name: name, pity: pity },
+            default_message: "{name} at {pity, number} (lost the {odds})",
+            description: "The 5-star pulled, and how many warps it took. The odds are 50/50, or 75/25 on light cone warps",
+            values: { name: name, pity: pity, odds: pool.toss() },
         ),
         Outcome::Unknown | Outcome::None => format_message!(
             intl,

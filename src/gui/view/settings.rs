@@ -253,8 +253,8 @@ fn window(s: &Ui, t: &Theme) -> El {
             Some(format_message!(
                 intl,
                 id: "settings.start-as-admin.detail",
-                default_message: "Works without Npcap, but Windows asks every time",
-                description: "Windows asks for permission each time the app starts. Npcap is a program's name",
+                default_message: "Allows capture without Npcap by using Pktmon",
+                description: "Npcap and Pktmon are names of programs",
             )),
             s.settings.start_as_admin,
             |s| s.settings_mut(|s| s.start_as_admin = !s.start_as_admin),
