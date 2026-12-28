@@ -1,3 +1,4 @@
+# Some of these options need nightly. CI checks with `cargo +nightly-2026-09-29 fmt --check`
 edition = "2024"
 imports_granularity = "Module"
 group_imports = "StdExternalCrate"

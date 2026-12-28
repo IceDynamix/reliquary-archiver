@@ -221,8 +221,14 @@ mod tests {
                 CaptureEvent::RelicsChanged(vec![Relic::default()]),
                 r#"{"event":"UpdateRelics","data":[{"set_id":"0","name":"","slot":"","rarity":0,"level":0,"mainstat":"","substats":[],"location":"","lock":false,"discard":false,"_uid":"0"}]}"#,
             ),
-            (CaptureEvent::RelicsDeleted(vec![1, 2]), r#"{"event":"DeleteRelics","data":["1","2"]}"#),
-            (CaptureEvent::LightConesDeleted(vec![3]), r#"{"event":"DeleteLightCones","data":["3"]}"#),
+            (
+                CaptureEvent::RelicsDeleted(vec![1, 2]),
+                r#"{"event":"DeleteRelics","data":["1","2"]}"#,
+            ),
+            (
+                CaptureEvent::LightConesDeleted(vec![3]),
+                r#"{"event":"DeleteLightCones","data":["3"]}"#,
+            ),
             (
                 CaptureEvent::RelicBox(RelicBoxEvent::Confirmed),
                 r#"{"event":"RelicBox","data":{"kind":"Confirmed"}}"#,

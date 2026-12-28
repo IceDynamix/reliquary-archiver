@@ -52,9 +52,7 @@ fn correction_body(editing: &Editing, t: &Theme) -> El {
     let number = |key: &'static str, label: &'static str, edit: &rune::TextEdit, field: fn(&mut Editing) -> &mut rune::TextEdit| {
         let input = TextInput::new(edit)
             .label(label)
-            .on_edit(move |s: &mut Ui| {
-                field(s.warps.editing.as_mut().expect("the sheet is open while it's edited"))
-            })
+            .on_edit(move |s: &mut Ui| field(s.warps.editing.as_mut().expect("the sheet is open while it's edited")))
             .on_key(submit_on_enter(Ui::save_correction))
             .build(&t.kit)
             .key(key)
@@ -120,18 +118,22 @@ fn correction_body(editing: &Editing, t: &Theme) -> El {
                 let labels = GUARANTEES.map(|(_, label)| label);
                 let picked = GUARANTEES.iter().position(|(g, _)| *g == editing.guarantee5);
                 body = body.child(
-                    col().w_full().gap(6.0).child(text("Next 5-star").font(theme::BODY).color(t.text)).child(
-                        SegmentedControl::new(&labels, picked)
-                            .label("Whether the next 5-star is guaranteed")
-                            .fit()
-                            .on_pick(|s: &mut Ui, i, _| {
-                                if let Some(editing) = s.warps.editing.as_mut() {
-                                    editing.guarantee5 = GUARANTEES[i].0;
-                                }
-                            })
-                            .build(&t.kit)
-                            .key("correct-guarantee"),
-                    ),
+                    col()
+                        .w_full()
+                        .gap(6.0)
+                        .child(text("Next 5-star").font(theme::BODY).color(t.text))
+                        .child(
+                            SegmentedControl::new(&labels, picked)
+                                .label("Whether the next 5-star is guaranteed")
+                                .fit()
+                                .on_pick(|s: &mut Ui, i, _| {
+                                    if let Some(editing) = s.warps.editing.as_mut() {
+                                        editing.guarantee5 = GUARANTEES[i].0;
+                                    }
+                                })
+                                .build(&t.kit)
+                                .key("correct-guarantee"),
+                        ),
                 );
             }
         }

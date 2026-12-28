@@ -230,7 +230,12 @@ pub struct WarpFunds {
 
 impl Default for WarpFunds {
     fn default() -> Self {
-        Self { passes: true, stellar_jade: true, oneiric_shards: true, undying_starlight: true }
+        Self {
+            passes: true,
+            stellar_jade: true,
+            oneiric_shards: true,
+            undying_starlight: true,
+        }
     }
 }
 

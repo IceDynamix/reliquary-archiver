@@ -785,7 +785,9 @@ impl Ui {
         }
         let untouched = text.is_empty() || typed.is_some_and(|uid| Some(uid) == self.warps.import_uid_for);
         if untouched && shown != self.warps.import_uid_for {
-            self.warps.import_uid.replace_text(shown.map_or(String::new(), |uid| uid.to_string()));
+            self.warps
+                .import_uid
+                .replace_text(shown.map_or(String::new(), |uid| uid.to_string()));
             self.warps.import_uid_for = shown;
         }
     }
@@ -851,7 +853,9 @@ impl Ui {
         let Some((item_id, rarity, pity, outcome, existing)) = found else {
             return;
         };
-        let name = self.warps_summary().map_or_else(String::new, |summary| summary.name(item_id).to_string());
+        let name = self
+            .warps_summary()
+            .map_or_else(String::new, |summary| summary.name(item_id).to_string());
         let (pity5, pity4) = if rarity == 4 { (0, pity) } else { (pity, 0) };
         self.warps.editing = Some(Editing {
             pool,
@@ -886,7 +890,12 @@ impl Ui {
         };
         let shown = if anchor == POOL_START {
             let carried = existing.clone().unwrap_or_default();
-            (carried.pity5.unwrap_or(0), carried.pity4.unwrap_or(0), carried.guarantee5, Outcome::None)
+            (
+                carried.pity5.unwrap_or(0),
+                carried.pity4.unwrap_or(0),
+                carried.guarantee5,
+                Outcome::None,
+            )
         } else {
             (stats.pity5, stats.pity4, stats.guarantee5, Outcome::None)
         };
@@ -1599,7 +1608,9 @@ impl Ui {
 /// A UID as typed: 9 or 10 digits
 pub fn parse_uid(text: &str) -> Option<u32> {
     let text = text.trim();
-    (matches!(text.len(), 9 | 10) && text.bytes().all(|b| b.is_ascii_digit())).then(|| text.parse().ok()).flatten()
+    (matches!(text.len(), 9 | 10) && text.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| text.parse().ok())
+        .flatten()
 }
 
 fn opening_pool(summary: &Summary) -> Option<Pool> {
@@ -1683,7 +1694,13 @@ fn warp_art(summary: &Summary, held: &[Pool], place: impl Fn(u32) -> Vec<super::
     for item in summary.banners.iter().flat_map(|banner| banner.fives.iter().copied()) {
         ticket(&mut now, Ticket::Banner(item));
     }
-    for funds in [item::PASS, item::SPECIAL_PASS, item::STELLAR_JADE, item::ONEIRIC_SHARD, item::UNDYING_STARLIGHT] {
+    for funds in [
+        item::PASS,
+        item::SPECIAL_PASS,
+        item::STELLAR_JADE,
+        item::ONEIRIC_SHARD,
+        item::UNDYING_STARLIGHT,
+    ] {
         push(&mut now, Art::Item(funds));
     }
 
@@ -1735,11 +1752,7 @@ mod tests {
         };
         // 1511's banner art is placed in layers; the others show portraits
         let place = |item| match item {
-            1511 => vec![
-                Art::Pattern(1511),
-                Art::Layer(1511, Layer::Back),
-                Art::Layer(1511, Layer::Main),
-            ],
+            1511 => vec![Art::Pattern(1511), Art::Layer(1511, Layer::Back), Art::Layer(1511, Layer::Main)],
             _ => vec![Art::Portrait(item)],
         };
         let art = warp_art(&summary, &[Pool::Character], place);
@@ -1769,7 +1782,10 @@ mod tests {
         assert_eq!(order.iter().filter(|a| **a == Art::Preview(1511)).count(), 1);
         // Held: the warp it opens on, every ticket and what warps are bought with. The light cone
         // warp's art is only fetched ahead
-        assert_eq!(art.now[art.now.len() - 5..art.now.len() - 3], [Art::Item(item::PASS), Art::Item(item::SPECIAL_PASS)]);
+        assert_eq!(art.now[art.now.len() - 5..art.now.len() - 3], [
+            Art::Item(item::PASS),
+            Art::Item(item::SPECIAL_PASS)
+        ]);
         assert!(art.now.contains(&Art::Ticket(Ticket::Banner(23053), true)));
         assert!(art.later.contains(&Art::Portrait(23053)) && !art.now.contains(&Art::Portrait(23053)));
 

@@ -27,9 +27,7 @@ impl Banner {
             gacha_id: banner.gacha_id,
             begin: from_second(banner.begin_time),
             // 0 when it doesn't end, or the far future
-            end: Some(banner.end_time)
-                .filter(|&end| end != 0 && end < NEVER_ENDS)
-                .map(from_second),
+            end: Some(banner.end_time).filter(|&end| end != 0 && end < NEVER_ENDS).map(from_second),
             rate_up: banner_rate_up(banner),
         }
     }

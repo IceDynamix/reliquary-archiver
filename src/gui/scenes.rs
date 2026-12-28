@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use super::settings::{Accent, Anchor, BackgroundFill, ImageFit};
 use super::state::{Account, CaptureError, Funds, Inventory, LiveSync, Notice, Panel, ProfilePick, Roster, Screen, Ui, Update, WarpPage};
 use crate::warps::Pool;
-use crate::warps::service::{KeyState, ProfileChoice, PoolBanner, Summary};
+use crate::warps::service::{KeyState, PoolBanner, ProfileChoice, Summary};
 use crate::warps::stats::{Featured, RateUps, pool_stats};
 
 /// A name and what it changes in a fresh window
@@ -209,7 +209,9 @@ pub const SCENES: &[Scene] = &[
         summary.banners = running_banners(jiff::Timestamp::now().as_second());
         let db = reliquary_archiver::export::database::get_database();
         for &item in summary.banners.iter().flat_map(|b| b.fives.iter().chain(&b.fours)) {
-            summary.names.insert(item, db.warp_item_name(item).unwrap_or_else(|| format!("#{item}")));
+            summary
+                .names
+                .insert(item, db.warp_item_name(item).unwrap_or_else(|| format!("#{item}")));
         }
         s.warps.summaries.insert(crate::warps::service::NO_ACCOUNT, summary);
         s.screen = Screen::Warps;
@@ -232,7 +234,10 @@ pub const SCENES: &[Scene] = &[
     // first pull
     ("warp-correct", |s| {
         warp_screen(s, WarpPage::History);
-        let five = s.warps_summary().and_then(|summary| summary.pool(Pool::Character)).and_then(|stats| stats.fives[0].row);
+        let five = s
+            .warps_summary()
+            .and_then(|summary| summary.pool(Pool::Character))
+            .and_then(|stats| stats.fives[0].row);
         if let Some(row) = five {
             s.edit_pull(Pool::Character, row);
         }

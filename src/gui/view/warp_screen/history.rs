@@ -303,7 +303,9 @@ fn fives_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El 
         return card.child(grid).children(legend);
     }
     let grid = col().w_full().px(22.0).pt(16.0).pb(4.0).child(grid);
-    let grid = own_scroll("history-fives-scroll", grid, &s.warps.fives_scroll, t).grow(1.0).min_h(0.0);
+    let grid = own_scroll("history-fives-scroll", grid, &s.warps.fives_scroll, t)
+        .grow(1.0)
+        .min_h(0.0);
     card.min_h(0.0).child(grid).children(legend.map(|legend| legend.pt(12.0)))
 }
 
@@ -349,16 +351,15 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
             .cursor(rune::Cursor::Pointer)
             .on_press(move |s: &mut Ui| s.edit_pull(pool, row));
     }
-    cell
-        .child(
-            el().size(MEDALLION, MEDALLION)
-                .radius(MEDALLION / 2.0)
-                .center()
-                .border(2.0, ring.alpha(if five.confirmed { 0.9 } else { 0.45 }))
-                .child(face),
-        )
-        .child(pity)
-        .child(text(name).font(theme::SMALL).color(t.muted).truncate().max_w(CELL - 4.0))
+    cell.child(
+        el().size(MEDALLION, MEDALLION)
+            .radius(MEDALLION / 2.0)
+            .center()
+            .border(2.0, ring.alpha(if five.confirmed { 0.9 } else { 0.45 }))
+            .child(face),
+    )
+    .child(pity)
+    .child(text(name).font(theme::SMALL).color(t.muted).truncate().max_w(CELL - 4.0))
 }
 
 fn legend(t: &Theme) -> El {
@@ -396,7 +397,14 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
         // Newest first: what was set after a pull comes above it
         if let Some(set) = set_after {
             let row = pull.row.unwrap_or(POOL_START);
-            rows.push(marker(&format!("set-after-{i}"), &format!("Pity set to {}", describe(set)), pool, row, i == 0, t));
+            rows.push(marker(
+                &format!("set-after-{i}"),
+                &format!("Pity set to {}", describe(set)),
+                pool,
+                row,
+                i == 0,
+                t,
+            ));
         }
         let tint = match pull.rarity {
             5 => outcome_color(*outcome, t),
@@ -455,7 +463,14 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
     // At the oldest end: what was carried in, or that it may not be the start
     if stats.recent.len() <= shown {
         if let Some(carried) = &stats.carried_in {
-            rows.push(marker("carried-in", &format!("Before the first pull: {}", describe(carried)), pool, POOL_START, false, t));
+            rows.push(marker(
+                "carried-in",
+                &format!("Before the first pull: {}", describe(carried)),
+                pool,
+                POOL_START,
+                false,
+                t,
+            ));
         } else if stats.starts_unknown {
             rows.push(
                 row()
@@ -518,7 +533,14 @@ fn marker(key: &str, words: &str, pool: crate::warps::Pool, anchor: i64, latest:
         .gap(10.0)
         .center_y()
         .child(el().w(3.0).h(12.0).radius(1.5).fill(t.accent.alpha(0.6)))
-        .child(text(words.to_string()).font(theme::SMALL).color(t.accent).truncate().grow(1.0).min_w(0.0))
+        .child(
+            text(words.to_string())
+                .font(theme::SMALL)
+                .color(t.accent)
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        )
         .child(remove);
     if latest || carried_in {
         line = line
@@ -558,7 +580,9 @@ fn edited_mark(t: &Theme) -> El {
 /// stays up while it overflows. A wheel over it scrolls it until its end before the page turns
 fn own_scroll(key: &str, content: El, scroll: &rune::Live<[f32; 2]>, t: &Theme) -> El {
     let scroll_ = scroll.clone();
-    let style = ScrollBarStyle::native(t.text.alpha(0.18), t.text.alpha(0.36)).inside().always_visible();
+    let style = ScrollBarStyle::native(t.text.alpha(0.18), t.text.alpha(0.36))
+        .inside()
+        .always_visible();
     scrolling(key, content, scroll)
         .grow(1.0)
         .min_h(0.0)
@@ -660,7 +684,16 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
                 .min_w(0.0)
                 .gap(2.0)
                 .child(text("Import into").font(theme::LABEL).color(t.text))
-                .child(text(uid_note).font(theme::SMALL).color(if target.is_none() && !s.warps.import_uid.text.trim().is_empty() { t.bad } else { t.muted }).wrap()),
+                .child(
+                    text(uid_note)
+                        .font(theme::SMALL)
+                        .color(if target.is_none() && !s.warps.import_uid.text.trim().is_empty() {
+                            t.bad
+                        } else {
+                            t.muted
+                        })
+                        .wrap(),
+                ),
         )
         .child(uid_field);
     let can_import = !busy && target.is_some();
