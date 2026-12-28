@@ -131,6 +131,11 @@ impl Pool {
         !matches!(self, Pool::Standard | Pool::Departure)
     }
 
+    /// The odds of a 4 or 5 star being a featured one, when that isn't guaranteed
+    pub fn odds(self) -> &'static str {
+        if self.is_light_cone() { "75/25" } else { "50/50" }
+    }
+
     /// Collab warps are listed by a history of their own
     pub fn is_collab(self) -> bool {
         matches!(self, Pool::CollabCharacter | Pool::CollabLightCone)
