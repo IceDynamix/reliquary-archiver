@@ -276,16 +276,14 @@ fn heading(view: &View, intl: &Intl, t: &Theme) -> El {
     let fives = format_message!(
         intl,
         id: "history.figure.fives",
-        default_message: "{count, plural, one {5-star} other {5-stars}}",
+        default_message: "5★",
         description: "Caption under how many 5-stars the account got, which is large",
-        values: { count: stats.count5 as u64 },
     );
     let fours = format_message!(
         intl,
         id: "history.figure.fours",
-        default_message: "{count, plural, one {4-star} other {4-stars}}",
+        default_message: "4★",
         description: "Caption under how many 4-stars the account got, which is large",
-        values: { count: stats.count4 as u64 },
     );
     let mut figures = vec![
         figure(i18n::number(intl, stats.total), &warps, t),
@@ -296,7 +294,7 @@ fn heading(view: &View, intl: &Intl, t: &Theme) -> El {
         let words = format_message!(
             intl,
             id: "history.figure.average",
-            default_message: "average 5-star pity",
+            default_message: "average 5★ pity",
             description: "Caption under how many warps a 5-star took on average, which is large",
         );
         figures.push(figure(i18n::tenths(intl, avg.into()), &words, t));
@@ -407,7 +405,7 @@ fn fives_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El 
     let title = format_message!(
         intl,
         id: "history.fives.title",
-        default_message: "5-stars",
+        default_message: "5★",
         description: "Title of the card with every 5-star the account got on this kind of banner",
     );
     let card = card("history-fives-card", &title, view.accent, cx, t);
@@ -415,7 +413,7 @@ fn fives_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El 
         let none = format_message!(
             intl,
             id: "history.fives.none",
-            default_message: "No 5-stars here yet",
+            default_message: "No 5★ here yet",
             description: "In the card with every 5-star the account got on this kind of banner, when there are none",
         );
         let none = text(none).font(theme::BODY).color(t.muted);

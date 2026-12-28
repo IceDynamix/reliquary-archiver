@@ -24,11 +24,11 @@
     "description": "An account, in a list of accounts to show the warps of. A UID is an account's number in the game"
   },
   "correction.counter.pity4": {
-    "message": "4-star pity",
+    "message": "4★ pity",
     "description": "Label of a number field: how many pulls were made since the last 4-star"
   },
   "correction.counter.pity5": {
-    "message": "5-star pity",
+    "message": "5★ pity",
     "description": "Label of a number field: how many pulls were made since the last 5-star"
   },
   "correction.explain.now": {
@@ -44,7 +44,7 @@
     "description": "In the dialog that edits a pity: the fields are for the warps made before the first one in the saved history, since the 5-star before it. \"Pulls\" are warps"
   },
   "correction.guarantee": {
-    "message": "Next 5-star",
+    "message": "Next 5★",
     "description": "Label above the choice between Auto, 50/50 and Guaranteed"
   },
   "correction.guarantee.auto": {
@@ -56,7 +56,7 @@
     "description": "In the choice of whether the next 5-star is guaranteed to be the featured one. The other one is 50/50"
   },
   "correction.guarantee.label": {
-    "message": "Whether the next 5-star is guaranteed",
+    "message": "Whether the next 5★ is guaranteed",
     "description": "Name of the choice between Auto, 50/50 and Guaranteed, read out by screen readers. Guaranteed: sure to be the featured one"
   },
   "correction.not-a-number": {
@@ -92,7 +92,7 @@
     "description": "Label of a number field: how many pulls it took to get this 5-star"
   },
   "correction.pull.pity4": {
-    "message": "4-star pity",
+    "message": "4★ pity",
     "description": "Label of a number field: how many pulls it took to get this 4-star"
   },
   "correction.reset": {
@@ -236,15 +236,15 @@
     "description": "Heading of the page with the account's warps, when none are saved"
   },
   "history.figure.average": {
-    "message": "average 5-star pity",
+    "message": "average 5★ pity",
     "description": "Caption under how many warps a 5-star took on average, which is large"
   },
   "history.figure.fives": {
-    "message": "{count, plural, one {5-star} other {5-stars}}",
+    "message": "5★",
     "description": "Caption under how many 5-stars the account got, which is large"
   },
   "history.figure.fours": {
-    "message": "{count, plural, one {4-star} other {4-stars}}",
+    "message": "4★",
     "description": "Caption under how many 4-stars the account got, which is large"
   },
   "history.figure.warps": {
@@ -268,11 +268,11 @@
     "description": "A small mark on a 5-star the app saw being pulled, that isn't in the game's own history yet. As on a live broadcast. Room for about 5 letters"
   },
   "history.fives.none": {
-    "message": "No 5-stars here yet",
+    "message": "No 5★ here yet",
     "description": "In the card with every 5-star the account got on this kind of banner, when there are none"
   },
   "history.fives.title": {
-    "message": "5-stars",
+    "message": "5★",
     "description": "Title of the card with every 5-star the account got on this kind of banner"
   },
   "history.game": {
@@ -1536,7 +1536,7 @@
     "description": "Caption under how many warps the featured 5-star takes on average, such as ~93"
   },
   "warp-screen.average.five-star": {
-    "message": "to a 5-star",
+    "message": "to a 5★",
     "description": "Caption under how many warps any 5-star takes on average, such as ~62"
   },
   "warp-screen.average.most": {
@@ -1584,7 +1584,7 @@
     "description": "When a banner stopped being available. The date is a day, like Mar 5"
   },
   "warp-screen.every-standard": {
-    "message": "Every standard 5-star",
+    "message": "Every standard 5★",
     "description": "What the game's permanent banner can give: any of the 5-stars that are always available. Shown where other banners have the featured 5-star's name"
   },
   "warp-screen.finished": {
@@ -1596,16 +1596,16 @@
     "description": "After the number of warps made, which is large: 50 of 50 warps. A warp is a single draw"
   },
   "warp-screen.four-star": {
-    "message": "4-star within {warps, number}",
-    "description": "A 4-star is certain within this many more warps. In a row of facts: 61 to soft pity, 78 to hard pity · 4-star within 5"
+    "message": "4★ within {warps, number}",
+    "description": "A 4-star is certain within this many more warps. In a row of facts: 61 to soft pity, 78 to hard pity · 4★ within 5"
   },
   "warp-screen.four-star.featured": {
-    "message": "4-star within {warps, number}, next one featured",
-    "description": "A 4-star is certain within this many more warps, and it's sure to be a featured one. In a row of facts: 61 to soft pity, 78 to hard pity · 4-star within 5, next one featured"
+    "message": "4★ within {warps, number}, next one featured",
+    "description": "A 4-star is certain within this many more warps, and it's sure to be a featured one. In a row of facts: 61 to soft pity, 78 to hard pity · 4★ within 5, next one featured"
   },
   "warp-screen.four-star.odds": {
-    "message": "4-star within {warps, number}, next one a {odds}",
-    "description": "A 4-star is certain within this many more warps. The odds for it to be a featured one are 50/50, or 75/25 on light cone banners. In a row of facts: 61 to soft pity, 78 to hard pity · 4-star within 5, next one a 50/50"
+    "message": "4★ within {warps, number}, next one a {odds}",
+    "description": "A 4-star is certain within this many more warps. The odds for it to be a featured one are 50/50, or 75/25 on light cone banners. In a row of facts: 61 to soft pity, 78 to hard pity · 4★ within 5, next one a 50/50"
   },
   "warp-screen.funds.jade": {
     "message": "Stellar Jade",
@@ -1648,16 +1648,16 @@
     "description": "After the number of warps the account can afford, which is styled apart from it: 112 warps. A warp is a single draw"
   },
   "warp-screen.hero.featured": {
-    "message": "Featured 5-star",
+    "message": "Featured 5★",
     "description": "Under the name of a banner's featured 5-star character or light cone"
   },
   "warp-screen.hero.five-star": {
-    "message": "5-star",
+    "message": "5★",
     "description": "Under the name of a 5-star character or light cone, as its rarity"
   },
   "warp-screen.hero.latest": {
-    "message": "Latest 5-star · {pity}",
-    "description": "Under the name of the last 5-star the account got. The pity is how many warps it took and how its odds went: Latest 5-star · pity 71, won the 50/50"
+    "message": "Latest 5★ · {pity}",
+    "description": "Under the name of the last 5-star the account got. The pity is how many warps it took and how its odds went: Latest 5★ · pity 71, won the 50/50"
   },
   "warp-screen.hero.not-owned": {
     "message": "Not owned",
@@ -1724,8 +1724,8 @@
     "description": "Caption under the chance of getting the featured 5-star with the warps the account can afford, such as 73%"
   },
   "warp-screen.odds.five-star": {
-    "message": "a 5-star",
-    "description": "Caption under the chance of getting any 5-star with the warps the account can afford, such as 73%"
+    "message": "any 5★",
+    "description": "Caption under the chance of getting any 5★ with the warps the account can afford, such as 73%"
   },
   "warp-screen.odds.short": {
     "message": "at most, {missing, number} short",
@@ -1781,14 +1781,14 @@
   },
   "warp-screen.strip.average": {
     "message": "avg {pity, number}",
-    "description": "How many warps a 5-star took on average. In a row of facts: 9 5-stars · avg 66 · won 3 of 6 · 602 warps. Keep it short"
+    "description": "How many warps a 5-star took on average. In a row of facts: 9 5★ · avg 66 · won 3 of 6 · 602 warps. Keep it short"
   },
   "warp-screen.strip.count": {
-    "message": "{count, plural, one {# 5-star} other {# 5-stars}}",
-    "description": "How many 5-stars the account got on this kind of banner. In a row of facts: 9 5-stars · avg 66 · won 3 of 6 · 602 warps. Keep it short"
+    "message": "{count, number} 5★",
+    "description": "How many 5-stars the account got on this kind of banner. In a row of facts: 9 5★ · avg 66 · won 3 of 6 · 602 warps. Keep it short"
   },
   "warp-screen.strip.empty": {
-    "message": "No 5-stars here yet",
+    "message": "No 5★ here yet",
     "description": "In place of a chart of 5-stars, when the account has none from this kind of banner"
   },
   "warp-screen.strip.open": {
@@ -1796,16 +1796,16 @@
     "description": "Tooltip of the chart of 5-stars, which opens the page with every warp made on this kind of banner"
   },
   "warp-screen.strip.title": {
-    "message": "5-star history",
+    "message": "5★ history",
     "description": "Title over a chart of every 5-star the account got on this kind of banner"
   },
   "warp-screen.strip.warps": {
     "message": "{count, plural, one {# warp} other {# warps}}",
-    "description": "How many warps the account made on this kind of banner. In a row of facts: 9 5-stars · avg 66 · won 3 of 6 · 602 warps. Keep it short"
+    "description": "How many warps the account made on this kind of banner. In a row of facts: 9 5★ · avg 66 · won 3 of 6 · 602 warps. Keep it short"
   },
   "warp-screen.strip.won": {
     "message": "won {won, number} of {played, number}",
-    "description": "How many 50/50s gave the featured 5-star. In a row of facts: 9 5-stars · avg 66 · won 3 of 6 · 602 warps. Keep it short"
+    "description": "How many 50/50s gave the featured 5-star. In a row of facts: 9 5★ · avg 66 · won 3 of 6 · 602 warps. Keep it short"
   },
   "warp-screen.sync": {
     "message": "Sync",

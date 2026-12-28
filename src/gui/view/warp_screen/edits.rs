@@ -99,7 +99,7 @@ fn pull_pity_label(intl: &Intl, rarity: u8) -> String {
         format_message!(
             intl,
             id: "correction.pull.pity4",
-            default_message: "4-star pity",
+            default_message: "4★ pity",
             description: "Label of a number field: how many pulls it took to get this 4-star",
         )
     } else {
@@ -232,13 +232,13 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
             let pity5 = format_message!(
                 intl,
                 id: "correction.counter.pity5",
-                default_message: "5-star pity",
+                default_message: "5★ pity",
                 description: "Label of a number field: how many pulls were made since the last 5-star",
             );
             let pity4 = format_message!(
                 intl,
                 id: "correction.counter.pity4",
-                default_message: "4-star pity",
+                default_message: "4★ pity",
                 description: "Label of a number field: how many pulls were made since the last 4-star",
             );
             body = body
@@ -250,7 +250,7 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
                 let heading = format_message!(
                     intl,
                     id: "correction.guarantee",
-                    default_message: "Next 5-star",
+                    default_message: "Next 5★",
                     description: "Label above the choice between Auto, 50/50 and Guaranteed",
                 );
                 body = body.child(
@@ -259,7 +259,7 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
                             .label(format_message!(
                                 intl,
                                 id: "correction.guarantee.label",
-                                default_message: "Whether the next 5-star is guaranteed",
+                                default_message: "Whether the next 5★ is guaranteed",
                                 description: "Name of the choice between Auto, 50/50 and Guaranteed, read out by screen readers. Guaranteed: sure to be the featured one",
                             ))
                             .fit()
