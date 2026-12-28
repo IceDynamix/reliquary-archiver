@@ -1,7 +1,7 @@
 //! Packet sources.
 //!
 //! Everything that can produce game traffic implements [`PacketSource`], which opens into a
-//! [`PacketStream`] of Ethernet frames. Callers describe what they want with a [`SourceSpec`]
+//! [`PacketStream`]. Callers describe what they want with a [`SourceSpec`]
 //! ([`Tap`]s that run until stopped, or a [`Replay`] of a recording) and open it; which
 //! backend ends up serving it is decided here and nowhere else.
 //!
@@ -21,6 +21,10 @@ use tokio_stream::StreamMap;
 use tokio_stream::wrappers::{ReceiverStream, UnboundedReceiverStream};
 use tracing::instrument;
 
+use self::datagram::LinkType;
+
+pub mod datagram;
+
 #[cfg(all(windows, feature = "pktmon"))]
 pub mod pktmon;
 
@@ -29,9 +33,6 @@ pub mod pipe;
 
 #[cfg(feature = "pcap")]
 pub mod pcap;
-
-/// The UDP ports the game talks to its servers on
-const GAME_PORTS: (u16, u16) = (23301, 23302);
 
 type BoxError = Box<dyn Error + Send + Sync>;
 
@@ -65,10 +66,12 @@ impl Error for CaptureError {
 
 pub type Result<T> = std::result::Result<T, CaptureError>;
 
-/// Represents a captured network packet (an Ethernet frame)
+/// Represents a captured network packet
 #[derive(Debug, Clone)]
 pub struct Packet {
     pub source_id: u64,
+    /// What `data` starts with, which can differ between packets of the same source
+    pub link: LinkType,
     pub data: Vec<u8>,
 }
 
@@ -513,6 +516,7 @@ mod tests {
     fn packet(source_id: u64) -> TapEvent {
         TapEvent::Packet(Packet {
             source_id,
+            link: LinkType::Ethernet,
             data: Vec::new(),
         })
     }

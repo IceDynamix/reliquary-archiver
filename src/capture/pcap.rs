@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use ::pcap::{self, Capture, Device as PcapDevice};
 use futures::StreamExt;
 use pcap::PacketCodec;
+use reliquary::network::PORTS;
 use tracing::{info, instrument, warn};
 
 use super::*;
@@ -39,6 +40,7 @@ impl DeviceBackend for PcapBackend {
             .map_err(|e| CaptureError::Capture(Box::new(e)))?;
 
         let mut capture = capture.setnonblock().map_err(|e| CaptureError::Capture(Box::new(e)))?;
+        let link = link_type(capture.get_datalink())?;
 
         capture
             .filter(&pcap_filter(), true)
@@ -48,7 +50,7 @@ impl DeviceBackend for PcapBackend {
 
         let device_name = device.name.clone();
         let stream = capture
-            .stream(Codec { source_id })
+            .stream(Codec { source_id, link })
             .map_err(|e| CaptureError::Capture(Box::new(e)))?;
 
         // A capture that fails once keeps failing: on Windows the stream retries straight away, so
@@ -76,6 +78,7 @@ impl DeviceBackend for PcapBackend {
 
 pub struct Codec {
     source_id: u64,
+    link: LinkType,
 }
 
 impl PacketCodec for Codec {
@@ -84,6 +87,7 @@ impl PacketCodec for Codec {
     fn decode(&mut self, pkt: pcap::Packet) -> Self::Item {
         Packet {
             source_id: self.source_id,
+            link: self.link,
             data: pkt.data.to_vec(),
         }
     }
@@ -105,7 +109,7 @@ impl PacketSource for PcapFileSource {
     fn open(self: Box<Self>) -> Result<PacketStream> {
         info!("Capturing from pcap file: {}", self.path.display());
         let mut capture = Capture::from_file(&self.path).map_err(|e| CaptureError::Device(Box::new(e)))?;
-        let linktype = capture.get_datalink();
+        let link = link_type(capture.get_datalink())?;
         capture
             .filter(&pcap_filter(), false)
             .map_err(|e| CaptureError::Filter(Box::new(e)))?;
@@ -114,11 +118,8 @@ impl PacketSource for PcapFileSource {
 
         Ok(blocking_stream(move |send| {
             while let Ok(packet) = capture.next_packet() {
-                let Ok(data) = normalize_offline_pcap_payload(linktype, packet.data) else {
-                    continue;
-                };
-
-                if !send(Packet { source_id, data }) {
+                let data = packet.data.to_vec();
+                if !send(Packet { source_id, link, data }) {
                     break;
                 }
             }
@@ -128,87 +129,95 @@ impl PacketSource for PcapFileSource {
 
 /// Only lets the game's traffic through
 fn pcap_filter() -> String {
-    format!("udp portrange {}-{}", GAME_PORTS.0, GAME_PORTS.1)
+    PORTS.map(|port| format!("udp port {port}")).join(" or ")
 }
 
-/// libpcap's DLT_RAW (raw IP) on most platforms, which some files carry instead of LINKTYPE_RAW
-const DLT_RAW: i32 = 12;
+/// libpcap's DLT_RAW (raw IP) on Windows, Linux and macOS, which it reports instead of LINKTYPE_RAW
+const DLT_RAW: pcap::Linktype = pcap::Linktype(12);
 
-/// Turns a packet read from a file into an Ethernet frame, which is what the sniffer expects
-fn normalize_offline_pcap_payload(linktype: pcap::Linktype, payload: &[u8]) -> std::result::Result<Vec<u8>, String> {
-    fn frame_ip_payload(payload: &[u8], ethertype: u16) -> Vec<u8> {
-        // Use a synthetic Ethernet header so the downstream sniffer can parse RAW/IP captures.
-        let mut framed = Vec::with_capacity(14 + payload.len());
-        framed.extend_from_slice(&[0u8; 12]);
-        framed.extend_from_slice(&ethertype.to_be_bytes());
-        framed.extend_from_slice(payload);
-        framed
+/// Every packet of a pcap capture has the same link type
+fn link_type(linktype: pcap::Linktype) -> Result<LinkType> {
+    use pcap::Linktype;
+
+    match linktype {
+        Linktype::ETHERNET => Ok(LinkType::Ethernet),
+        Linktype::RAW | DLT_RAW | Linktype::IPV4 | Linktype::IPV6 => Ok(LinkType::Ip),
+        other => {
+            let name = other.get_name().unwrap_or_else(|_| "unknown".to_string());
+            Err(CaptureError::Device(format!("unsupported link type {name} ({})", other.0).into()))
+        }
     }
-
-    let link_name = linktype.get_name().ok();
-    let is_ethernet = linktype == pcap::Linktype::ETHERNET || link_name.as_deref() == Some("EN10MB");
-    let is_ipv4 = linktype == pcap::Linktype::IPV4 || link_name.as_deref() == Some("IPV4");
-    let is_ipv6 = linktype == pcap::Linktype::IPV6 || link_name.as_deref() == Some("IPV6");
-    let is_raw_ip = linktype == pcap::Linktype::RAW || linktype.0 == DLT_RAW || link_name.as_deref() == Some("RAW");
-
-    if is_ethernet {
-        return Ok(payload.to_vec());
-    }
-
-    if payload.is_empty() {
-        return Err("packet payload is empty".to_string());
-    }
-
-    if is_ipv4 {
-        return Ok(frame_ip_payload(payload, 0x0800));
-    }
-
-    if is_ipv6 {
-        return Ok(frame_ip_payload(payload, 0x86DD));
-    }
-
-    if is_raw_ip {
-        let version = payload[0] >> 4;
-        return match version {
-            4 => Ok(frame_ip_payload(payload, 0x0800)),
-            6 => Ok(frame_ip_payload(payload, 0x86DD)),
-            _ => Err(format!("RAW packet does not start with IPv4/IPv6 header (version={version})")),
-        };
-    }
-
-    let link_name = link_name.unwrap_or_else(|| "UNKNOWN".to_string());
-    Err(format!("unsupported pcap datalink {link_name} ({})", linktype.0))
 }
 
 #[cfg(test)]
 mod tests {
     use ::pcap::Linktype;
 
-    use super::normalize_offline_pcap_payload;
+    use super::*;
 
-    #[test]
-    fn ethernet_frames_are_passed_through() {
-        let frame = vec![1, 2, 3, 4];
-        assert_eq!(normalize_offline_pcap_payload(Linktype::ETHERNET, &frame).unwrap(), frame);
+    /// Writes a .pcap file with one packet to the temp folder and reads it back
+    async fn read_file(name: &str, linktype: Linktype, packet: &[u8]) -> Result<Vec<Packet>> {
+        let path = std::env::temp_dir().join(format!("reliquary-archiver-{}-{name}.pcap", std::process::id()));
+
+        let mut file = Vec::new();
+        file.extend_from_slice(&0xA1B2C3D4u32.to_le_bytes());
+        file.extend_from_slice(&[2, 0, 4, 0]); // version
+        file.extend_from_slice(&[0; 8]); // time zone, accuracy
+        file.extend_from_slice(&65535u32.to_le_bytes()); // longest packet
+        file.extend_from_slice(&linktype.0.to_le_bytes());
+        file.extend_from_slice(&[0; 8]); // timestamp
+        file.extend_from_slice(&(packet.len() as u32).to_le_bytes()); // captured length
+        file.extend_from_slice(&(packet.len() as u32).to_le_bytes()); // original length
+        file.extend_from_slice(packet);
+        std::fs::write(&path, file).unwrap();
+
+        let packets = Box::new(PcapFileSource::new(path.clone())).open();
+        let packets = match packets {
+            Ok(packets) => Ok(packets.map(|packet| packet.unwrap()).collect().await),
+            Err(e) => Err(e),
+        };
+        std::fs::remove_file(&path).unwrap();
+        packets
+    }
+
+    fn raw_ip_packet(port: u16) -> Vec<u8> {
+        let mut packet = Vec::new();
+        etherparse::PacketBuilder::ipv4([10, 0, 0, 1], [10, 0, 0, 2], 64)
+            .udp(port, 50000)
+            .write(&mut packet, b"payload")
+            .unwrap();
+        packet
+    }
+
+    #[tokio::test]
+    async fn files_without_a_link_layer_are_read() {
+        for port in PORTS {
+            let packet = raw_ip_packet(port);
+            let packets = read_file(&format!("raw-{port}"), Linktype::RAW, &packet).await.unwrap();
+            assert_eq!(packets.len(), 1);
+            assert_eq!(packets[0].link, LinkType::Ip);
+            assert_eq!(packets[0].data, packet);
+        }
+    }
+
+    #[tokio::test]
+    async fn other_traffic_is_filtered_out() {
+        let packets = read_file("other", Linktype::RAW, &raw_ip_packet(443)).await.unwrap();
+        assert!(packets.is_empty());
+    }
+
+    #[tokio::test]
+    async fn files_with_an_unsupported_link_type_are_rejected() {
+        let Err(e) = read_file("null", Linktype::NULL, &[0; 40]).await else {
+            panic!("the file was opened");
+        };
+        assert_eq!(e.to_string(), "could not open capture source: unsupported link type NULL (0)");
     }
 
     #[test]
-    fn raw_ip_packets_get_a_synthetic_ethernet_header() {
-        let ipv4 = [0x45, 0, 0, 20];
-        let framed = normalize_offline_pcap_payload(Linktype::RAW, &ipv4).unwrap();
-        assert_eq!(framed.len(), 14 + ipv4.len());
-        assert_eq!(&framed[12..14], &[0x08, 0x00]);
-        assert_eq!(&framed[14..], &ipv4);
-
-        let ipv6 = [0x60, 0, 0, 0];
-        let framed = normalize_offline_pcap_payload(Linktype::RAW, &ipv6).unwrap();
-        assert_eq!(&framed[12..14], &[0x86, 0xDD]);
-    }
-
-    #[test]
-    fn unusable_packets_are_rejected() {
-        assert!(normalize_offline_pcap_payload(Linktype::RAW, &[]).is_err());
-        assert!(normalize_offline_pcap_payload(Linktype::RAW, &[0x10]).is_err());
-        assert!(normalize_offline_pcap_payload(Linktype::NULL, &[0x45]).is_err());
+    fn link_types_of_live_captures_are_recognized() {
+        assert_eq!(link_type(Linktype::ETHERNET).unwrap(), LinkType::Ethernet);
+        // What Npcap reports for mobile broadband modems
+        assert_eq!(link_type(Linktype(12)).unwrap(), LinkType::Ip);
     }
 }

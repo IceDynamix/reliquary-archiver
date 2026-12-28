@@ -11,12 +11,13 @@ use std::time::Instant;
 use futures::lock::Mutex;
 use reliquary::network::command::command_id::{PlayerLoginFinishScRsp, PlayerLoginScRsp};
 use reliquary::network::command::{GameCommand, GameCommandError};
-use reliquary::network::{ConnectionPacket, ConnectionPacketError, GamePacket, GameSniffer, NetworkError};
+use reliquary::network::{ConnectionPacket, GamePacket, GameSniffer, NetworkError, PacketDirection};
 use reliquary_archiver::export::fribbels::Export;
 use tracing::{info, trace, warn};
 
 use crate::accounts::{Captured, MultiAccountManager};
 use crate::capture::Packet;
+use crate::capture::datagram::{DatagramError, parse_udp};
 use crate::merge::{MessageKey, SourceMerger};
 use crate::stall::{STALL_THRESHOLD, StallChange, StallDetector};
 
@@ -93,14 +94,28 @@ impl CaptureSession {
             return events;
         }
 
-        let sniffer = self.sniffers.entry(source).or_default();
-        let packets = match sniffer.receive_packet(packet.data) {
-            Ok(packets) => packets,
-            Err(NetworkError::ConnectionPacket(ConnectionPacketError::IncorrectPorts)) => {
-                // Not game traffic, which is expected from sources that don't filter by port
-                trace!("ignoring packet with unrelated ports");
+        let datagram = match parse_udp(packet.link, &packet.data) {
+            Ok(datagram) => datagram,
+            Err(e) => {
+                warn!(source, %e);
+                if let DatagramError::NoTransport = e {
+                    warn!("This error tends to happen when using VPNs or similar programs. Please disable them and try again.");
+                }
+                self.poison(source);
+                events.push(SessionEvent::DecodeError);
                 return events;
             }
+        };
+
+        let Some(direction) = PacketDirection::from_ports(datagram.source_port, datagram.destination_port) else {
+            // Not game traffic, which is expected from sources that don't filter by port
+            trace!("ignoring packet with unrelated ports");
+            return events;
+        };
+
+        let sniffer = self.sniffers.entry(source).or_default();
+        let packets = match sniffer.receive_packet(direction, datagram.payload) {
+            Ok(packets) => packets,
             Err(e) => {
                 warn!(source, %e);
                 events.push(self.network_error_event(e, source));
@@ -203,24 +218,23 @@ impl CaptureSession {
 
     fn network_error_event(&mut self, error: NetworkError, source_id: u64) -> SessionEvent {
         match error {
-            NetworkError::ConnectionPacket(e) => {
-                if let ConnectionPacketError::TransportLayerNotPresent = e {
-                    warn!("This error tends to happen when using VPNs or similar programs. Please disable them and try again.");
-                }
-
-                // Connection errors are not fatal as all network interfaces are funneled through the same stream
-                // Just mark this source as poisoned and continue listening on other sources
-                if let Some(sources) = self.poisoned_sources.as_mut() {
-                    sources.insert(source_id);
-                    self.sniffers.remove(&source_id);
-                }
-
+            NetworkError::ConnectionPacket(_) => {
+                self.poison(source_id);
                 SessionEvent::DecodeError
             }
             // Each source decodes on its own, so a KCP error only affects the source it came from
             // and the others carry on
             NetworkError::Kcp(_) => SessionEvent::DecodeError,
             NetworkError::GameCommand(e) => command_error_event(&e),
+        }
+    }
+
+    /// Ignores a source that sent something that isn't game traffic from now on, if the session does that.
+    /// It's not fatal, as all network interfaces are funneled through the same stream and the others carry on
+    fn poison(&mut self, source_id: u64) {
+        if let Some(sources) = self.poisoned_sources.as_mut() {
+            sources.insert(source_id);
+            self.sniffers.remove(&source_id);
         }
     }
 
@@ -303,6 +317,7 @@ pub async fn export_from_file(replay: crate::capture::Replay) -> Option<Export> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::capture::datagram::LinkType;
 
     /// An Ethernet/IPv4/UDP frame from the game server carrying `payload`
     fn server_frame(payload: &[u8]) -> Vec<u8> {
@@ -347,6 +362,7 @@ mod tests {
         for &source_id in sources {
             let packet = Packet {
                 source_id,
+                link: LinkType::Ethernet,
                 data: data.to_vec(),
             };
             events.extend(session.handle_packet(packet).await);
@@ -375,6 +391,48 @@ mod tests {
 
         // Each source still decodes on its own
         assert_eq!(session.sniffers.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_source_can_mix_link_types() {
+        let mut session = CaptureSession::new(Arc::new(Mutex::new(MultiAccountManager::new())), true);
+        let mut events = from_each_source(&mut session, &[1], &handshake_established(7)).await;
+
+        let without_link_layer = Packet {
+            source_id: 1,
+            link: LinkType::Ip,
+            data: disconnected()[14..].to_vec(),
+        };
+        events.extend(session.handle_packet(without_link_layer).await);
+
+        assert_eq!(count(&events, SessionEvent::ConnectionEstablished), 1);
+        assert_eq!(count(&events, SessionEvent::Disconnected), 1);
+        assert_eq!(count(&events, SessionEvent::DecodeError), 0);
+    }
+
+    #[tokio::test]
+    async fn sources_that_cant_be_parsed_are_only_ignored_if_asked_to() {
+        for (poison_sources, handshakes) in [(true, 0), (false, 1)] {
+            let mut session = CaptureSession::new(Arc::new(Mutex::new(MultiAccountManager::new())), poison_sources);
+
+            let events = from_each_source(&mut session, &[1], &[0; 60]).await;
+            assert_eq!(count(&events, SessionEvent::DecodeError), 1);
+
+            let events = from_each_source(&mut session, &[1], &handshake_established(7)).await;
+            assert_eq!(count(&events, SessionEvent::ConnectionEstablished), handshakes);
+        }
+    }
+
+    #[tokio::test]
+    async fn unrelated_ports_are_not_an_error() {
+        let mut session = CaptureSession::new(Arc::new(Mutex::new(MultiAccountManager::new())), true);
+
+        let mut unrelated = handshake_established(7);
+        unrelated[34..36].copy_from_slice(&443u16.to_be_bytes()); // source port
+        assert!(from_each_source(&mut session, &[1], &unrelated).await.is_empty());
+
+        let events = from_each_source(&mut session, &[1], &handshake_established(7)).await;
+        assert_eq!(count(&events, SessionEvent::ConnectionEstablished), 1);
     }
 
     #[tokio::test]
