@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use ::pktmon::filter::{PktMonFilter, TransportProtocol};
 use ::pktmon::{Capture, EtlCapture, PacketPayload};
 use futures::StreamExt;
+use reliquary::network::PORTS;
 use tracing::{info, instrument, warn};
 
 use super::*;
@@ -29,7 +30,7 @@ impl DeviceBackend for PktmonBackend {
     fn open_device(_device: &Self::Device) -> Result<PacketStream> {
         let mut capture = Capture::new().map_err(|e| CaptureError::Capture(Box::new(e)))?;
 
-        for port in [GAME_PORTS.0, GAME_PORTS.1] {
+        for port in PORTS {
             let filter = PktMonFilter {
                 name: "UDP Filter".to_string(),
                 transport_protocol: Some(TransportProtocol::UDP),
@@ -45,17 +46,21 @@ impl DeviceBackend for PktmonBackend {
         let stream = capture.stream().map_err(|e| CaptureError::Capture(Box::new(e)))?;
 
         Ok(stream
-            .filter_map(|packet| {
-                future::ready(match packet.payload {
-                    PacketPayload::Ethernet(payload) => Some(Ok(Packet {
-                        source_id: packet.component_id as u64,
-                        data: payload,
-                    })),
-                    _ => None,
-                })
-            })
+            .filter_map(|packet| future::ready(to_packet(packet.component_id as u64, packet.payload).map(Ok)))
             .boxed())
     }
+}
+
+/// pktmon sees every device at once, so each packet has its own link type. `None` if it's one that
+/// can't be read
+fn to_packet(source_id: u64, payload: PacketPayload) -> Option<Packet> {
+    let (link, data) = match payload {
+        PacketPayload::Ethernet(data) => (LinkType::Ethernet, data),
+        PacketPayload::IP(data) => (LinkType::Ip, data),
+        _ => return None,
+    };
+
+    Some(Packet { source_id, link, data })
 }
 
 /// Reads packets from a recorded .etl file
@@ -80,8 +85,8 @@ impl PacketSource for EtlFileSource {
 
         Ok(blocking_stream(move |send| {
             while let Ok(packet) = capture.next_packet() {
-                if let PacketPayload::Ethernet(data) = packet.payload {
-                    if !send(Packet { source_id, data }) {
+                if let Some(packet) = to_packet(source_id, packet.payload) {
+                    if !send(packet) {
                         break;
                     }
                 }

@@ -35,13 +35,14 @@ sys-locale = { optional = true, version = "0.3.2" }
 # Read warp history links, and find them in the game's web cache
 url = { optional = true, version = "2.5" }
 regex = { optional = true, version = "1.11" }
-reliquary = { git = "https://github.com/IceDynamix/reliquary", tag = "v26.0.0", features = [
+reliquary = { git = "https://github.com/IceDynamix/reliquary", tag = "v27.0.0", features = [
     "proto-rqa",
     "proto-auth",
 ] }
 tokio = { version = "1.44.2", features = ["full"] }
 tokio-stream = { version = "0.1.17", features = ["sync"] }
 futures = { version = "0.3.31" }
+etherparse = "0.17"
 serde_with = "3.12.0"
 open = { version = "5.3.2", optional = true }
 tracing-log = "0.2.0"
@@ -100,7 +101,7 @@ windows-registry = { optional = true, version = "0.6.1" }
 ureq = { version = "3.6", features = ["json"] }
 serde = "1.0.218"
 serde_json = "1.0.139"
-reliquary = { git = "https://github.com/IceDynamix/reliquary", tag = "v26.0.0", features = [
+reliquary = { git = "https://github.com/IceDynamix/reliquary", tag = "v27.0.0", features = [
     "proto-rqa",
     "proto-auth",
 ] }
