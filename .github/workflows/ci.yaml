@@ -56,6 +56,9 @@ jobs:
         run: cargo build --verbose --no-default-features --features pcap,stream
       - name: Test
         run: cargo test --no-default-features --features pcap,stream
+      # The rest of the window's tests run on Windows
+      - name: Check translations and list the missing ones
+        run: cargo test --no-default-features --features pcap,stream,gui i18n -- --nocapture
       - name: Clippy
         run: cargo clippy --all-targets --no-default-features --features pcap,stream -- -D warnings
       - uses: actions/upload-artifact@v4

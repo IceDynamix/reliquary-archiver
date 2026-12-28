@@ -4,9 +4,14 @@
     python3 locales/names.py de ja      these languages
     python3 locales/names.py            every language that has a file already
 
-Run it when adding a language, and again after a game update. The names come from the game's data,
-the same place `build.rs` gets the English ones from. That's 55 to 130 MB for each language, which is
-why the few names the window shows are kept in the repository instead of downloaded on every build.
+Run it when adding a language. The release workflow runs it for every language, so names from a game
+update come with the next release. The names come from the game's data, which is 55 to 130 MB for each
+language. That's why the few names the window shows are kept in the repository, instead of downloaded on
+every build.
+
+English isn't here. Exports are always in English and need far more than the window does, such as relics
+and their sets, so `build.rs` downloads the English text for every build. The window shows the English
+name of anything that has no name here.
 """
 
 import json
@@ -31,8 +36,9 @@ GAME_LANGUAGES = {
     "ru": "RU",
     "th": "TH",
     "vi": "VI",
-    "zh-CN": "CHS",
-    "zh-TW": "CHT",
+    # Without a region, so that every region finds them: zh-CN and zh-SG, zh-TW and zh-HK
+    "zh": "CHS",
+    "zh-Hant": "CHT",
 }
 
 # The Trailblazer is named after the player, so the data has no name for them. They aren't in warps either
@@ -59,6 +65,9 @@ def main():
     unknown = [tag for tag in tags if tag not in GAME_LANGUAGES]
     if unknown:
         sys.exit(f"The game isn't in {', '.join(unknown)}. It's in {', '.join(GAME_LANGUAGES)}")
+    if not tags:
+        print("There are no languages yet")
+        return
 
     items = {}
     for file in ("AvatarConfig", "AvatarConfigLD"):
@@ -74,7 +83,7 @@ def main():
         # Names can contain markup, like "Silver Wolf LV.<unbreak>999</unbreak>"
         names = {str(item): re.sub("<[^>]*>", "", texts[hash]) for item, hash in sorted(items.items()) if texts.get(hash)}
         file = NAMES / f"{tag}.json"
-        file.write_text(json.dumps(names, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        file.write_text(json.dumps(names, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
         print(f"{tag}: {len(names)} of {len(items)} names")
 
 

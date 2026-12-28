@@ -24,7 +24,10 @@ jobs:
           toml set Cargo.toml package.version ${{inputs.nextVersion}} > Cargo.toml.tmp
           rm Cargo.toml
           mv Cargo.toml.tmp Cargo.toml
-          cargo generate-lockfile
+          # Only the version changes. The dependencies stay the ones CI tested
+          cargo update --workspace
+      - name: Refresh the names of characters and light cones
+        run: python locales/names.py
       - name: Build Windows exe
         run: cargo build --release --no-default-features --features pcap,pktmon,stream,gui
       # versions up to 0.20.0 only update to a file with "x64" and either "pcap" or "pktmon" in its name, so the same
@@ -39,6 +42,7 @@ jobs:
           git config user.email "reliquary-archiver.bot@users.noreply.github.com"
           git add Cargo.toml
           git add Cargo.lock
+          git add locales
           git commit -m "[skip ci] bump version to v${{inputs.nextVersion}}"
           git push origin main
       - uses: actions/upload-artifact@v4
