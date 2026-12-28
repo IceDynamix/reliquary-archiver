@@ -22,16 +22,16 @@ use rune::{
     Color, Cx, Easing, Edge, El, LoopSpec, Spring, SpringPair, Stagger, StaggerFrom, SurfaceFit, TextStyle, Transition, Tx, col, el, icon,
     row, text,
 };
+use rune_kit::{ControlSize, Placement, Popover, Switch};
 
 pub use self::edits::dialogs;
 use self::framing::{MainLayer, art_transform};
 use super::format::{grouped, local, percent};
 use super::parts::{
-    PILL_HEIGHT, Pill, check_medallion, chip, kicker, lead_ticket_on, medallion, perforation, pill, ring_button, rule, status_dot, tab, track_link,
+    PILL_HEIGHT, Pill, check_medallion, chip, kicker, lead_ticket_on, medallion, perforation, pill, ring_button, rule, status_dot, tab,
+    track_link,
 };
 use super::warps::{SyncStatus, five_keys};
-use rune_kit::{ControlSize, Placement, Popover, Switch};
-
 use crate::gui::art::{Art, BannerArt, Layer, Ticket};
 use crate::gui::icons;
 use crate::gui::settings::WarpFunds;
@@ -275,13 +275,20 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
             (None, None) => "Reading the banners…".to_string(),
             (None, Some(_)) => "Reading your warps…".to_string(),
         };
-        return el().key("warp-screen").w_full().h_full().fill(t.bg).padding(22.0).pt(titlebar + 22.0).child(
-            col()
-                .w_full()
-                .gap(18.0)
-                .child(header(s, None, Color::WHITE, t, layer))
-                .child(text(message).font(theme::BODY).color(t.muted).wrap()),
-        );
+        return el()
+            .key("warp-screen")
+            .w_full()
+            .h_full()
+            .fill(t.bg)
+            .padding(22.0)
+            .pt(titlebar + 22.0)
+            .child(
+                col()
+                    .w_full()
+                    .gap(18.0)
+                    .child(header(s, None, Color::WHITE, t, layer))
+                    .child(text(message).font(theme::BODY).color(t.muted).wrap()),
+            );
     };
     let pools: Vec<Pool> = summary.pools.iter().map(|p| p.pool).collect();
     let pool = if pools.contains(&s.warps.pool) {
@@ -526,7 +533,11 @@ fn backdrop(s: &Ui, view: &View, window: [f32; 2], t: &Theme) -> El {
                 .pixels_fit(image.pixels(), SurfaceFit::Fill)
                 .transition(Transition::opacity().springs(art_springs())),
             // Without the banner's own, a light cone's art blurred, or a wash of the banner's color
-            None => match s.art.as_ref().and_then(|art| Some((art.card(item)?, art.get(Art::Portrait(item))?))) {
+            None => match s
+                .art
+                .as_ref()
+                .and_then(|art| Some((art.card(item)?, art.get(Art::Portrait(item))?)))
+            {
                 Some((card, image)) if !has_backdrop => full()
                     .key(format!("backdrop-art-{item}"))
                     .transition(Transition::opacity().springs(art_springs()))
@@ -961,7 +972,10 @@ fn ticket_figures(stats: &PoolStats, chosen: bool, full: bool, t: &Theme) -> El 
     let pool = stats.pool;
     let ink = if chosen { t.text } else { t.muted };
     let figure = if stats.finished() {
-        row().h(if full { 22.0 } else { 18.0 }).center_y().child(icon(&icons::CHECK, 16.0).color(ink))
+        row()
+            .h(if full { 22.0 } else { 18.0 })
+            .center_y()
+            .child(icon(&icons::CHECK, 16.0).color(ink))
     } else {
         row()
             .gap(4.0)
@@ -1036,21 +1050,40 @@ fn budget_chip(s: &Ui, pool: Pool, funds: Funds, t: &Theme, layer: &mut Vec<El>)
             .child(text(grouped(amount)).font(theme::BODY).color(ink))
             .child(switch)
     };
-    let (pass_name, passes) = if budget.special { ("Special Passes", funds.special_passes) } else { ("Passes", funds.passes) };
+    let (pass_name, passes) = if budget.special {
+        ("Special Passes", funds.special_passes)
+    } else {
+        ("Passes", funds.passes)
+    };
     let body = col()
         .key("warp-funds-body")
         .w(FUNDS_W)
         .gap(10.0)
         .child(fund("funds-passes", pass, pass_name, passes, counted.passes, |c| c.passes ^= true))
-        .child(fund("funds-jade", item::STELLAR_JADE, "Stellar Jade", funds.stellar_jade, counted.stellar_jade, |c| {
-            c.stellar_jade ^= true
-        }))
-        .child(fund("funds-shards", item::ONEIRIC_SHARD, "Oneiric Shards", funds.oneiric_shards, counted.oneiric_shards, |c| {
-            c.oneiric_shards ^= true
-        }))
-        .child(fund("funds-starlight", item::UNDYING_STARLIGHT, "Undying Starlight", funds.undying_starlight, counted.undying_starlight, |c| {
-            c.undying_starlight ^= true
-        }))
+        .child(fund(
+            "funds-jade",
+            item::STELLAR_JADE,
+            "Stellar Jade",
+            funds.stellar_jade,
+            counted.stellar_jade,
+            |c| c.stellar_jade ^= true,
+        ))
+        .child(fund(
+            "funds-shards",
+            item::ONEIRIC_SHARD,
+            "Oneiric Shards",
+            funds.oneiric_shards,
+            counted.oneiric_shards,
+            |c| c.oneiric_shards ^= true,
+        ))
+        .child(fund(
+            "funds-starlight",
+            item::UNDYING_STARLIGHT,
+            "Undying Starlight",
+            funds.undying_starlight,
+            counted.undying_starlight,
+            |c| c.undying_starlight ^= true,
+        ))
         .child(rule(t))
         .child(
             row()
@@ -1137,7 +1170,11 @@ fn banner_card(s: &Ui, view: &View, running: &[&PoolBanner], width: f32, cx: &Cx
                 .gap(16.0)
                 .child(banner_line(s, view, running, t))
                 .child(rule(t))
-                .child(if finished { finished_block(view, t) } else { pity_block(view, cx, t) }),
+                .child(if finished {
+                    finished_block(view, t)
+                } else {
+                    pity_block(view, cx, t)
+                }),
         )
         .children(odds.into_iter().flatten())
         .child(perforation("warp-card-tear-history", cx, t))
@@ -1372,21 +1409,15 @@ fn pity_block(view: &View, cx: &Cx<Ui>, t: &Theme) -> El {
         Some(false) => "  ·  next 4-star a 50/50",
         None => "",
     };
-    col()
-        .key("pity-block")
-        .w_full()
-        .gap(8.0)
-        .child(number)
-        .child(meter.mt(6.0))
-        .child(
-            text(format!(
-                "{left}  ·  4-star within {}{four}",
-                FOUR_STAR_PITY.saturating_sub(stats.pity4).max(1)
-            ))
-            .font(theme::SMALL)
-            .color(t.faint)
-            .wrap(),
-        )
+    col().key("pity-block").w_full().gap(8.0).child(number).child(meter.mt(6.0)).child(
+        text(format!(
+            "{left}  ·  4-star within {}{four}",
+            FOUR_STAR_PITY.saturating_sub(stats.pity4).max(1)
+        ))
+        .font(theme::SMALL)
+        .color(t.faint)
+        .wrap(),
+    )
 }
 
 /// What the warps in hand buy, or without them what a 5 star takes
@@ -1440,18 +1471,14 @@ fn odds_row(view: &View, t: &Theme) -> El {
 }
 
 fn figure(value: String, words: &str, t: &Theme) -> El {
-    col()
-        .gap(2.0)
-        .min_w(0.0)
-        .child(text(value).font(FIGURE).color(t.text))
-        .child(
-            text(words.to_string())
-                .font(theme::SMALL)
-                .color(t.muted)
-                .truncate()
-                .max_w(150.0)
-                .help_when_truncated(words),
-        )
+    col().gap(2.0).min_w(0.0).child(text(value).font(FIGURE).color(t.text)).child(
+        text(words.to_string())
+            .font(theme::SMALL)
+            .color(t.muted)
+            .truncate()
+            .max_w(150.0)
+            .help_when_truncated(words),
+    )
 }
 
 /// Every copy of the featured 5 star as a medallion on the gold track: the ones owned gold with a

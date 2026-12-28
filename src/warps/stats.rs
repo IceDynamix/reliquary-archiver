@@ -528,15 +528,16 @@ mod tests {
     #[test]
     fn a_pity_set_at_a_pull_counts_on_from_it() {
         // Missing pulls before the second: it came at 75, not 2
-        let pulls = [kept(pull(1, 2116, 20000, 3)), kept(pull(2, 2116, 1506, 5)), kept(pull(3, 2116, 20001, 3))];
+        let pulls = [
+            kept(pull(1, 2116, 20000, 3)),
+            kept(pull(2, 2116, 1506, 5)),
+            kept(pull(3, 2116, 20001, 3)),
+        ];
         let refs: Vec<&Pull> = pulls.iter().collect();
-        let corrections = Corrections::from([(
-            (2, Place::At),
-            Correction {
-                pity5: Some(75),
-                ..Default::default()
-            },
-        )]);
+        let corrections = Corrections::from([((2, Place::At), Correction {
+            pity5: Some(75),
+            ..Default::default()
+        })]);
         let stats = pool_stats(Pool::Character, &refs, &RateUps::new(), &corrections, true, |_| Some(5));
         assert_eq!(stats.fives[0].pity, 75);
         assert!(stats.fives[0].correction.is_some());
@@ -546,7 +547,11 @@ mod tests {
 
     #[test]
     fn the_current_pity_can_be_set_after_the_latest_pull() {
-        let pulls = [kept(pull(1, 2116, 1506, 5)), kept(pull(2, 2116, 20000, 3)), kept(pull(3, 2116, 20001, 3))];
+        let pulls = [
+            kept(pull(1, 2116, 1506, 5)),
+            kept(pull(2, 2116, 20000, 3)),
+            kept(pull(3, 2116, 20001, 3)),
+        ];
         let refs: Vec<&Pull> = pulls.iter().collect();
         let set = Correction {
             pity5: Some(40),
@@ -572,14 +577,11 @@ mod tests {
     fn a_pity_carried_in_comes_before_the_first_pull() {
         let pulls = [kept(pull(1, 2116, 20000, 3)), kept(pull(2, 2116, 1506, 5))];
         let refs: Vec<&Pull> = pulls.iter().collect();
-        let corrections = Corrections::from([(
-            (POOL_START, Place::After),
-            Correction {
-                pity5: Some(60),
-                guarantee5: Some(true),
-                ..Default::default()
-            },
-        )]);
+        let corrections = Corrections::from([((POOL_START, Place::After), Correction {
+            pity5: Some(60),
+            guarantee5: Some(true),
+            ..Default::default()
+        })]);
         let mut rate_ups = RateUps::new();
         rate_ups.insert(2116, Featured {
             items: HashSet::from([1506]),
@@ -601,13 +603,10 @@ mod tests {
             not: HashSet::new(),
         });
         // The first came guaranteed after a loss before the history; the second was a 50/50 again
-        let corrections = Corrections::from([(
-            (1, Place::At),
-            Correction {
-                outcome: Some(Outcome::Guaranteed),
-                ..Default::default()
-            },
-        )]);
+        let corrections = Corrections::from([((1, Place::At), Correction {
+            outcome: Some(Outcome::Guaranteed),
+            ..Default::default()
+        })]);
         let stats = pool_stats(Pool::Character, &refs, &rate_ups, &corrections, false, |_| Some(5));
         let outcomes: Vec<Outcome> = stats.fives.iter().rev().map(|h| h.outcome).collect();
         assert_eq!(outcomes, [Outcome::Guaranteed, Outcome::Won]);

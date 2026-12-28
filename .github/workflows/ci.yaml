@@ -11,6 +11,18 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Pinned, so that a new nightly can't start failing the check. Keep in sync with rustfmt.toml
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-09-29
+          components: rustfmt
+      - name: Check formatting
+        run: cargo fmt --check
+
   build-windows:
     runs-on: windows-latest
     steps:

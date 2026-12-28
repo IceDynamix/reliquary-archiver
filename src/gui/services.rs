@@ -100,7 +100,13 @@ impl Services {
         rt.spawn(settings_file.writer());
         // What the capture learns about accounts, for the WebSocket server to send its clients
         let captures = tokio::sync::broadcast::channel(100).0;
-        rt.spawn(super::forward_server(app.clone(), manager.clone(), captures.clone(), port_rx, selected_rx));
+        rt.spawn(super::forward_server(
+            app.clone(),
+            manager.clone(),
+            captures.clone(),
+            port_rx,
+            selected_rx,
+        ));
         if needs_admin {
             warn!("not capturing, administrator rights are needed");
         } else {

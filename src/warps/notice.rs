@@ -23,33 +23,63 @@ pub enum Notice {
     /// A sync was asked for, but no authkey is kept for the account
     NoKeyToSync,
     /// The kept authkey turned out to be account `other`'s, and was dropped
-    KeyOfAnotherAccount { other: u32 },
+    KeyOfAnotherAccount {
+        other: u32,
+    },
     /// The history refused the kept authkey, which was dropped
     KeyRefused(ApiError),
     /// A sync stopped partway. When `retrying`, what synced is kept and the rest is tried again soon
-    SyncFailed { error: ApiError, retrying: bool },
-    Synced { added: usize, confirmed: usize, waiting: usize },
+    SyncFailed {
+        error: ApiError,
+        retrying: bool,
+    },
+    Synced {
+        added: usize,
+        confirmed: usize,
+        waiting: usize,
+    },
     /// The synced pulls couldn't be written to the database
     KeepFailed(String),
     /// A Star Rail Station backup has no warps in it
     BackupEmpty,
     /// A file to import couldn't be read
-    Unreadable { path: Option<PathBuf>, error: String },
+    Unreadable {
+        path: Option<PathBuf>,
+        error: String,
+    },
     /// A Star Rail Station profile's pull ids don't end in the account's uid
-    ProfileOfAnotherAccount { uid: u32 },
-    SrsImported { new: usize, known: usize },
+    ProfileOfAnotherAccount {
+        uid: u32,
+    },
+    SrsImported {
+        new: usize,
+        known: usize,
+    },
     SrsImportFailed(String),
     /// The pulls couldn't be read from the database to export them
     ExportUnreadable(String),
-    Exported { pulls: usize, path: PathBuf },
-    ExportFailed { path: PathBuf, error: String },
+    Exported {
+        pulls: usize,
+        path: PathBuf,
+    },
+    ExportFailed {
+        path: PathBuf,
+        error: String,
+    },
     /// A CSV file isn't a warp history
     NotAHistory(String),
     /// A CSV file has no pulls with the game's ids
     NoPullsWithIds,
     /// A CSV file's pull `pull` doesn't end in the account's uid
-    PullsOfAnotherAccount { pull: i64, uid: u32 },
-    CsvImported { new: usize, known: usize, without_id: usize },
+    PullsOfAnotherAccount {
+        pull: i64,
+        uid: u32,
+    },
+    CsvImported {
+        new: usize,
+        known: usize,
+        without_id: usize,
+    },
     CsvImportFailed(String),
     /// A correction to the pity couldn't be kept
     CorrectionFailed(String),

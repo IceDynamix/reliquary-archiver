@@ -78,21 +78,11 @@ pub enum Command {
     /// An authkey from a link the user pasted
     UseLink(String),
     /// Import a Star Rail Station backup into the account, from the named profile or the one that fits
-    ImportSrs {
-        path: PathBuf,
-        uid: u32,
-        profile: Option<String>,
-    },
+    ImportSrs { path: PathBuf, uid: u32, profile: Option<String> },
     /// Write the account's whole history to a CSV file
-    ExportCsv {
-        path: PathBuf,
-        uid: u32,
-    },
+    ExportCsv { path: PathBuf, uid: u32 },
     /// Import the pulls in a CSV file into the account
-    ImportCsv {
-        path: PathBuf,
-        uid: u32,
-    },
+    ImportCsv { path: PathBuf, uid: u32 },
     /// Report the account
     Show(u32),
     /// Pin a correction to the pull in row `anchor` of the account's `pool` ([`super::stats::POOL_START`]
@@ -768,7 +758,10 @@ impl Worker {
                 info!(uid, pulls = pulls.len(), "exported the warps as CSV");
                 self.notice(Notice::Exported { pulls: pulls.len(), path });
             }
-            Err(e) => self.notice(Notice::ExportFailed { path, error: e.to_string() }),
+            Err(e) => self.notice(Notice::ExportFailed {
+                path,
+                error: e.to_string(),
+            }),
         }
     }
 
@@ -1068,9 +1061,21 @@ mod tests {
         };
 
         // The character warp's running half, and every collaboration, with no end
-        assert_eq!(shown(1_793_000_000), [(2141, true), (5001, false), (5002, false), (5003, false), (5004, false)]);
+        assert_eq!(shown(1_793_000_000), [
+            (2141, true),
+            (5001, false),
+            (5002, false),
+            (5003, false),
+            (5004, false)
+        ]);
         // Past every end: the character warp's last half, ended, and the collaborations still
-        assert_eq!(shown(rerun_end + 1), [(2141, true), (5001, false), (5002, false), (5003, false), (5004, false)]);
+        assert_eq!(shown(rerun_end + 1), [
+            (2141, true),
+            (5001, false),
+            (5002, false),
+            (5003, false),
+            (5004, false)
+        ]);
     }
 
     #[test]
@@ -1131,9 +1136,10 @@ mod tests {
         assert_eq!(super::next_look(at(pulled), at(13 * 3600)), at(14 * 3600));
     }
 
-    use super::*;
     use reliquary_archiver::export::fribbels;
     use reliquary_archiver::export::gacha::{Authkey, Banner};
+
+    use super::*;
     use crate::warps::stats::{Featured, RateUps};
 
     #[tokio::test]
@@ -1227,10 +1233,10 @@ mod tests {
                 Store::open_in_memory().unwrap(),
                 Arc::new(move |update| {
                     if let Update::Notice(notice) = update {
-                        heard
-                            .lock()
-                            .unwrap()
-                            .push((format!("{}: {}", notice.title(), notice.detail().unwrap_or_default()), notice.tone().is_error()));
+                        heard.lock().unwrap().push((
+                            format!("{}: {}", notice.title(), notice.detail().unwrap_or_default()),
+                            notice.tone().is_error(),
+                        ));
                     }
                 }),
             )
@@ -1357,9 +1363,14 @@ mod tests {
             pulls.sort_by_key(Pull::sort_key);
             let refs: Vec<&Pull> = pulls.iter().collect();
             let db = get_database();
-            let stats = pool_stats(Pool::Character, &refs, &store.rate_ups().unwrap(), &Default::default(), true, |item| {
-                db.warp_item_rarity(item)
-            });
+            let stats = pool_stats(
+                Pool::Character,
+                &refs,
+                &store.rate_ups().unwrap(),
+                &Default::default(),
+                true,
+                |item| db.warp_item_rarity(item),
+            );
             stats.recent.iter().map(|r| r.outcome).collect::<Vec<_>>()
         };
         assert_eq!(outcomes(&into.store), outcomes(&from.store));
@@ -1377,10 +1388,7 @@ mod tests {
                 banner: None,
                 items: items
                     .into_iter()
-                    .map(|item_id| fribbels::PulledItem {
-                        item_id,
-                        rarity: Some(3),
-                    })
+                    .map(|item_id| fribbels::PulledItem { item_id, rarity: Some(3) })
                     .collect(),
             };
             store.record_live(UID, &request).unwrap();

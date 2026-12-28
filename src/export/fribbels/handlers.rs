@@ -18,11 +18,11 @@ use reliquary::network::command::proto::SetAvatarEnhancedIdScRsp::SetAvatarEnhan
 use tracing::{debug, info, warn};
 
 use super::OptimizerExporter;
-use crate::export::gacha::{Authkey, Banner, WARP_HISTORY_APP};
 use crate::export::database::Database;
 use crate::export::fribbels::converters::*;
 use crate::export::fribbels::events::{CaptureEvent, Pull, PulledItem};
 use crate::export::fribbels::models::*;
+use crate::export::gacha::{Authkey, Banner, WARP_HISTORY_APP};
 
 /// The standard banner, which every account has and which features its whole pool
 const STANDARD_BANNER: u32 = 1001;
@@ -270,7 +270,10 @@ impl OptimizerExporter {
         }
         let banner = self.banners.get(&gacha.gacha_id).cloned();
         if banner.is_none() {
-            warn!(gacha_id = gacha.gacha_id, "gacha info not found, the optimizer won't get this pull's pity");
+            warn!(
+                gacha_id = gacha.gacha_id,
+                "gacha info not found, the optimizer won't get this pull's pity"
+            );
         }
         let items = gacha
             .gacha_item_list
@@ -279,7 +282,10 @@ impl OptimizerExporter {
                 let item_id = item.gacha_item.item_id;
                 let rarity = self.database.warp_item_rarity(item_id);
                 if rarity.is_none() {
-                    warn!(item_id, "pulled an item of unknown rarity, the optimizer won't get this pull's pity");
+                    warn!(
+                        item_id,
+                        "pulled an item of unknown rarity, the optimizer won't get this pull's pity"
+                    );
                 }
                 PulledItem { item_id, rarity }
             })
