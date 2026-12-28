@@ -479,7 +479,7 @@ fn tray_menu(intl: &Intl, window_on_screen: bool) -> Vec<TrayItem> {
                     intl,
                     id: "tray.hide",
                     default_message: "Hide window",
-                    description: "In the tray icon's menu",
+                    description: "In the menu of the app's icon in the system tray. An instruction",
                 ),
             )
         } else {
@@ -489,7 +489,7 @@ fn tray_menu(intl: &Intl, window_on_screen: bool) -> Vec<TrayItem> {
                     intl,
                     id: "tray.show",
                     default_message: "Show window",
-                    description: "In the tray icon's menu",
+                    description: "In the menu of the app's icon in the system tray. An instruction",
                 ),
             )
         },
@@ -500,7 +500,7 @@ fn tray_menu(intl: &Intl, window_on_screen: bool) -> Vec<TrayItem> {
                 intl,
                 id: "tray.quit",
                 default_message: "Quit",
-                description: "In the tray icon's menu, closes the app",
+                description: "In the menu of the app's icon in the system tray: closes the app",
             ),
         ),
     ]

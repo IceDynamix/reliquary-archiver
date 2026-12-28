@@ -189,28 +189,28 @@ fn pity_text(intl: &Intl, pool: Pool, pity: u32, outcome: Outcome) -> String {
             intl,
             id: "warp-screen.pity.won",
             default_message: "pity {pity, number}, won the {odds}",
-            description: "Pity is how many warps a 5-star took. The odds for it to be the featured one are 50/50, or 75/25 on light cone warps",
+            description: "About a 5-star: how many warps it took, and that it was the featured one. The odds for that are 50/50, or 75/25 on light cone banners: pity 71, won the 50/50",
             values: { pity: pity, odds: pool.odds().message(intl) },
         ),
         Outcome::Guaranteed => format_message!(
             intl,
             id: "warp-screen.pity.guaranteed",
             default_message: "pity {pity, number}, guaranteed",
-            description: "Pity is how many warps a 5-star took. This one was sure to be the featured one",
+            description: "About a 5-star: how many warps it took, and that it was sure to be the featured one, after a lost 50/50",
             values: { pity: pity },
         ),
         Outcome::Lost => format_message!(
             intl,
             id: "warp-screen.pity.lost",
             default_message: "pity {pity, number}, lost the {odds}",
-            description: "Pity is how many warps a 5-star took. The odds for it to be the featured one are 50/50, or 75/25 on light cone warps",
+            description: "About a 5-star: how many warps it took, and that it wasn't the featured one. The odds for that are 50/50, or 75/25 on light cone banners: pity 71, lost the 50/50",
             values: { pity: pity, odds: pool.odds().message(intl) },
         ),
         Outcome::Unknown | Outcome::None => format_message!(
             intl,
             id: "warp-screen.pity",
             default_message: "pity {pity, number}",
-            description: "Pity is how many warps a 5-star took",
+            description: "About a 5-star: how many warps it took",
             values: { pity: pity },
         ),
     }
@@ -273,11 +273,21 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
                 intl,
                 id: "warp-screen.unavailable",
                 default_message: "The warp database couldn't be opened: {error}",
-                description: "The error is one of the warps.unavailable messages",
+                description: "Shown on the warp screen instead of its content. The database is a file where the app keeps the account's warps. The error is \"There's no folder to keep the database in\", or \"Couldn't open\" with a path and an error",
                 values: { error: error.message(intl) },
             ),
-            (None, None) => format_message!(intl, id: "warp-screen.reading-banners", default_message: "Reading the banners…"),
-            (None, Some(_)) => format_message!(intl, id: "warp-screen.reading-warps", default_message: "Reading your warps…"),
+            (None, None) => format_message!(
+                intl,
+                id: "warp-screen.reading-banners",
+                default_message: "Reading the banners…",
+                description: "Shown on the warp screen while the list of the game's current banners loads. A banner is what warps are made on, with a featured character or light cone",
+            ),
+            (None, Some(_)) => format_message!(
+                intl,
+                id: "warp-screen.reading-warps",
+                default_message: "Reading your warps…",
+                description: "Shown on the warp screen while the warps saved for the account load. A warp is a single draw",
+            ),
         };
         return el()
             .key("warp-screen")
@@ -714,7 +724,7 @@ fn header(s: &Ui, selected: Option<Pool>, accent: Color, t: &Theme, layer: &mut 
         intl,
         id: "warp-screen.title",
         default_message: "Warp",
-        description: "The title of the warp screen, as the game calls its own",
+        description: "Title of the screen about warps, the game's draws for characters and light cones. Use the name of the game's own warp screen",
     );
     let mut bar = row()
         .key("warp-header")
@@ -736,7 +746,7 @@ fn header(s: &Ui, selected: Option<Pool>, accent: Color, t: &Theme, layer: &mut 
                         intl,
                         id: "warp-screen.to-history",
                         default_message: "History",
-                        description: "Button that turns to the page with the warp's history",
+                        description: "Button that turns to the page with every warp made on this kind of banner",
                     ),
                     &icons::LIST,
                 ),
@@ -745,7 +755,7 @@ fn header(s: &Ui, selected: Option<Pool>, accent: Color, t: &Theme, layer: &mut 
                         intl,
                         id: "warp-screen.to-banner",
                         default_message: "Banner",
-                        description: "Button that turns back to the page with the warp's banner",
+                        description: "Button that turns back from the history to the page about the current banner. A banner is what warps are made on, with a featured character or light cone",
                     ),
                     &icons::WARP,
                 ),
@@ -789,7 +799,7 @@ fn rail(s: &Ui, summary: &Summary, selected: Pool, fit: Fit, t: &Theme) -> El {
                     intl,
                     id: "warp-screen.ticket.finished",
                     default_message: "{warp}, finished",
-                    description: "The warp is one of the pool.*.full messages. Finished: it can't be pulled on anymore",
+                    description: "Name of a ticket in the list of banners, read out by screen readers. {warp} is a kind of banner, such as \"Departure warp\". Finished: it allows a limited number of warps, and all have been made",
                     values: { warp: pool.full_name(intl) },
                 )
             } else {
@@ -797,7 +807,7 @@ fn rail(s: &Ui, summary: &Summary, selected: Pool, fit: Fit, t: &Theme) -> El {
                     intl,
                     id: "warp-screen.ticket.pity",
                     default_message: "{warp}, pity {pity, number} of {hard, number}",
-                    description: "The warp is one of the pool.*.full messages. Pity is the number of warps since the last 5-star. A 5-star is guaranteed at the second number",
+                    description: "Name of a ticket in the list of banners, read out by screen readers: Character event warp, pity 12 of 90. {warp} is a kind of banner. Pity is how many warps were made since the last 5-star, and a 5-star is certain at the second number",
                     values: { warp: pool.full_name(intl), pity: u64::from(stats.pity5), hard: u64::from(pool.hard_pity()) },
                 )
             })
@@ -1071,14 +1081,14 @@ fn passes_name(intl: &Intl, special: bool) -> String {
             intl,
             id: "warp-screen.funds.special-passes",
             default_message: "Special Passes",
-            description: "The game's Star Rail Special Passes",
+            description: "Label before how many the account has. The game's item Star Rail Special Pass, shortened. Use the name from the game",
         )
     } else {
         format_message!(
             intl,
             id: "warp-screen.funds.passes",
             default_message: "Passes",
-            description: "The game's Star Rail Passes",
+            description: "Label before how many the account has. The game's item Star Rail Pass, shortened. Use the name from the game",
         )
     }
 }
@@ -1100,7 +1110,7 @@ fn budget_chip(s: &Ui, pool: Pool, funds: Funds, t: &Theme, layer: &mut Vec<El>)
             intl,
             id: "warp-screen.funds.open",
             default_message: "Warps",
-            description: "Button with how many warps the account can make, that shows what they're counted from",
+            description: "Name of the button with how many warps the account can afford, read out by screen readers. It opens the list of passes and currencies they're counted from",
         ))
         .pl(8.0)
         .pr(14.0)
@@ -1116,7 +1126,7 @@ fn budget_chip(s: &Ui, pool: Pool, funds: Funds, t: &Theme, layer: &mut Vec<El>)
                 intl,
                 id: "warp-screen.funds.unit",
                 default_message: "{count, plural, one {warp} other {warps}}",
-                description: "Shown right after the number of warps the account can make",
+                description: "After the number of warps the account can afford, which is styled apart from it: 112 warps. A warp is a single draw",
                 values: { count: u64::from(budget.warps) },
             ))
             .font(theme::SMALL)
@@ -1148,19 +1158,19 @@ fn budget_chip(s: &Ui, pool: Pool, funds: Funds, t: &Theme, layer: &mut Vec<El>)
         intl,
         id: "warp-screen.funds.jade",
         default_message: "Stellar Jade",
-        description: "A currency in the game",
+        description: "Label before how much the account has. A currency in the game, use the name from the game",
     );
     let shards = format_message!(
         intl,
         id: "warp-screen.funds.shards",
         default_message: "Oneiric Shards",
-        description: "A currency in the game",
+        description: "Label before how many the account has. A currency in the game, use the name from the game",
     );
     let starlight = format_message!(
         intl,
         id: "warp-screen.funds.starlight",
         default_message: "Undying Starlight",
-        description: "A currency in the game",
+        description: "Label before how much the account has. A currency in the game, use the name from the game",
     );
     let body = col()
         .key("warp-funds-body")
@@ -1202,7 +1212,7 @@ fn budget_chip(s: &Ui, pool: Pool, funds: Funds, t: &Theme, layer: &mut Vec<El>)
                         intl,
                         id: "warp-screen.funds.total",
                         default_message: "Total",
-                        description: "Label of the total number of warps from all the passes and currencies above",
+                        description: "Label before how many warps the account can afford, with all the passes and currencies above it",
                     ))
                     .font(theme::BODY)
                     .color(t.muted)
@@ -1213,6 +1223,7 @@ fn budget_chip(s: &Ui, pool: Pool, funds: Funds, t: &Theme, layer: &mut Vec<El>)
                         intl,
                         id: "warp-screen.funds.total-warps",
                         default_message: "{count, plural, one {# warp} other {# warps}}",
+                        description: "After the label \"Total\": how many warps the account can afford. A warp is a single draw",
                         values: { count: u64::from(budget.warps) },
                     ))
                     .font(theme::BODY)
@@ -1225,7 +1236,7 @@ fn budget_chip(s: &Ui, pool: Pool, funds: Funds, t: &Theme, layer: &mut Vec<El>)
             intl,
             id: "warp-screen.funds.title",
             default_message: "Warps",
-            description: "Over the passes and currencies the account's warps are counted from",
+            description: "Title over the passes and currencies the account has, and how many warps they're enough for. Warps are single draws",
         ))
         .open(s.warps.funds_open)
         .placement(Placement::BottomEnd)
@@ -1247,7 +1258,7 @@ fn account_chip(s: &Ui, t: &Theme, layer: &mut Vec<El>) -> El {
             intl,
             id: "warp-screen.sync",
             default_message: "Sync",
-            description: "Button that fetches new warps from the game's history",
+            description: "Name of the button that fetches new warps from the game's history, read out by screen readers. An instruction",
         ))
         .h_full()
         .center_y()
@@ -1261,7 +1272,7 @@ fn account_chip(s: &Ui, t: &Theme, layer: &mut Vec<El>) -> El {
             intl,
             id: "warp-screen.sync.help",
             default_message: "{status}. Press to sync",
-            description: "The status is one of the warps.status messages",
+            description: "Tooltip of a button that fetches new warps from the game's history. The status is a phrase such as \"Synced 5 min ago\" or \"4 pulls pending\"",
             values: { status: status.long(intl) },
         ))
         .on_press(|s: &mut Ui| s.sync_warps())
@@ -1332,7 +1343,7 @@ fn banner_card(s: &Ui, view: &View, running: &[&PoolBanner], width: f32, cx: &Cx
                     intl,
                     id: "warp-screen.strip.open",
                     default_message: "The whole history",
-                    description: "Tooltip of the 5-star history, which opens the page with every warp",
+                    description: "Tooltip of the chart of 5-stars, which opens the page with every warp made on this kind of banner",
                 ))
                 .on_press(|s: &mut Ui| turn_page(s)),
         );
@@ -1391,7 +1402,7 @@ fn banner_line(s: &Ui, view: &View, running: &[&PoolBanner], t: &Theme) -> El {
                 intl,
                 id: "warp-screen.no-banner",
                 default_message: "No rate-up banner seen yet",
-                description: "A rate-up banner is one with a featured 5-star",
+                description: "Where the current banner's name would be. A rate-up banner is one with a featured 5-star, that's more likely than the others",
             ),
             None,
         ),
@@ -1401,7 +1412,7 @@ fn banner_line(s: &Ui, view: &View, running: &[&PoolBanner], t: &Theme) -> El {
                     intl,
                     id: "warp-screen.every-standard",
                     default_message: "Every standard 5-star",
-                    description: "What the game's permanent warp can give",
+                    description: "What the game's permanent banner can give: any of the 5-stars that are always available. Shown where other banners have the featured 5-star's name",
                 ),
                 None,
             ),
@@ -1478,7 +1489,7 @@ fn finished_block(view: &View, intl: &Intl, t: &Theme) -> El {
                         intl,
                         id: "warp-screen.finished",
                         default_message: "Finished",
-                        description: "The warp has had all the pulls it allows",
+                        description: "Said of a banner that allows a limited number of warps, once all have been made",
                     ),
                     t.gold,
                 ))
@@ -1487,7 +1498,7 @@ fn finished_block(view: &View, intl: &Intl, t: &Theme) -> El {
                         intl,
                         id: "warp-screen.finished.of",
                         default_message: "of {total, plural, one {# warp} other {# warps}}",
-                        description: "Shown beside the number of warps made, large: 50 of 50 warps",
+                        description: "After the number of warps made, which is large: 50 of 50 warps. A warp is a single draw",
                         values: { total: total as u64 },
                     ))
                     .font(theme::LABEL)
@@ -1515,14 +1526,14 @@ fn next_five_text(intl: &Intl, pool: Pool, guaranteed: Option<bool>) -> String {
             intl,
             id: "warp-screen.next.guaranteed",
             default_message: "Guaranteed",
-            description: "The next 5-star is sure to be the featured one",
+            description: "Mark beside the pity: the next 5-star is sure to be the featured one",
         ),
         Some(false) => pool.odds().message(intl),
         None => format_message!(
             intl,
             id: "warp-screen.next.unknown",
             default_message: "{odds}?",
-            description: "The odds are 50/50, or 75/25 on light cone warps. It isn't known whether the next 5-star has them or is sure to be the featured one",
+            description: "Mark beside the pity: 50/50? It isn't known whether the next 5-star has these odds of being the featured one, or is sure to be. The odds are 75/25 on light cone banners",
             values: { odds: pool.odds().message(intl) },
         ),
     }
@@ -1536,20 +1547,20 @@ fn to_pity_text(intl: &Intl, rates: &Rates, pity5: u32, in_soft: bool) -> String
             intl,
             id: "warp-screen.in-soft-pity",
             default_message: "In soft pity",
-            description: "Each warp is now likelier than the last to be a 5-star. In a row with a warp-screen.four-star message",
+            description: "Each warp is now likelier than the last to be a 5-star. In a row of facts: In soft pity · 4-star within 5",
         ),
         Some(from) => format_message!(
             intl,
             id: "warp-screen.to-soft-pity",
             default_message: "{soft, number} to soft pity, {hard, number} to hard pity",
-            description: "How many more warps until a 5-star gets likelier, and until it's certain. In a row with a warp-screen.four-star message",
+            description: "How many more warps until a 5-star gets likelier with each one, and until it's certain. In a row of facts: 61 to soft pity, 78 to hard pity · 4-star within 5",
             values: { soft: u64::from(from - 1 - pity5), hard: u64::from(to_hard) },
         ),
         None => format_message!(
             intl,
             id: "warp-screen.to-hard-pity",
             default_message: "{hard, number} to hard pity",
-            description: "How many more warps until a 5-star is certain. In a row with a warp-screen.four-star message",
+            description: "How many more warps until a 5-star is certain. In a row of facts: 78 to hard pity · 4-star within 5",
             values: { hard: u64::from(to_hard) },
         ),
     }
@@ -1563,21 +1574,21 @@ fn four_star_text(intl: &Intl, pool: Pool, stats: &PoolStats) -> String {
             intl,
             id: "warp-screen.four-star.featured",
             default_message: "4-star within {warps, number}, next one featured",
-            description: "How many more warps a 4-star takes at most. The next 4-star is sure to be a featured one. In a row after the warps to pity",
+            description: "A 4-star is certain within this many more warps, and it's sure to be a featured one. In a row of facts: 61 to soft pity, 78 to hard pity · 4-star within 5, next one featured",
             values: { warps: within },
         ),
         Some(false) => format_message!(
             intl,
             id: "warp-screen.four-star.odds",
             default_message: "4-star within {warps, number}, next one a {odds}",
-            description: "How many more warps a 4-star takes at most, and the odds for it to be a featured one: 50/50, or 75/25 on light cone warps. In a row after the warps to pity",
+            description: "A 4-star is certain within this many more warps. The odds for it to be a featured one are 50/50, or 75/25 on light cone banners. In a row of facts: 61 to soft pity, 78 to hard pity · 4-star within 5, next one a 50/50",
             values: { warps: within, odds: pool.odds().message(intl) },
         ),
         None => format_message!(
             intl,
             id: "warp-screen.four-star",
             default_message: "4-star within {warps, number}",
-            description: "How many more warps a 4-star takes at most. In a row after the warps to pity",
+            description: "A 4-star is certain within this many more warps. In a row of facts: 61 to soft pity, 78 to hard pity · 4-star within 5",
             values: { warps: within },
         ),
     }
@@ -1614,7 +1625,7 @@ fn pity_block(view: &View, intl: &Intl, cx: &Cx<Ui>, t: &Theme) -> El {
                         intl,
                         id: "warp-screen.pity.of",
                         default_message: "of {hard, number} pity",
-                        description: "Shown beside the warps since the last 5-star, large: 71 of 90 pity",
+                        description: "After how many warps were made since the last 5-star, which is large: 71 of 90 pity. A 5-star is certain at the second number",
                         values: { hard: u64::from(rates.hard) },
                     ))
                     .font(theme::LABEL)
@@ -1666,7 +1677,7 @@ fn pity_block(view: &View, intl: &Intl, cx: &Cx<Ui>, t: &Theme) -> El {
                         intl,
                         id: "warp-screen.meter.hard",
                         default_message: "Hard {hard, number}",
-                        description: "Short for hard pity, the warp a 5-star is certain by. Room for about 7 letters and the number",
+                        description: "Mark on a bar of warps since the last 5-star. Short for hard pity, the warp a 5-star is certain by. Room for about 7 letters and the number",
                         values: { hard: u64::from(rates.hard) },
                     ),
                     t.muted,
@@ -1684,7 +1695,7 @@ fn pity_block(view: &View, intl: &Intl, cx: &Cx<Ui>, t: &Theme) -> El {
                         intl,
                         id: "warp-screen.meter.soft",
                         default_message: "Soft {soft, number}",
-                        description: "Short for soft pity, the warp a 5-star gets likelier from. Room for about 7 letters and the number",
+                        description: "Mark on a bar of warps since the last 5-star. Short for soft pity, the warp a 5-star gets likelier from. Room for about 7 letters and the number",
                         values: { soft: u64::from(from) },
                     ),
                     ink,
@@ -1713,7 +1724,7 @@ fn about(intl: &Intl, warps: f64) -> String {
         intl,
         id: "warp-screen.about",
         default_message: "~{warps, number}",
-        description: "About this many warps, on average",
+        description: "A number of warps, on average: ~62. Large, over a caption such as \"to a 5-star\"",
         values: { warps: warps.round_ties_even() as u64 },
     )
 }
@@ -1737,7 +1748,7 @@ fn odds_row(view: &View, intl: &Intl, t: &Theme) -> El {
                 intl,
                 id: "warp-screen.odds.five-star",
                 default_message: "a 5-star",
-                description: "Under the chance of getting one with the warps in hand",
+                description: "Caption under the chance of getting any 5-star with the warps the account can afford, such as 73%",
             );
             figures.push(figure(percent(intl, odds::within(&five, budget.warps)), &any, t));
             if let Some(featured) = &featured {
@@ -1747,7 +1758,7 @@ fn odds_row(view: &View, intl: &Intl, t: &Theme) -> El {
                         intl,
                         id: "warp-screen.odds.featured",
                         default_message: "the featured one",
-                        description: "The featured 5-star, under the chance of getting it with the warps in hand",
+                        description: "Caption under the chance of getting the featured 5-star with the warps the account can afford, such as 73%",
                     ),
                 };
                 // A long name gives way, so the figure after it stays on the card
@@ -1758,14 +1769,14 @@ fn odds_row(view: &View, intl: &Intl, t: &Theme) -> El {
                     intl,
                     id: "warp-screen.odds.covered",
                     default_message: "at most, covered",
-                    description: "Shown under the maximum number of warps for the 5-star, when the account has enough",
+                    description: "Caption under how many warps the featured 5-star takes at most, or any 5-star on a banner without one. \"Covered\": the account can afford that many",
                 )
             } else {
                 format_message!(
                     intl,
                     id: "warp-screen.odds.short",
                     default_message: "at most, {missing, number} short",
-                    description: "Shown under the maximum number of warps for the 5-star. {missing} is how many more the account needs",
+                    description: "Caption under how many warps the featured 5-star takes at most, or any 5-star on a banner without one. {missing} is how many more warps the account needs for that: at most, 56 short",
                     values: { missing: u64::from(worst - budget.warps) },
                 )
             };
@@ -1776,7 +1787,7 @@ fn odds_row(view: &View, intl: &Intl, t: &Theme) -> El {
                 intl,
                 id: "warp-screen.average.five-star",
                 default_message: "to a 5-star",
-                description: "Under how many warps one takes on average",
+                description: "Caption under how many warps any 5-star takes on average, such as ~62",
             );
             figures.push(figure(about(intl, odds::expected(&five)), &any, t));
             if let Some(featured) = &featured {
@@ -1784,7 +1795,7 @@ fn odds_row(view: &View, intl: &Intl, t: &Theme) -> El {
                     intl,
                     id: "warp-screen.average.featured",
                     default_message: "to the featured one",
-                    description: "The featured 5-star, under how many warps it takes on average",
+                    description: "Caption under how many warps the featured 5-star takes on average, such as ~93",
                 );
                 figures.push(figure(about(intl, odds::expected(featured)), &words, t));
             }
@@ -1792,7 +1803,7 @@ fn odds_row(view: &View, intl: &Intl, t: &Theme) -> El {
                 intl,
                 id: "warp-screen.average.most",
                 default_message: "at most",
-                description: "Shown under the maximum number of warps for the 5-star",
+                description: "Caption under how many warps the featured 5-star takes at most, or any 5-star on a banner without one, such as 180",
             );
             figures.push(figure(i18n::number(intl, worst), &most, t));
         }
@@ -1802,9 +1813,14 @@ fn odds_row(view: &View, intl: &Intl, t: &Theme) -> El {
             intl,
             id: "warp-screen.odds.title",
             default_message: "Your odds",
-            description: "Over the chances of a 5-star with the warps the account has",
+            description: "Title over the chances of a 5-star with the warps the account can afford",
         ),
-        None => format_message!(intl, id: "warp-screen.average.title", default_message: "Average warps needed"),
+        None => format_message!(
+            intl,
+            id: "warp-screen.average.title",
+            default_message: "Average warps needed",
+            description: "Title over how many warps a 5-star takes on average. Shown instead of the account's own odds while it isn't known what the account can afford",
+        ),
     };
     col()
         .key("odds")
@@ -1881,14 +1897,14 @@ fn targets(view: &View, intl: &Intl, t: &Theme) -> Option<El> {
                         intl,
                         id: "warp-screen.copies.average",
                         default_message: "{level}: about {warps, plural, one {# warp} other {# warps}} on average",
-                        description: "The level is what having that many copies is called, like E2 or S1",
+                        description: "Tooltip on a level such as E2 or S1, which is what having that many copies of a character or light cone is called. How many warps it takes to get there",
                         values: { level: level(copy), warps: odds::expected(&costs[i]).round_ties_even() as u64 },
                     ),
                     None if copy <= have => format_message!(
                         intl,
                         id: "warp-screen.copies.owned",
                         default_message: "{level}: owned",
-                        description: "The level is what having that many copies is called, like E2 or S1",
+                        description: "Tooltip on a level such as E2 or S1, which is what having that many copies of a character or light cone is called. The account has it already",
                         values: { level: level(copy) },
                     ),
                     None => level(copy),
@@ -1902,29 +1918,34 @@ fn targets(view: &View, intl: &Intl, t: &Theme) -> Option<El> {
             intl,
             id: "warp-screen.copies.none",
             default_message: "Not owned yet",
-            description: "The featured character or light cone",
+            description: "After the title \"Copies\": the account doesn't have the featured character or light cone",
         ),
         Some(c) if c >= most => format_message!(
             intl,
             id: "warp-screen.copies.maxed",
             default_message: "{level} maxed",
-            description: "The level is E6 or S5, what having every useful copy is called",
+            description: "After the title \"Copies\". The level is E6 or S5, the highest one, reached by getting copies of a character or light cone",
             values: { level: level(c) },
         ),
         Some(c) => format_message!(
             intl,
             id: "warp-screen.copies.have",
             default_message: "You have {level}",
-            description: "The level is what having that many copies is called, like E2 or S1",
+            description: "After the title \"Copies\". The level is E0 to E5 or S1 to S4, what having that many copies of the featured character or light cone is called",
             values: { level: level(c) },
         ),
-        None => format_message!(intl, id: "warp-screen.copies.logged-out", default_message: "Log in to see owned copies"),
+        None => format_message!(
+            intl,
+            id: "warp-screen.copies.logged-out",
+            default_message: "Log in to see owned copies",
+            description: "After the title \"Copies\", where how many the account has would be. The login is to the game, and the copies are of the featured character or light cone",
+        ),
     };
     let title = format_message!(
         intl,
         id: "warp-screen.copies.title",
         default_message: "Copies",
-        description: "Over the copies of the featured character or light cone the account has and can get",
+        description: "Title over how many copies of the featured character or light cone the account has, and its chances of more",
     );
     Some(
         col()
@@ -1944,28 +1965,38 @@ fn targets(view: &View, intl: &Intl, t: &Theme) -> Option<El> {
 /// The hero's name over its art, with what the account has of it
 fn name_tags(view: &View, item: u32, intl: &Intl, t: &Theme) -> El {
     let kicker_words = match (view.featured, view.stats.fives.first()) {
-        (Some(_), _) => format_message!(intl, id: "warp-screen.hero.featured", default_message: "Featured 5-star"),
+        (Some(_), _) => format_message!(
+            intl,
+            id: "warp-screen.hero.featured",
+            default_message: "Featured 5-star",
+            description: "Under the name of a banner's featured 5-star character or light cone",
+        ),
         (None, Some(five)) => format_message!(
             intl,
             id: "warp-screen.hero.latest",
             default_message: "Latest 5-star · {pity}",
-            description: "Under the name of the last 5-star pulled. The pity is one of the warp-screen.pity messages",
+            description: "Under the name of the last 5-star the account got. The pity is how many warps it took and how its odds went: Latest 5-star · pity 71, won the 50/50",
             values: { pity: pity_text(intl, view.pool, five.pity, five.outcome) },
         ),
-        (None, None) => format_message!(intl, id: "warp-screen.hero.five-star", default_message: "5-star"),
+        (None, None) => format_message!(
+            intl,
+            id: "warp-screen.hero.five-star",
+            default_message: "5-star",
+            description: "Under the name of a 5-star character or light cone, as its rarity",
+        ),
     };
     let owned = view.roster.map(|r| r.copies(item)).map(|c| match c {
         0 => format_message!(
             intl,
             id: "warp-screen.hero.not-owned",
             default_message: "Not owned",
-            description: "Under the name of a character or light cone",
+            description: "Under the name of a character or light cone the account doesn't have",
         ),
         c => format_message!(
             intl,
             id: "warp-screen.hero.owned",
             default_message: "Owned · {level}",
-            description: "Under the name of a character or light cone. The level is how many copies, as E2 or S3",
+            description: "Under the name of a character or light cone the account has. The level is how many copies, as E2 or S3",
             values: { level: view.pool.copy_level(c) },
         ),
     });
@@ -2035,6 +2066,7 @@ fn history_strip(view: &View, width: f32, intl: &Intl, t: &Theme) -> El {
         intl,
         id: "warp-screen.strip.count",
         default_message: "{count, plural, one {# 5-star} other {# 5-stars}}",
+        description: "How many 5-stars the account got on this kind of banner. In a row of facts: 9 5-stars · avg 66 · won 3 of 6 · 602 warps. Keep it short",
         values: { count: stats.count5 as u64 },
     )];
     if let Some(avg) = stats.avg_pity5 {
@@ -2042,7 +2074,7 @@ fn history_strip(view: &View, width: f32, intl: &Intl, t: &Theme) -> El {
             intl,
             id: "warp-screen.strip.average",
             default_message: "avg {pity, number}",
-            description: "How many warps a 5-star took on average. Keep it short",
+            description: "How many warps a 5-star took on average. In a row of facts: 9 5-stars · avg 66 · won 3 of 6 · 602 warps. Keep it short",
             values: { pity: avg.round_ties_even() as u64 },
         ));
     }
@@ -2051,7 +2083,7 @@ fn history_strip(view: &View, width: f32, intl: &Intl, t: &Theme) -> El {
             intl,
             id: "warp-screen.strip.won",
             default_message: "won {won, number} of {played, number}",
-            description: "How many 50/50s gave the featured 5-star. Keep it short",
+            description: "How many 50/50s gave the featured 5-star. In a row of facts: 9 5-stars · avg 66 · won 3 of 6 · 602 warps. Keep it short",
             values: { won: stats.won5 as u64, played: stats.played5 as u64 },
         ));
     }
@@ -2059,6 +2091,7 @@ fn history_strip(view: &View, width: f32, intl: &Intl, t: &Theme) -> El {
         intl,
         id: "warp-screen.strip.warps",
         default_message: "{count, plural, one {# warp} other {# warps}}",
+        description: "How many warps the account made on this kind of banner. In a row of facts: 9 5-stars · avg 66 · won 3 of 6 · 602 warps. Keep it short",
         values: { count: stats.total as u64 },
     ));
 
@@ -2069,7 +2102,12 @@ fn history_strip(view: &View, width: f32, intl: &Intl, t: &Theme) -> El {
             .child(el().size(6.0, 6.0).radius(3.0).fill(color.alpha(0.78)))
             .child(text(words).font(theme::SMALL).color(t.faint))
     };
-    let title = format_message!(intl, id: "warp-screen.strip.title", default_message: "5-star history");
+    let title = format_message!(
+        intl,
+        id: "warp-screen.strip.title",
+        default_message: "5-star history",
+        description: "Title over a chart of every 5-star the account got on this kind of banner",
+    );
     let head = row().w_full().gap(8.0).child(kicker(&title, t.muted)).child(
         text(i18n::facts(&summary_words))
             .font(theme::SMALL)
@@ -2089,7 +2127,7 @@ fn history_strip(view: &View, width: f32, intl: &Intl, t: &Theme) -> El {
             intl,
             id: "warp-screen.strip.empty",
             default_message: "No 5-stars here yet",
-            description: "Here is the warp shown",
+            description: "In place of a chart of 5-stars, when the account has none from this kind of banner",
         );
         row().h(tall).center_y().child(text(words).font(theme::SMALL).color(t.faint))
     } else {
@@ -2113,7 +2151,7 @@ fn history_strip(view: &View, width: f32, intl: &Intl, t: &Theme) -> El {
                         intl,
                         id: "warp-screen.legend.won",
                         default_message: "won",
-                        description: "The color of 5-stars that won the 50/50",
+                        description: "Explains a color in a chart of 5-stars: those that won the 50/50, so were the featured one",
                     ),
                 ))
                 .child(legend(
@@ -2122,7 +2160,7 @@ fn history_strip(view: &View, width: f32, intl: &Intl, t: &Theme) -> El {
                         intl,
                         id: "warp-screen.legend.lost",
                         default_message: "lost",
-                        description: "The color of 5-stars that lost the 50/50",
+                        description: "Explains a color in a chart of 5-stars: those that lost the 50/50, so weren't the featured one",
                     ),
                 ))
                 .child(legend(
@@ -2131,7 +2169,7 @@ fn history_strip(view: &View, width: f32, intl: &Intl, t: &Theme) -> El {
                         intl,
                         id: "warp-screen.legend.guaranteed",
                         default_message: "guaranteed",
-                        description: "The color of 5-stars that were sure to be the featured one",
+                        description: "Explains a color in a chart of 5-stars: those that were sure to be the featured one",
                     ),
                 )),
         );
@@ -2157,13 +2195,13 @@ fn session_row(s: &Ui, view: &View, t: &Theme) -> Option<El> {
         intl,
         id: "warp-screen.session.title",
         default_message: "This session",
-        description: "Heading before what was pulled since the app was started: how many warps, and the 5-stars",
+        description: "Heading before what was warped since the app was started: how many warps, and the 5-stars",
     );
     let mut words = vec![format_message!(
         intl,
         id: "warp-screen.session",
         default_message: "{count, plural, one {# warp} other {# warps}}",
-        description: "How many warps were made since the app was started. In a row with the 5-stars, which are warp-screen.session.five",
+        description: "How many warps were made since the app was started. In a row of facts with the 5-stars among them: 12 warps · Lynx: pity 71, won the 50/50",
         values: { count: warps },
     )];
     words.append(&mut fives);
@@ -2183,7 +2221,7 @@ fn session_row(s: &Ui, view: &View, t: &Theme) -> Option<El> {
                     intl,
                     id: "warp-screen.session.waiting",
                     default_message: "{count, number} waiting for the game's history",
-                    description: "How many warps seen live aren't in the game's own history yet",
+                    description: "How many warps the app saw being made aren't in the game's own history yet, which is some time behind",
                     values: { count: waiting as u64 },
                 ))
                 .font(theme::SMALL)
@@ -2200,7 +2238,7 @@ fn session_five(intl: &Intl, recent: &RecentPull, name: String) -> String {
         intl,
         id: "warp-screen.session.five",
         default_message: "{name}: {pity}",
-        description: "A 5-star pulled since the app was started, in a row with others. The pity is one of the warp-screen.pity messages",
+        description: "A 5-star from since the app was started. The name is a character's or light cone's, and the pity is how many warps it took and how its odds went: Lynx: pity 71, won the 50/50",
         values: { name: name, pity: pity_text(intl, recent.pull.pool, recent.pity, recent.outcome) },
     )
 }
@@ -2211,7 +2249,7 @@ pub(super) fn live_badge(tint: Color, intl: &Intl) -> El {
         intl,
         id: "warp-screen.live",
         default_message: "LIVE",
-        description: "A small mark on warps seen as they happened. Keep it short",
+        description: "A small mark on warps the app saw being made, that aren't in the game's own history yet. As on a live broadcast. Keep it short",
     );
     el().px(5.0)
         .h(16.0)
@@ -2232,7 +2270,7 @@ fn ends(intl: &Intl, end: jiff::Timestamp) -> String {
             intl,
             id: "warp-screen.ended",
             default_message: "Ended {date}",
-            description: "When a banner ended, a day like Mar 5",
+            description: "When a banner stopped being available. The date is a day, like Mar 5",
             values: { date: i18n::month_day(intl, day) },
         );
     }
@@ -2242,7 +2280,7 @@ fn ends(intl: &Intl, end: jiff::Timestamp) -> String {
             intl,
             id: "warp-screen.left.days",
             default_message: "{days, number}d {hours, number}h left",
-            description: "How long a banner still runs, in days and hours. Keep it short",
+            description: "How long a banner is still available, in days and hours: 30d 22h left. Keep it short",
             values: { days: days, hours: hours },
         )
     } else {
@@ -2250,7 +2288,7 @@ fn ends(intl: &Intl, end: jiff::Timestamp) -> String {
             intl,
             id: "warp-screen.left.hours",
             default_message: "{hours, number}h {minutes, number}m left",
-            description: "How long a banner still runs, in hours and minutes. Keep it short",
+            description: "How long a banner is still available, in hours and minutes: 5h 12m left. Keep it short",
             values: { hours: hours, minutes: left % 3600 / 60 },
         )
     }

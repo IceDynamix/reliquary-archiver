@@ -21,23 +21,27 @@
   },
   "correction.account.uid": {
     "message": "UID {uid}",
-    "description": "An account in the list of accounts on the warp screen"
+    "description": "An account, in a list of accounts to show the warps of. A UID is an account's number in the game"
   },
   "correction.counter.pity4": {
-    "message": "4-star pity"
+    "message": "4-star pity",
+    "description": "Label of a number field: how many pulls were made since the last 4-star"
   },
   "correction.counter.pity5": {
-    "message": "5-star pity"
+    "message": "5-star pity",
+    "description": "Label of a number field: how many pulls were made since the last 5-star"
   },
   "correction.explain.now": {
-    "message": "Your pity right now. This won't change the pity on past pulls."
+    "message": "Your pity right now. This won't change the pity on past pulls.",
+    "description": "In the dialog that edits a pity: the fields are for how many warps were made since the last 5-star and 4-star. \"Pulls\" are warps"
   },
   "correction.explain.pull": {
     "message": "{item}: pity when you got it.",
-    "description": "The item is a character's or light cone's name"
+    "description": "In the dialog that edits a pity: the field is for how many warps this 5-star or 4-star took. The item is the character's or light cone's name"
   },
   "correction.explain.start": {
-    "message": "Your pity before the first pull in your history. This will change the pity on your oldest pulls."
+    "message": "Your pity before the first pull in your history. This will change the pity on your oldest pulls.",
+    "description": "In the dialog that edits a pity: the fields are for the warps made before the first one in the saved history, since the 5-star before it. \"Pulls\" are warps"
   },
   "correction.guarantee": {
     "message": "Next 5-star",
@@ -45,222 +49,255 @@
   },
   "correction.guarantee.auto": {
     "message": "Auto",
-    "description": "Whether the next 5-star is guaranteed is worked out from the history, not set by hand"
+    "description": "In the choice of whether the next 5-star is guaranteed to be the featured one: worked out from the history, not set by hand"
   },
   "correction.guarantee.guaranteed": {
     "message": "Guaranteed",
-    "description": "The next 5-star is sure to be the featured one"
+    "description": "In the choice of whether the next 5-star is guaranteed to be the featured one. The other one is 50/50"
   },
   "correction.guarantee.label": {
-    "message": "Whether the next 5-star is guaranteed"
+    "message": "Whether the next 5-star is guaranteed",
+    "description": "Name of the choice between Auto, 50/50 and Guaranteed, read out by screen readers. Guaranteed: sure to be the featured one"
   },
   "correction.not-a-number": {
-    "message": "{text} isn't a number"
+    "message": "{text} isn't a number",
+    "description": "Error in the dialog that edits a pity. The text is what the user typed in the field for it"
   },
   "correction.out-of-range": {
-    "message": "A pity is from 1 to {most, number}"
+    "message": "A pity is from 1 to {most, number}",
+    "description": "Error in the dialog that edits a pity, the number of warps a 5-star or 4-star took. The number is the highest pity possible, such as 90"
   },
   "correction.outcome.auto": {
     "message": "Auto",
-    "description": "How the 50/50 went is worked out from the history, not set by hand"
+    "description": "In the choice of how a 5-star's or 4-star's 50/50 went: worked out from the history, not set by hand"
   },
   "correction.outcome.guaranteed": {
     "message": "Guaranteed",
-    "description": "There was no 50/50, the 5-star was sure to be the featured one"
+    "description": "In the choice of how a 5-star's or 4-star's 50/50 went: there was none, it was sure to be the featured one"
   },
   "correction.outcome.label": {
     "message": "How its {odds} went",
-    "description": "The odds are 50/50, or 75/25 on light cone warps"
+    "description": "Name of the choice between Auto, Won, Lost and Guaranteed, for a 5-star or 4-star, read out by screen readers. The odds of it being the featured one are 50/50, or 75/25 on light cone banners: How its 50/50 went"
   },
   "correction.outcome.lost": {
     "message": "Lost",
-    "description": "The 50/50 gave a 5-star that isn't the featured one"
+    "description": "In the choice of how a 5-star's or 4-star's 50/50 went: it wasn't the featured one"
   },
   "correction.outcome.won": {
     "message": "Won",
-    "description": "The 50/50 gave the featured 5-star"
+    "description": "In the choice of how a 5-star's or 4-star's 50/50 went: it was the featured one"
   },
   "correction.pull.pity": {
     "message": "Pity",
-    "description": "How many pulls it took to get this 5-star"
+    "description": "Label of a number field: how many pulls it took to get this 5-star"
   },
   "correction.pull.pity4": {
-    "message": "4-star pity"
+    "message": "4-star pity",
+    "description": "Label of a number field: how many pulls it took to get this 4-star"
   },
   "correction.reset": {
     "message": "Reset",
-    "description": "Button that removes the correction"
+    "description": "Button that removes the correction the user made to a pity"
   },
   "correction.save": {
     "message": "Save",
-    "description": "Button that saves the correction"
+    "description": "Button that saves the correction the user made to a pity"
   },
   "correction.title": {
-    "message": "Edit pity"
+    "message": "Edit pity",
+    "description": "Title of the dialog that corrects how many warps a 5-star or 4-star took, or how many were made since the last one. An instruction"
   },
   "dialog.background": {
-    "message": "Choose a background image"
+    "message": "Choose a background image",
+    "description": "Title of the system's dialog for opening a file. The image is shown behind the window's content"
   },
   "dialog.export-warps": {
-    "message": "Export the warp history"
+    "message": "Export the warp history",
+    "description": "Title of the system's dialog for saving a CSV file with every warp the account made"
   },
   "dialog.failed.title": {
-    "message": "Couldn't show the file dialog"
+    "message": "Couldn't show the file dialog",
+    "description": "Title of a notification. The system's dialog for opening or saving a file didn't appear, and the error from the system is under this"
   },
   "dialog.files.captures": {
-    "message": "Packet captures"
+    "message": "Packet captures",
+    "description": "A file type, in the list of file types of the system's dialog for opening a file. They are recordings of network traffic"
   },
   "dialog.files.csv": {
-    "message": "CSV files"
+    "message": "CSV files",
+    "description": "A file type, in the list of file types of the system's dialogs for opening and saving a file"
   },
   "dialog.files.images": {
-    "message": "Images"
+    "message": "Images",
+    "description": "A file type, in the list of file types of the system's dialog for opening a file"
   },
   "dialog.files.json": {
-    "message": "JSON files"
+    "message": "JSON files",
+    "description": "A file type, in the list of file types of the system's dialog for saving a file"
   },
   "dialog.files.srs": {
-    "message": "Star Rail Station backups"
+    "message": "Star Rail Station backups",
+    "description": "A file type, in the list of file types of the system's dialog for opening a file. Star Rail Station is a website that keeps warp histories"
   },
   "dialog.import-srs": {
-    "message": "Import a Star Rail Station backup"
+    "message": "Import a Star Rail Station backup",
+    "description": "Title of the system's dialog for opening a file. Star Rail Station is a website that keeps warp histories, and the backup is a file saved from it"
   },
   "dialog.import-warps": {
-    "message": "Import a warp history"
+    "message": "Import a warp history",
+    "description": "Title of the system's dialog for opening a CSV file with a list of warps"
   },
   "dialog.open-capture": {
-    "message": "Open capture file"
+    "message": "Open capture file",
+    "description": "Title of the system's dialog for opening a file. A capture file is a recording of network traffic"
   },
   "dialog.save-export": {
     "message": "Save export",
-    "description": "Title of the dialog that asks where to save the account's data"
+    "description": "Title of the system's dialog for saving a file. The export is a file with the account's data. \"Save\" is an instruction"
   },
   "dialog.save-logs": {
-    "message": "Save logs"
+    "message": "Save logs",
+    "description": "Title of the system's dialog for saving a file. \"Save\" is an instruction"
   },
   "export.incomplete.detail": {
-    "message": "The account's data isn't complete yet"
+    "message": "The account's data isn't complete yet",
+    "description": "Under \"Couldn't export\" in a notification. Some of the account's data hasn't come in from the game yet"
   },
   "export.incomplete.title": {
-    "message": "Couldn't export"
+    "message": "Couldn't export",
+    "description": "Title of a notification: the file with the account's data couldn't be made. Under it: \"The account's data isn't complete yet\""
   },
   "export.save-failed.title": {
-    "message": "Couldn't save the export"
+    "message": "Couldn't save the export",
+    "description": "Title of a notification: the file with the account's data couldn't be written. \"Export\" is a noun. The error from the system is under it"
   },
   "export.saved.title": {
-    "message": "Export saved"
+    "message": "Export saved",
+    "description": "Title of a notification: the file with the account's data was saved. \"Export\" is a noun"
   },
   "file.no-account.detail": {
-    "message": "No complete login found. Start capturing before logging in."
+    "message": "No complete login found. Start capturing before logging in.",
+    "description": "Under \"No account found in that file\" in a notification. The file is a recording of network traffic, and has to include the whole login to the game. \"Capturing\" is recording the traffic"
   },
   "file.no-account.title": {
-    "message": "No account found in that file"
+    "message": "No account found in that file",
+    "description": "Title of a notification, after the user opened a capture file, a recording of network traffic. The account is a game account"
   },
   "file.unsupported.detail": {
-    "message": "{name} isn't a capture file this version can read"
+    "message": "{name} isn't a capture file this version can read",
+    "description": "Under \"Can't read that file\" in a notification. The name is a file name. A capture file is a recording of network traffic, and the version is this app's"
   },
   "file.unsupported.title": {
-    "message": "Can't read that file"
+    "message": "Can't read that file",
+    "description": "Title of a notification, after the user opened a capture file, a recording of network traffic"
   },
   "history.complete": {
     "message": "Complete",
-    "description": "The history has every pull the account made"
+    "description": "Said of the account's saved warp history: no pulls are missing from it"
   },
   "history.completeness": {
     "message": "{pulls, plural, one {# pull} other {# pulls}} in {requests, plural, one {# request} other {# requests}}",
-    "description": "A request is one time the player warped, for 1 or 10 pulls"
+    "description": "How many pulls are saved. A request is one time the player warped, for 1 or 10 pulls. In a row of facts: 1,230 pulls in 1,228 requests · 2 pending"
   },
   "history.csv": {
     "message": "CSV",
-    "description": "The file format"
+    "description": "Title over exporting and importing the warp history as a file. The name of the file format"
   },
   "history.csv.detail": {
-    "message": "Export or re-import your history"
+    "message": "Export or re-import your history",
+    "description": "Under \"CSV\", a file format. The history is every warp the account made. Both verbs are instructions"
   },
   "history.csv.export": {
     "message": "Export…",
-    "description": "Button that saves the history to a CSV file"
+    "description": "Button that opens a dialog to save the account's warps to a CSV file"
   },
   "history.csv.import": {
     "message": "Import…",
-    "description": "Button that picks a CSV file to import"
+    "description": "Button that opens a dialog to pick a CSV file with warps to import"
   },
   "history.edit-pity": {
     "message": "Edit pity",
-    "description": "Button that opens the sheet named by correction.title, to set the current pity by hand"
+    "description": "Button that opens a dialog of the same name, to set how many warps were made since the last 5-star. An instruction"
   },
   "history.edit-pity.help": {
-    "message": "Set the pity and guarantee from now on, when the history is missing pulls"
+    "message": "Set the pity and guarantee from now on, when the history is missing pulls",
+    "description": "Tooltip of the button \"Edit pity\". The guarantee is whether the next 5-star is sure to be the featured one. Pulls are missing when the app didn't see them and the game's history no longer has them"
   },
   "history.edited.help": {
     "message": "Corrected by hand",
-    "description": "The user changed this pull's pity or 50/50"
+    "description": "Tooltip of a mark on a pull: the user changed its pity or how its 50/50 went"
   },
   "history.empty.detail": {
     "message": "New warps are saved automatically. For the last 6 months, open Warp → View Details in the game. For older ones, import a Star Rail Station backup.",
-    "description": "Warp and View Details are buttons in the game, use the names from the game. Star Rail Station is a website"
+    "description": "Under \"No warps yet\", how to get them. Warp and View Details are buttons in the game, use the names from the game. \"Older ones\" are warps older than 6 months. Star Rail Station is a website that keeps warp histories"
   },
   "history.empty.title": {
-    "message": "No warps yet"
+    "message": "No warps yet",
+    "description": "Heading of the page with the account's warps, when none are saved"
   },
   "history.figure.average": {
     "message": "average 5-star pity",
-    "description": "Under the number itself, in big digits"
+    "description": "Caption under how many warps a 5-star took on average, which is large"
   },
   "history.figure.fives": {
     "message": "{count, plural, one {5-star} other {5-stars}}",
-    "description": "Under the number of them, in big digits"
+    "description": "Caption under how many 5-stars the account got, which is large"
   },
   "history.figure.fours": {
     "message": "{count, plural, one {4-star} other {4-stars}}",
-    "description": "Under the number of them, in big digits"
+    "description": "Caption under how many 4-stars the account got, which is large"
   },
   "history.figure.warps": {
     "message": "{count, plural, one {warp} other {warps}}",
-    "description": "Under the number itself, in big digits"
+    "description": "Caption under how many warps the account made on this kind of banner, which is large. A warp is a single draw"
   },
   "history.figure.won": {
     "message": "won {won, number} of {played, plural, one {# {odds}} other {# {odds}s}}",
-    "description": "Under the share won as a percentage, in big digits. The odds for a 5-star to be the featured one are 50/50, or 75/25 on light cone warps"
+    "description": "Caption under the share of 50/50s won, a large percentage: won 3 of 6 50/50s. Won means the 5-star was the featured one. The odds are 75/25 on light cone banners"
   },
   "history.five.corrected": {
     "message": "corrected",
-    "description": "The user changed the pity or 50/50 by hand. In a row of facts about a 5-star: its name, pity and date, then this"
+    "description": "The user changed this 5-star's pity or 50/50 by hand. In a row of facts about a 5-star: Lynx · pity 71 · 2026-03-05 · corrected"
   },
   "history.five.live": {
     "message": "seen live, not in the game's history yet",
-    "description": "In a row of facts about a 5-star: its name, pity and date, then this"
+    "description": "The app saw this 5-star being pulled. In a row of facts about a 5-star: Lynx · pity 71 · 2026-03-05 · seen live, not in the game's history yet"
   },
   "history.five.live-badge": {
     "message": "LIVE",
-    "description": "Marks a 5-star seen as it was pulled, that isn't in the game's history yet. Room for about 5 letters"
+    "description": "A small mark on a 5-star the app saw being pulled, that isn't in the game's own history yet. As on a live broadcast. Room for about 5 letters"
   },
   "history.fives.none": {
-    "message": "No 5-stars here yet"
+    "message": "No 5-stars here yet",
+    "description": "In the card with every 5-star the account got on this kind of banner, when there are none"
   },
   "history.fives.title": {
     "message": "5-stars",
-    "description": "Title of the card with every 5-star pulled"
+    "description": "Title of the card with every 5-star the account got on this kind of banner"
   },
   "history.game": {
     "message": "Game history",
-    "description": "The warp history the game itself shows, as a source to sync from"
+    "description": "Title over syncing warps from the history the game itself shows, as opposed to importing them from a file"
   },
   "history.import-into": {
     "message": "Import into",
-    "description": "Label of the field with the account's UID"
+    "description": "Label of the field for the account that imported warps go to, by its number in the game"
   },
   "history.import-into.invalid": {
-    "message": "A UID is 9 or 10 digits"
+    "message": "A UID is 9 or 10 digits",
+    "description": "Under \"Import into\", when what the user typed can't be a UID, an account's number in the game"
   },
   "history.import-into.set": {
-    "message": "Backups and CSV files are imported into this account"
+    "message": "Backups and CSV files are imported into this account",
+    "description": "Under \"Import into\", once an account is chosen. The backups are from Star Rail Station, a website that keeps warp histories"
   },
   "history.import-into.unset": {
-    "message": "The account to import backups and CSV files into"
+    "message": "The account to import backups and CSV files into",
+    "description": "Under \"Import into\", before an account is chosen. The backups are from Star Rail Station, a website that keeps warp histories"
   },
   "history.import-uid": {
-    "message": "Import into UID"
+    "message": "Import into UID",
+    "description": "Name of the field for the account that imported warps go to, read out by screen readers. A UID is an account's number in the game. \"Import\" is an instruction"
   },
   "history.import-uid.accounts": {
     "message": "Accounts",
@@ -272,19 +309,19 @@
   },
   "history.import-uid.placeholder": {
     "message": "UID",
-    "description": "An account's number in the game"
+    "description": "In an empty field, for an account's number in the game"
   },
   "history.incomplete": {
     "message": "{missing, number} of {total, plural, one {# request} other {# requests}} missing. Import a Star Rail Station backup to fill in older pulls.",
-    "description": "A request is one time the player warped, for 1 or 10 pulls. Star Rail Station is a website"
+    "description": "Pulls are missing from the account's saved warp history. A request is one time the player warped, for 1 or 10 pulls. Star Rail Station is a website that keeps warp histories, and the backup is a file saved from it"
   },
   "history.key.cache": {
     "message": "Authkey from the game's cache, {ago} · valid ~24h",
-    "description": "The cache is files the game keeps. ago is one of the ago.* messages"
+    "description": "The authkey is what lets the app read the game's warp history, and works for about 24 hours. The cache is files the game keeps. {ago} is when the app got it: Authkey from the game's cache, 5 min ago · valid ~24h"
   },
   "history.key.capture": {
     "message": "Authkey from the game, {ago} · valid ~24h",
-    "description": "The authkey is what lets the app read the game's warp history. ago is one of the ago.* messages"
+    "description": "The authkey is what lets the app read the game's warp history, and works for about 24 hours. {ago} is when the app got it: Authkey from the game, 5 min ago · valid ~24h"
   },
   "history.key.expired": {
     "message": "The authkey has expired. Open Warp → View Details in the game for a new one.",
@@ -292,164 +329,175 @@
   },
   "history.key.from-cache": {
     "message": "From game cache",
-    "description": "Button that looks for an authkey in the files the game keeps"
+    "description": "Button that looks for an authkey, which lets the app read the warp history, in the files the game keeps. The cache is those files"
   },
   "history.key.link": {
     "message": "Authkey from a pasted link, {ago} · valid ~24h",
-    "description": "ago is one of the ago.* messages"
+    "description": "The authkey is what lets the app read the game's warp history, and works for about 24 hours. The link is one the user pasted. {ago} is when the app got it: Authkey from a pasted link, 5 min ago · valid ~24h"
   },
   "history.key.none": {
     "message": "Open Warp → View Details in the game to sync.",
-    "description": "Warp and View Details are buttons in the game, use the names from the game"
+    "description": "Shown while the app has no authkey, which lets it fetch the account's warps from the game's history. Warp and View Details are buttons in the game, use the names from the game"
   },
   "history.last-synced": {
     "message": "Last synced {ago}",
-    "description": "ago is one of the ago.* messages"
+    "description": "When the app last fetched warps from the game's history. {ago} is one of \"just now\", \"5 min ago\", \"2 h ago\" and \"3 days ago\""
   },
   "history.last-synced-on": {
     "message": "Last synced {date}",
-    "description": "The date is written as 2026-03-05"
+    "description": "When the app last fetched warps from the game's history, if that's long ago. The date is written as 2026-03-05"
   },
   "history.latest.carried-in": {
     "message": "Before the first pull: {counters}",
-    "description": "The counters are a 5-star pity, 4-star pity and whether the next is guaranteed, those that were set: 5★ 45 · 4★ 3 · guaranteed"
+    "description": "In a list of pulls, before the oldest: the pity the user set for the pulls made before it. The counters are one or more of the 5-star pity, the 4-star pity and \"guaranteed\": Before the first pull: 5★ 45 · 4★ 3 · guaranteed"
   },
   "history.latest.correct.help": {
     "message": "Correct its pity or {odds}",
-    "description": "Tooltip on a pull that opens its correction when clicked. The odds are 50/50, or 75/25 on light cone warps"
+    "description": "Tooltip on a 5-star or 4-star in a list of pulls, which opens a dialog to change its pity or how its 50/50 went. The odds are 50/50, or 75/25 on light cone banners. \"Correct\" is a verb"
   },
   "history.latest.live.help": {
-    "message": "Not yet in the game's history"
+    "message": "Not yet in the game's history",
+    "description": "Tooltip of the mark \"LIVE\" on a pull the app saw being made. The game's own history is some time behind"
   },
   "history.latest.none": {
-    "message": "No pulls yet"
+    "message": "No pulls yet",
+    "description": "In the card \"Latest pulls\", when the account has none on this kind of banner"
   },
   "history.latest.set-after": {
     "message": "Pity set to {counters}",
-    "description": "The counters are a 5-star pity, 4-star pity and whether the next is guaranteed, those that were set: 5★ 45 · 4★ 3 · guaranteed"
+    "description": "In a list of pulls, where the user set the pity by hand. The counters are what was set, one or more of the 5-star pity, the 4-star pity and \"guaranteed\": Pity set to 5★ 45 · 4★ 3 · guaranteed"
   },
   "history.latest.set-start": {
     "message": "Set",
-    "description": "Button that sets the pity from before the first pull"
+    "description": "Button after \"The history may start partway, so its first pity can be short.\", that sets the pity from before the first pull. A verb"
   },
   "history.latest.starts-unknown": {
-    "message": "The history may start partway, so its first pity can be short."
+    "message": "The history may start partway, so its first pity can be short.",
+    "description": "In a list of pulls, before the oldest. The history may be missing earlier pulls, so the first 5-star may have taken more pulls than are counted. \"Short\" is too low"
   },
   "history.latest.title": {
-    "message": "Latest pulls"
+    "message": "Latest pulls",
+    "description": "Title of the card with the account's newest pulls on this kind of banner"
   },
   "history.legend.guaranteed": {
     "message": "Guaranteed",
-    "description": "There was no 50/50, the 5-star was sure to be the featured one"
+    "description": "Explains a color of 5-stars: there was no 50/50, they were sure to be the featured one"
   },
   "history.legend.lost": {
     "message": "Lost the {odds}",
-    "description": "The odds are 50/50, or 75/25 on light cone warps"
+    "description": "Explains a color of 5-stars: they weren't the featured one. The odds for that are 50/50, or 75/25 on light cone banners: Lost the 50/50"
   },
   "history.legend.won": {
     "message": "Won the {odds}",
-    "description": "The odds are 50/50, or 75/25 on light cone warps"
+    "description": "Explains a color of 5-stars: they were the featured one. The odds for that are 50/50, or 75/25 on light cone banners: Won the 50/50"
   },
   "history.link": {
-    "message": "Warp history link"
+    "message": "Warp history link",
+    "description": "Name of the field for a link to the game's warp history, read out by screen readers"
   },
   "history.link.placeholder": {
-    "message": "Paste a warp history link"
+    "message": "Paste a warp history link",
+    "description": "In the empty field for a link to the game's warp history, which the user copied elsewhere. An instruction"
   },
   "history.link.use": {
     "message": "Use",
-    "description": "Button that takes the pasted warp history link"
+    "description": "Button beside the field for a link to the game's warp history: uses the link that was pasted. A verb"
   },
   "history.marker.guaranteed": {
     "message": "guaranteed",
-    "description": "The next 5-star is sure to be the featured one. In a row of what was set: 5★ 45 · 4★ 3 · guaranteed"
+    "description": "The next 5-star is sure to be the featured one. In a row of facts the user set by hand: 5★ 45 · 4★ 3 · guaranteed"
   },
   "history.marker.pity4": {
     "message": "4★ {pity, number}",
-    "description": "The 4-star pity. In a row of what was set: 5★ 45 · 4★ 3 · guaranteed"
+    "description": "How many pulls were made since the last 4-star. In a row of facts the user set by hand: 5★ 45 · 4★ 3 · guaranteed"
   },
   "history.marker.pity5": {
     "message": "5★ {pity, number}",
-    "description": "The 5-star pity. In a row of what was set: 5★ 45 · 4★ 3 · guaranteed"
+    "description": "How many pulls were made since the last 5-star. In a row of facts the user set by hand: 5★ 45 · 4★ 3 · guaranteed"
   },
   "history.marker.remove": {
     "message": "Remove",
-    "description": "Button that removes a correction to the pity, for screen readers"
+    "description": "Name of the button that removes a pity the user set by hand, read out by screen readers"
   },
   "history.marker.remove.help": {
-    "message": "Remove this correction"
+    "message": "Remove this correction",
+    "description": "Tooltip of the button that removes a pity the user set by hand"
   },
   "history.page": {
     "message": "History",
-    "description": "Names the page, after the warp's name"
+    "description": "Heading of the page with every warp made on a kind of banner, after the banner's name: Character event warp • History"
   },
   "history.pending": {
     "message": "{count, number} pending",
-    "description": "How many pulls aren't in the game's history yet"
+    "description": "How many pulls the app saw being made aren't in the game's history yet. In a row of facts: 1,230 pulls in 1,228 requests · 2 pending"
   },
   "history.pending-next": {
     "message": "{count, number} pending (next check {time})",
-    "description": "How many pulls aren't in the game's history yet. The time is a time of day, such as 14:05"
+    "description": "How many pulls the app saw being made aren't in the game's history yet. The time is when it looks again, such as 14:05. In a row of facts: 1,230 pulls in 1,228 requests · 2 pending (next check 14:05)"
   },
   "history.profile.cancel": {
     "message": "Cancel",
-    "description": "Button that imports none of the profiles"
+    "description": "Button that closes the choice of a backup's profile, without importing any"
   },
   "history.profile.detail": {
     "message": "Several profiles could match UID {uid}. Duplicates are skipped.",
-    "description": "Duplicates are pulls that are already saved"
+    "description": "Under \"Which profile is this account?\". The profiles are those in a Star Rail Station backup. A UID is an account's number in the game. Duplicates are pulls that are already saved"
   },
   "history.profile.import": {
     "message": "Import",
-    "description": "Button that imports this profile of the backup"
+    "description": "Button beside a profile in a Star Rail Station backup, that imports its pulls"
   },
   "history.profile.latest": {
     "message": "latest {date}",
-    "description": "When the profile's newest pull was made"
+    "description": "When a profile's newest pull was made. The date is written as 2026-03-05. In a row of facts: 812 pulls · latest 2026-03-05"
   },
   "history.profile.other-account": {
     "message": "another account's",
-    "description": "The profile in the backup belongs to another account, so it can't be picked"
+    "description": "The profile belongs to another account, so it can't be picked. In a row of facts: 812 pulls · latest 2026-03-05 · another account's"
   },
   "history.profile.pulls": {
-    "message": "{count, plural, one {# pull} other {# pulls}}"
+    "message": "{count, plural, one {# pull} other {# pulls}}",
+    "description": "How many pulls a profile in a backup has. In a row of facts: 812 pulls · latest 2026-03-05"
   },
   "history.profile.title": {
     "message": "Which profile is this account?",
-    "description": "A Star Rail Station backup can have several profiles"
+    "description": "Title over a choice of the profiles in a Star Rail Station backup, which can have several. The account is the game account that the warps are imported into"
   },
   "history.sources.page": {
     "message": "Import / Export",
-    "description": "Names the page, after \"Warp history\""
+    "description": "Heading of the page that imports and exports warps, after \"Warp history\". Both words are nouns"
   },
   "history.sources.title": {
-    "message": "Warp history"
+    "message": "Warp history",
+    "description": "Heading of the page that imports and exports warps, before \"Import / Export\". The history is every warp the account made"
   },
   "history.sources.to-history": {
     "message": "History",
-    "description": "Button to the page with the warp history"
+    "description": "Button to the page with every warp made on a kind of banner"
   },
   "history.srs": {
     "message": "Star Rail Station",
     "description": "The name of a website that keeps warp histories"
   },
   "history.srs.detail": {
-    "message": "Import a .dat backup for older pulls"
+    "message": "Import a .dat backup for older pulls",
+    "description": "Under \"Star Rail Station\", a website that keeps warp histories. The backup is a file saved from it, named like backup.dat. Older pulls are those the game's own history no longer has"
   },
   "history.srs.import": {
     "message": "Import…",
-    "description": "Button that picks a Star Rail Station backup to import"
+    "description": "Button that opens a dialog to pick a Star Rail Station backup, a file with warps to import"
   },
   "history.sync": {
     "message": "Sync",
-    "description": "Button that fetches the warp history from the game's servers"
+    "description": "Button that fetches the account's warps from the game's servers. An instruction"
   },
   "history.to-import-export": {
     "message": "Import / Export",
-    "description": "Button to the page that imports and exports the history"
+    "description": "Button to the page that imports and exports warps"
   },
   "history.to-import-export.help": {
-    "message": "Import a backup, or export the history"
+    "message": "Import a backup, or export the history",
+    "description": "Tooltip of the button \"Import / Export\". The history is every warp the account made, and a backup is a file with warps from elsewhere. Both verbs are instructions"
   },
   "logs.copy": {
     "message": "Copy all",
@@ -457,29 +505,31 @@
   },
   "logs.detail": {
     "message": "Detail",
-    "description": "Label of the choice of how much detail to log"
+    "description": "Label of the choice of how much the app writes to its log: Info, Debug or Trace. A noun"
   },
   "logs.level.debug": {
     "message": "Debug",
-    "description": "The middle one of three log levels. Log lines show it as DEBUG"
+    "description": "The middle one of three levels in the choice \"Detail\". Log lines show it as DEBUG"
   },
   "logs.level.info": {
     "message": "Info",
-    "description": "The least detailed of three log levels. Log lines show it as INFO"
+    "description": "The least detailed of three levels in the choice \"Detail\". Log lines show it as INFO"
   },
   "logs.level.trace": {
     "message": "Trace",
-    "description": "The most detailed of three log levels. Log lines show it as TRACE"
+    "description": "The most detailed of three levels in the choice \"Detail\". Log lines show it as TRACE"
   },
   "logs.save": {
     "message": "Save…",
     "description": "Button that asks where to save the full log"
   },
   "logs.save-failed.title": {
-    "message": "Couldn't save logs"
+    "message": "Couldn't save logs",
+    "description": "Title of a notification: the app's log couldn't be saved to a file. The error from the system is under it"
   },
   "logs.saved.title": {
-    "message": "Saved logs"
+    "message": "Saved logs",
+    "description": "Title of a notification: the app's log was saved to a file"
   },
   "logs.tail": {
     "message": "Last {count, plural, one {# line} other {# lines}}. Copy or save the full log for bug reports.",
@@ -506,153 +556,188 @@
     "description": "In the menu of a text field or selected text"
   },
   "notice.backup-empty.title": {
-    "message": "The backup has no warps in it"
+    "message": "The backup has no warps in it",
+    "description": "Title of a notification, after the user picked a backup from the website Star Rail Station to import"
   },
   "notice.correction-failed.title": {
-    "message": "Couldn't save the change"
+    "message": "Couldn't save the change",
+    "description": "Title of a notification, after the user changed a pity or how a 50/50 went. The error is under it"
   },
   "notice.csv-import-failed.title": {
-    "message": "Couldn't import the CSV"
+    "message": "Couldn't import the CSV",
+    "description": "Title of a notification: the warps in a CSV file couldn't be saved. The error is under it"
   },
   "notice.csv-imported.title": {
-    "message": "Imported the warp history"
+    "message": "Imported the warp history",
+    "description": "Title of a notification: the warps in a CSV file were imported. How many is under it"
   },
   "notice.export-failed.title": {
-    "message": "Couldn't write the CSV"
+    "message": "Couldn't write the CSV",
+    "description": "Title of a notification: the account's warps couldn't be saved to a CSV file. The error is under it"
   },
   "notice.export-unreadable.title": {
-    "message": "Couldn't read the warps to export"
+    "message": "Couldn't read the warps to export",
+    "description": "Title of a notification: the account's saved warps couldn't be read, so they weren't exported. The error is under it"
   },
   "notice.exported.detail": {
     "message": "{pulls, plural, one {# pull} other {# pulls}} to {path}",
-    "description": "The path is the file they were written to"
+    "description": "Under \"Exported the warp history\" in a notification: how many pulls were written. The path is the file they were written to"
   },
   "notice.exported.title": {
-    "message": "Exported the warp history"
+    "message": "Exported the warp history",
+    "description": "Title of a notification: the account's warps were saved to a CSV file"
   },
   "notice.imported.detail": {
-    "message": "{new, plural, one {# new pull} other {# new pulls}}, {known, number} already saved"
+    "message": "{new, plural, one {# new pull} other {# new pulls}}, {known, number} already saved",
+    "description": "Under \"Imported the warp history\" or \"Imported from Star Rail Station\" in a notification. {new} is how many pulls were added, and {known} how many of the file's pulls the app already had"
   },
   "notice.imported.without-id": {
-    "message": "{new, plural, one {# new pull} other {# new pulls}}, {known, number} already saved, {skipped, number} without an id skipped (the game's history fills those in)"
+    "message": "{new, plural, one {# new pull} other {# new pulls}}, {known, number} already saved, {skipped, number} without an id skipped (the game's history fills those in)",
+    "description": "Under \"Imported the warp history\" in a notification. {new} is how many pulls were added, {known} how many of the file's pulls the app already had, and {skipped} how many were left out because the file doesn't have the number the game gives each pull. \"Those\" are the skipped ones, which come in when the app syncs with the game's history"
   },
   "notice.keep-failed.title": {
-    "message": "Couldn't save the synced warps"
+    "message": "Couldn't save the synced warps",
+    "description": "Title of a notification: warps were fetched from the game's servers, but couldn't be written to disk. The error is under it"
   },
   "notice.key-expired.detail": {
     "message": "Open Warp → View Details in the game for a new one",
-    "description": "Warp and View Details are buttons in the game, use the names from the game"
+    "description": "Under \"The authkey has expired\" in a notification. \"A new one\" is a new authkey. Warp and View Details are buttons in the game, use the names from the game"
   },
   "notice.key-expired.title": {
-    "message": "The authkey has expired"
+    "message": "The authkey has expired",
+    "description": "Title of a notification. The authkey is what lets the app read the game's warp history, and works for about 24 hours"
   },
   "notice.key-failed.title": {
-    "message": "The authkey didn't work"
+    "message": "The authkey didn't work",
+    "description": "Title of a notification, after the app tried out a new authkey, which lets it read the game's warp history. The reason is under it"
   },
   "notice.key-of-another-account.detail": {
-    "message": "It belongs to UID {other}"
+    "message": "It belongs to UID {other}",
+    "description": "Under \"That authkey belongs to another account\" in a notification. {other} is that account's UID, its number in the game"
   },
   "notice.key-of-another-account.title": {
-    "message": "That authkey belongs to another account"
+    "message": "That authkey belongs to another account",
+    "description": "Title of a notification. The authkey is what lets the app read the warp history of one game account"
   },
   "notice.key-refused.title": {
-    "message": "The authkey was refused"
+    "message": "The authkey was refused",
+    "description": "Title of a notification: the game's server no longer accepts the authkey, which lets the app read the warp history. The reason is under it"
   },
   "notice.key-save-failed.title": {
-    "message": "Couldn't save the authkey"
+    "message": "Couldn't save the authkey",
+    "description": "Title of a notification. The authkey is what lets the app read the game's warp history. The error from the system is under it"
   },
   "notice.no-cached-key.no-history": {
     "message": "The game hasn't opened its warp history lately. Open Warp → View Details in the game, then try again.",
-    "description": "Warp and View Details are buttons in the game, use the names from the game"
+    "description": "Under \"No authkey found\" in a notification. Warp and View Details are buttons in the game, use the names from the game"
   },
   "notice.no-cached-key.no-pages": {
-    "message": "The game hasn't opened any web pages yet."
+    "message": "The game hasn't opened any web pages yet.",
+    "description": "Under \"No authkey found\" in a notification. The app looks for the authkey in what the game's built-in browser saved, which is nothing yet"
   },
   "notice.no-cached-key.not-installed": {
-    "message": "Couldn't find where the game is installed. Start it once, then try again."
+    "message": "Couldn't find where the game is installed. Start it once, then try again.",
+    "description": "Under \"No authkey found\" in a notification. \"It\" is the game, which the user has to start"
   },
   "notice.no-cached-key.title": {
-    "message": "No authkey found"
+    "message": "No authkey found",
+    "description": "Title of a notification. The authkey is what lets the app read the game's warp history, and the app looked for it in the files the game keeps"
   },
   "notice.no-key-to-sync.detail": {
     "message": "Open Warp → View Details in the game while the archiver runs",
-    "description": "Warp and View Details are buttons in the game, use the names from the game"
+    "description": "Under \"No authkey to sync with\" in a notification. The archiver is this app. Warp and View Details are buttons in the game, use the names from the game"
   },
   "notice.no-key-to-sync.title": {
-    "message": "No authkey to sync with"
+    "message": "No authkey to sync with",
+    "description": "Title of a notification, after the user asked to fetch new warps. The authkey is what lets the app read the game's warp history"
   },
   "notice.no-pulls-with-ids.title": {
-    "message": "The file has no warps with ids in it"
+    "message": "The file has no warps with ids in it",
+    "description": "Title of a notification, after the user picked a CSV file to import. Ids are the numbers the game gives to warps"
   },
   "notice.no-warps.title": {
-    "message": "No warps on this account"
+    "message": "No warps on this account",
+    "description": "Title of a notification: the game's history has no warps for the account"
   },
   "notice.not-a-backup.detail": {
-    "message": "It isn't a Star Rail Station backup"
+    "message": "It isn't a Star Rail Station backup",
+    "description": "Under \"Couldn't import that file\" in a notification. \"It\" is the file. Star Rail Station is a website that keeps warp histories"
   },
   "notice.not-a-history-link.detail": {
-    "message": "It needs to have an authkey in it"
+    "message": "It needs to have an authkey in it",
+    "description": "Under \"That isn't a warp history link\" in a notification. \"It\" is the link. The authkey is a part of it that lets the app read the game's warp history"
   },
   "notice.not-a-history-link.title": {
-    "message": "That isn't a warp history link"
+    "message": "That isn't a warp history link",
+    "description": "Title of a notification, after the user pasted a link that isn't one to the game's warp history"
   },
   "notice.not-a-history.bad-field": {
     "message": "It isn't a warp history: row {row} has no usable {column}",
-    "description": "The column is a name such as gacha_id"
+    "description": "Under \"Couldn't import that file\" in a notification. \"It\" is the CSV file the user picked. {row} is a row's number, and {column} a column's name such as gacha_id. What's in that field is missing or can't be read"
   },
   "notice.not-a-history.empty": {
-    "message": "It isn't a warp history: the file is empty"
+    "message": "It isn't a warp history: the file is empty",
+    "description": "Under \"Couldn't import that file\" in a notification. \"It\" is the CSV file the user picked. A warp history is a list of warps"
   },
   "notice.not-a-history.missing-columns": {
     "message": "It isn't a warp history: it has no {columns} {count, plural, one {column} other {columns}}",
-    "description": "The columns are a list of names such as gacha_id, count is how many"
+    "description": "Under \"Couldn't import that file\" in a notification. \"It\" is the CSV file the user picked. {columns} is a list of the missing columns' names, such as gacha_id, and {count} is how many, only used to pick the word: it has no gacha_id, time columns"
   },
   "notice.profile-of-another-account.detail": {
-    "message": "Pull IDs don't match UID {uid}"
+    "message": "Pull IDs don't match UID {uid}",
+    "description": "Under \"That profile is another account's\" in a notification. Pull IDs are numbers the game gives to pulls, which end in the account's UID, its number in the game"
   },
   "notice.profile-of-another-account.title": {
-    "message": "That profile is another account's"
+    "message": "That profile is another account's",
+    "description": "Title of a notification, after the user picked a profile in a backup from the website Star Rail Station. The account is a game account"
   },
   "notice.pulls-of-another-account.detail": {
     "message": "Pull {pull} doesn't match UID {uid}",
-    "description": "The pull is its id, a long number"
+    "description": "Under \"Those are another account's warps\" in a notification. {pull} is a pull's id, a long number that ends in the account's UID, its number in the game"
   },
   "notice.pulls-of-another-account.title": {
-    "message": "Those are another account's warps"
+    "message": "Those are another account's warps",
+    "description": "Title of a notification, after the user picked a CSV file to import. \"Those\" are the warps in the file"
   },
   "notice.srs-import-failed.title": {
-    "message": "Couldn't import the backup"
+    "message": "Couldn't import the backup",
+    "description": "Title of a notification: the warps in a backup from the website Star Rail Station couldn't be saved. The error is under it"
   },
   "notice.srs-imported.title": {
-    "message": "Imported from Star Rail Station"
+    "message": "Imported from Star Rail Station",
+    "description": "Title of a notification: the warps in a backup from the website Star Rail Station were imported. How many is under it"
   },
   "notice.sync-failed.retrying": {
     "message": "{error}. What synced so far is saved, the rest is tried again in a few minutes.",
-    "description": "The error is one of the warps.api messages"
+    "description": "Under \"Couldn't sync warps\" in a notification. The error is a sentence without its period, such as \"The server asks to slow down\""
   },
   "notice.sync-failed.title": {
-    "message": "Couldn't sync warps"
+    "message": "Couldn't sync warps",
+    "description": "Title of a notification: the account's warps couldn't be fetched from the game's servers. The reason is under it"
   },
   "notice.synced.added": {
     "message": "{n, plural, one {# new pull} other {# new pulls}}",
-    "description": "In a list with the other notice.synced messages"
+    "description": "Under \"Warps synced\" in a notification: how many pulls weren't saved before. On its own, or in a list: 3 new pulls, 2 live pulls confirmed, 1 still waiting for the history"
   },
   "notice.synced.confirmed": {
     "message": "{n, plural, one {# live pull} other {# live pulls}} confirmed",
-    "description": "Pulls seen as they were made that the game's history now has too. In a list with the other notice.synced messages"
+    "description": "Under \"Warps synced\" in a notification: how many pulls the app saw being made are now in the game's history too. On its own, or in a list: 3 new pulls, 2 live pulls confirmed, 1 still waiting for the history"
   },
   "notice.synced.title": {
-    "message": "Warps synced"
+    "message": "Warps synced",
+    "description": "Title of a notification: the account's warps were fetched from the game's servers. How many is under it"
   },
   "notice.synced.up-to-date": {
-    "message": "Already up to date"
+    "message": "Already up to date",
+    "description": "Under \"Warps synced\" in a notification: there were no new warps"
   },
   "notice.synced.waiting": {
     "message": "{n, number} still waiting for the history",
-    "description": "Pulls seen as they were made that the game's history doesn't have yet. In a list with the other notice.synced messages"
+    "description": "Under \"Warps synced\" in a notification: how many pulls the app saw being made aren't in the game's history yet. On its own, or in a list: 3 new pulls, 2 live pulls confirmed, 1 still waiting for the history"
   },
   "notice.unreadable.title": {
-    "message": "Couldn't import that file"
+    "message": "Couldn't import that file",
+    "description": "Title of a notification, after the user picked a file with warps to import. The reason is under it"
   },
   "odds.fifty-fifty": {
     "message": "50/50",
@@ -664,7 +749,7 @@
   },
   "optimizer.export.ready": {
     "message": "JSON for the optimizer's import",
-    "description": "What the export file is: a JSON file to import in the optimizer"
+    "description": "Under \"Export file\", once there is one to save. The optimizer is a website that picks the best gear for characters, and its import is where the file goes"
   },
   "optimizer.export.save": {
     "message": "Save",
@@ -676,22 +761,23 @@
   },
   "optimizer.export.waiting": {
     "message": "Available after login",
-    "description": "The export file can be saved once the user has logged in to the game"
+    "description": "Under \"Export file\", until the user has logged in to the game. It's the file that is available"
   },
   "optimizer.sync.change-port": {
     "message": "Change port",
-    "description": "Button that opens the settings, where live sync's network port is"
+    "description": "Button that opens the settings for the network port of live sync, when it couldn't start"
   },
   "optimizer.sync.connected": {
     "message": "{clients, plural, one {Optimizer connected} other {# optimizer tabs connected}}",
-    "description": "How many browser tabs with the optimizer are connected to live sync"
+    "description": "Status of live sync: how many browser tabs with the optimizer website are connected to it"
   },
   "optimizer.sync.copied.detail": {
     "message": "Paste it into the optimizer",
-    "description": "It is live sync's address, which was just copied"
+    "description": "Under \"Address copied\" in a notification. \"It\" is live sync's address. The optimizer is a website that picks the best gear for characters"
   },
   "optimizer.sync.copied.title": {
-    "message": "Address copied"
+    "message": "Address copied",
+    "description": "Title of a notification. The address is live sync's, for the user to paste into the optimizer website"
   },
   "optimizer.sync.copy": {
     "message": "Copy",
@@ -699,23 +785,23 @@
   },
   "optimizer.sync.failed": {
     "message": "Couldn't start: {error}",
-    "description": "Live sync couldn't start. The error is a sentence, or English text from the system"
+    "description": "Status of live sync, the feature that sends data to the optimizer website. The error is a sentence such as \"Port 23313 is in use. Close other copies or choose another port.\", or English text from the system"
   },
   "optimizer.sync.paused": {
     "message": "Paused for update",
-    "description": "Live sync is off while the app updates itself"
+    "description": "Status of live sync: it's off while the app updates itself"
   },
   "optimizer.sync.starting": {
     "message": "Starting…",
-    "description": "Live sync is starting"
+    "description": "Status of live sync, the feature that sends data to the optimizer website"
   },
   "optimizer.sync.title": {
     "message": "Live sync",
-    "description": "Name of the feature that keeps the optimizer up to date while the app runs"
+    "description": "Name of the feature that keeps the optimizer website up to date while the app runs. The optimizer picks the best gear for characters"
   },
   "optimizer.sync.waiting": {
     "message": "Waiting for the optimizer",
-    "description": "Live sync is running, but the optimizer hasn't connected to it yet"
+    "description": "Status of live sync: it's running, but the optimizer website hasn't connected to it yet"
   },
   "optimizer.tab": {
     "message": "Optimizer",
@@ -726,99 +812,104 @@
     "description": "A chance, such as 44%"
   },
   "percent.almost-all": {
-    "message": ">99%"
+    "message": ">99%",
+    "description": "A chance that's nearly certain, but would be rounded to 100%"
   },
   "percent.almost-none": {
-    "message": "<1%"
+    "message": "<1%",
+    "description": "A chance that's nearly zero, but would be rounded to 0%"
   },
   "pool.character": {
     "message": "Character",
-    "description": "Short for pool.character.full, on a narrow ticket. Keep it short, about 12 letters"
+    "description": "A kind of banner in the game, short for \"Character event warp\". On a narrow ticket. Keep it short, about 12 letters"
   },
   "pool.character.full": {
     "message": "Character event warp",
-    "description": "The name of a kind of warp in the game"
+    "description": "A kind of banner in the game, with a featured character. Use the name from the game"
   },
   "pool.collab-character": {
     "message": "Collab",
-    "description": "Short for pool.collab-character.full, a collaboration with another game or show, on a narrow ticket. Keep it short, about 12 letters"
+    "description": "A kind of banner in the game, short for \"Collab warp\", with characters from a collaboration with another game or show. On a narrow ticket. Keep it short, about 12 letters"
   },
   "pool.collab-character.full": {
     "message": "Collab warp",
-    "description": "The warp for characters from a collaboration with another game or show"
+    "description": "A kind of banner in the game, with characters from a collaboration with another game or show. Use the name from the game"
   },
   "pool.collab-light-cone": {
     "message": "Collab cone",
-    "description": "Short for pool.collab-light-cone.full, on a narrow ticket. Keep it short, about 12 letters"
+    "description": "A kind of banner in the game, short for \"Collab light cone warp\", with light cones from a collaboration with another game or show. On a narrow ticket. Keep it short, about 12 letters"
   },
   "pool.collab-light-cone.full": {
     "message": "Collab light cone warp",
-    "description": "The warp for light cones from a collaboration with another game or show"
+    "description": "A kind of banner in the game, with light cones from a collaboration with another game or show. Use the name from the game"
   },
   "pool.departure": {
     "message": "Departure",
-    "description": "Short for pool.departure.full, the game's warp for new players, on a narrow ticket. Keep it short, about 12 letters"
+    "description": "The game's banner for new players, short for \"Departure warp\". On a narrow ticket. Keep it short, about 12 letters"
   },
   "pool.departure.full": {
     "message": "Departure warp",
-    "description": "The name of the game's warp for new players"
+    "description": "The game's banner for new players. Use the name from the game"
   },
   "pool.light-cone": {
     "message": "Light cone",
-    "description": "Short for pool.light-cone.full, on a narrow ticket. Keep it short, about 12 letters"
+    "description": "A kind of banner in the game, short for \"Light cone event warp\". On a narrow ticket. Keep it short, about 12 letters"
   },
   "pool.light-cone.full": {
     "message": "Light cone event warp",
-    "description": "The name of a kind of warp in the game"
+    "description": "A kind of banner in the game, with a featured light cone. Use the name from the game"
   },
   "pool.standard": {
     "message": "Standard",
-    "description": "Short for pool.standard.full, the game's permanent warp, on a narrow ticket. Keep it short, about 12 letters"
+    "description": "The game's permanent banner, short for \"Stellar warp\". On a narrow ticket. Keep it short, about 12 letters"
   },
   "pool.standard.full": {
     "message": "Stellar warp",
-    "description": "The name of the game's permanent warp"
+    "description": "The game's permanent banner. Use the name from the game"
   },
   "port.in-use": {
     "message": "Port {port} is in use. Close other copies or choose another port.",
-    "description": "Copies are other running copies of this app"
+    "description": "Error about the network port of live sync, a number. \"Copies\" are other running copies of this app. Also shown in \"Couldn't start: {error}\""
   },
   "port.not-a-port": {
-    "message": "\"{text}\" isn't a port, use a number from 0 to 65535"
+    "message": "\"{text}\" isn't a port, use a number from 0 to 65535",
+    "description": "Error under the field for the network port of live sync. The text is what the user typed"
   },
   "settings.accent": {
     "message": "Accent",
-    "description": "The accent color"
+    "description": "Label of the choice of the window's accent color, such as Gold or Ruby"
   },
   "settings.accent.amethyst": {
     "message": "Amethyst",
-    "description": "An accent color"
+    "description": "An accent color to pick for the window, named after the gem. It's purple"
   },
   "settings.accent.emerald": {
     "message": "Emerald",
-    "description": "An accent color"
+    "description": "An accent color to pick for the window, named after the gem. It's green"
   },
   "settings.accent.gold": {
     "message": "Gold",
-    "description": "An accent color"
+    "description": "An accent color to pick for the window, named after the metal"
   },
   "settings.accent.ruby": {
     "message": "Ruby",
-    "description": "An accent color"
+    "description": "An accent color to pick for the window, named after the gem. It's red"
   },
   "settings.accent.sapphire": {
     "message": "Sapphire",
-    "description": "An accent color"
+    "description": "An accent color to pick for the window, named after the gem. It's blue"
   },
   "settings.accent.silver": {
     "message": "Silver",
-    "description": "An accent color"
+    "description": "An accent color to pick for the window, named after the metal"
   },
   "settings.always-update": {
-    "message": "Install updates automatically"
+    "message": "Install updates automatically",
+    "description": "Switch: new versions of this app are installed without asking"
   },
   "settings.appearance": {
-    "message": "Appearance"
+    "message": "Appearance",
+    "description": "Title of the settings for how the window looks: theme, accent color and where its panels sit"
   },
   "settings.background": {
     "message": "Background",
@@ -829,22 +920,24 @@
     "description": "Button that picks another background image"
   },
   "settings.background.choose": {
-    "message": "Choose image…"
+    "message": "Choose image…",
+    "description": "Button that opens a dialog to pick the background image"
   },
   "settings.background.failed": {
-    "message": "Couldn't load that image: {error}"
+    "message": "Couldn't load that image: {error}",
+    "description": "Under the choice of a background image. The error is English text from the system or the image library"
   },
   "settings.background.hint": {
     "message": "Shown faded behind the window.",
-    "description": "What a background image does, before one is chosen"
+    "description": "Under the button that chooses a background image, before there is one. It's the image that's shown"
   },
   "settings.background.loading": {
     "message": "Loading…",
-    "description": "The background image is loading"
+    "description": "In the settings, while the chosen background image loads"
   },
   "settings.background.none": {
     "message": "No image",
-    "description": "Shown in place of the background image's file name"
+    "description": "In the settings, where the background image's file name is once there is one"
   },
   "settings.background.remove": {
     "message": "Remove",
@@ -852,67 +945,75 @@
   },
   "settings.card-position": {
     "message": "Card position",
-    "description": "Where in the window its panels sit"
+    "description": "Label of the choice of where in the window its panels sit, such as Top left. A card is a panel"
   },
   "settings.card-position.bottom": {
     "message": "Bottom",
-    "description": "A position in the window: at the bottom, centered"
+    "description": "A position in the window, in a choice of nine: at the bottom, centered"
   },
   "settings.card-position.bottom-left": {
-    "message": "Bottom left"
+    "message": "Bottom left",
+    "description": "A position in the window, in a choice of nine"
   },
   "settings.card-position.bottom-right": {
-    "message": "Bottom right"
+    "message": "Bottom right",
+    "description": "A position in the window, in a choice of nine"
   },
   "settings.card-position.center": {
     "message": "Center",
-    "description": "A position in the window: in the middle"
+    "description": "A position in the window, in a choice of nine: in the middle"
   },
   "settings.card-position.left": {
     "message": "Left",
-    "description": "A position in the window: at the left, halfway down"
+    "description": "A position in the window, in a choice of nine: at the left, halfway down"
   },
   "settings.card-position.right": {
     "message": "Right",
-    "description": "A position in the window: at the right, halfway down"
+    "description": "A position in the window, in a choice of nine: at the right, halfway down"
   },
   "settings.card-position.top": {
     "message": "Top",
-    "description": "A position in the window: at the top, centered"
+    "description": "A position in the window, in a choice of nine: at the top, centered"
   },
   "settings.card-position.top-left": {
-    "message": "Top left"
+    "message": "Top left",
+    "description": "A position in the window, in a choice of nine"
   },
   "settings.card-position.top-right": {
-    "message": "Top right"
+    "message": "Top right",
+    "description": "A position in the window, in a choice of nine"
   },
   "settings.close-to-tray": {
-    "message": "Close to tray"
+    "message": "Close to tray",
+    "description": "Switch: closing the window hides the app in the system tray instead of quitting it"
   },
   "settings.close-to-tray.detail": {
     "message": "Live sync keeps running",
-    "description": "What closing the window to the tray means"
+    "description": "Under the switch \"Close to tray\". Live sync is the feature that keeps the optimizer website up to date, and works on while the window is closed"
   },
   "settings.dropper": {
-    "message": "Pick a color from the image"
+    "message": "Pick a color from the image",
+    "description": "Name of the background image while the user picks a color by clicking on it, read out by screen readers"
   },
   "settings.dropper.hint": {
-    "message": "Click to pick a color."
+    "message": "Click to pick a color.",
+    "description": "Under the background image, while the user picks a color from it"
   },
   "settings.fill": {
     "message": "Around the image",
-    "description": "What fills the window around a background image smaller than it"
+    "description": "Label of the choice of what fills the window around a background image that's smaller than it, such as Blur or Mirror"
   },
   "settings.fill-color": {
-    "message": "Color around the image"
+    "message": "Color around the image",
+    "description": "Name of the color picker for the space around the background image, read out by screen readers"
   },
   "settings.fill-color.eyedropper": {
     "message": "Eyedropper",
-    "description": "The tool that picks a color from the image"
+    "description": "Button of the tool that picks a color from the background image"
   },
   "settings.fill-color.eyedropper.help": {
     "message": "Pick a color",
-    "description": "The eyedropper's tooltip"
+    "description": "Tooltip of the eyedropper, the tool that picks a color from the background image"
   },
   "settings.fill-color.hex": {
     "message": "Hex",
@@ -928,11 +1029,11 @@
   },
   "settings.fill-color.square.value": {
     "message": "Saturation {saturation, number}%, brightness {brightness, number}%",
-    "description": "Read out by screen readers"
+    "description": "The color picked on a square of shades, read out by screen readers"
   },
   "settings.fill-color.swatches": {
     "message": "Suggested colors",
-    "description": "Read out by screen readers"
+    "description": "Name of a row of colors to pick from, such as black, white and those at the background image's edges, read out by screen readers"
   },
   "settings.fill.blur": {
     "message": "Blur",
@@ -944,7 +1045,7 @@
   },
   "settings.fill.covered": {
     "message": "Not visible at this fit. Try {contain}, {shrink}, {original}, or zoom out.",
-    "description": "The three are the names of buttons: settings.fit.contain, settings.fit.scale-down and settings.fit.none"
+    "description": "Under the choices for the space around the background image, when the image covers the whole window. {contain}, {shrink} and {original} are the names of the buttons Fit, Shrink and Original, that size the image. \"This fit\" is the size chosen now"
   },
   "settings.fill.edge-color": {
     "message": "Edge color",
@@ -955,7 +1056,8 @@
     "description": "The background image's outermost pixels are drawn out to the window's edges"
   },
   "settings.fill.hint": {
-    "message": "Fills the space around the image."
+    "message": "Fills the space around the image.",
+    "description": "Under the choices for the space around the background image, such as Blur or Mirror. Says what the chosen one does"
   },
   "settings.fill.mirror": {
     "message": "Mirror",
@@ -975,11 +1077,11 @@
   },
   "settings.fit": {
     "message": "Fit",
-    "description": "How the background image is sized to the window: cover, fit, stretch, shrink or original"
+    "description": "Label of the choice of how the background image is sized to the window: Cover, Fit, Stretch, Shrink or Original"
   },
   "settings.fit.contain": {
     "message": "Fit",
-    "description": "The background image is as large as fits inside the window"
+    "description": "In the choice of how the background image is sized: as large as fits inside the window"
   },
   "settings.fit.cover": {
     "message": "Cover",
@@ -995,21 +1097,23 @@
   },
   "settings.fit.picker": {
     "message": "Background fit",
-    "description": "Read out by screen readers"
+    "description": "Name of the choice of how the background image is sized to the window, read out by screen readers. \"Fit\" is a noun"
   },
   "settings.fit.scale-down": {
     "message": "Shrink",
     "description": "The background image is shrunk to fit inside the window, but never enlarged"
   },
   "settings.language": {
-    "message": "Language"
+    "message": "Language",
+    "description": "Label of the choice of the app's language"
   },
   "settings.language.system": {
     "message": "System",
-    "description": "The language the system is in, next to a list of languages"
+    "description": "In the choice of the app's language, before the names of languages: the language the system is in"
   },
   "settings.live-sync": {
-    "message": "Live sync"
+    "message": "Live sync",
+    "description": "Title of the settings for live sync, the feature that keeps the optimizer website up to date while the app runs"
   },
   "settings.opacity": {
     "message": "Opacity",
@@ -1017,139 +1121,155 @@
   },
   "settings.opacity.reset": {
     "message": "Reset opacity to {default}",
-    "description": "The default is a percentage, like 100%"
+    "description": "Tooltip of the button that sets the background image's opacity back. The default is a percentage, like 100%"
   },
   "settings.opacity.slider": {
     "message": "Background opacity",
-    "description": "Read out by screen readers"
+    "description": "Name of the slider for how strongly the background image shows, read out by screen readers"
   },
   "settings.percent": {
     "message": "{percent, number}%",
-    "description": "The background's zoom or opacity"
+    "description": "The background image's zoom or opacity, such as 80%"
   },
   "settings.placement": {
-    "message": "Where the image sits in the window"
+    "message": "Where the image sits in the window",
+    "description": "Name of the preview in which the background image is dragged into place, read out by screen readers"
   },
   "settings.placement.hint": {
     "message": "Drag to move. Drag the pin to set an anchor point. Resize from the corner to preview.",
-    "description": "The anchor point is the part of the image that stays put when the window resizes"
+    "description": "Under a small preview of the window and its background image. Dragging the image moves it, dragging the preview's corner tries another window size. The anchor point is the part of the image that stays put when the window resizes, and the pin marks it"
   },
   "settings.placement.hint.pinned": {
     "message": "Drag to move. Drag the pin to change the anchor point. Resize from the corner to preview.",
-    "description": "The anchor point is the part of the image that stays put when the window resizes"
+    "description": "Under a small preview of the window and its background image. Dragging the image moves it, dragging the preview's corner tries another window size. The anchor point is the part of the image that stays put when the window resizes, and the pin marks it"
   },
   "settings.placement.stretched": {
     "message": "Zoom to reposition a stretched image.",
-    "description": "A stretched image fills the window exactly, so it can't be moved until it's zoomed"
+    "description": "Under a small preview of the window and its background image. A stretched image fills the window exactly, so it can't be moved until it's zoomed"
   },
   "settings.placement.unpin": {
     "message": "Unpin",
-    "description": "Button that removes the anchor point set by dragging the pin"
+    "description": "Button that removes the pin the user set on the background image. The pin marks the part that stays put when the window resizes"
   },
   "settings.placement.untry": {
     "message": "Back to this window",
-    "description": "Button that stops previewing the background at another window size"
+    "description": "Button that ends a preview of the background image in a window of another size, and shows it in the window's real size again"
   },
   "settings.port": {
     "message": "Port",
-    "description": "The network port live sync is served on"
+    "description": "Label of the field for the network port of live sync, a number"
   },
   "settings.port.apply": {
     "message": "Apply",
-    "description": "Button that switches to the port typed in"
+    "description": "Button beside the field for the network port, that switches to the port typed in"
   },
   "settings.port.hint": {
-    "message": "Port 0 picks a free port."
+    "message": "Port 0 picks a free port.",
+    "description": "Under the field for the network port of live sync. With 0 the system picks any port that isn't in use. \"Free\" is unused, not free of charge"
   },
   "settings.port.switching": {
-    "message": "Switching to port {port}…"
+    "message": "Switching to port {port}…",
+    "description": "Under the field for the network port of live sync, after the user applied another port. The port is a number"
   },
   "settings.run-on-start": {
-    "message": "Start with Windows"
+    "message": "Start with Windows",
+    "description": "Switch: the app starts when the user signs in to Windows"
   },
   "settings.run-on-start.error.add": {
-    "message": "Couldn't add the app to the startup programs: {error}"
+    "message": "Couldn't add the app to the startup programs: {error}",
+    "description": "Why \"Start with Windows\" couldn't be turned on. The error is from Windows. Shown in \"Couldn't update: {error}\", so without a period"
   },
   "settings.run-on-start.error.exe-path": {
-    "message": "Couldn't find where the app is: {error}"
+    "message": "Couldn't find where the app is: {error}",
+    "description": "Why \"Start with Windows\" couldn't be turned on: the app's own file wasn't found. The error is from Windows. Shown in \"Couldn't update: {error}\", so without a period"
   },
   "settings.run-on-start.error.open": {
-    "message": "Couldn't open the startup programs list: {error}"
+    "message": "Couldn't open the startup programs list: {error}",
+    "description": "Why \"Start with Windows\" couldn't be turned on or off. The list is the one Windows keeps of programs to start. The error is from Windows. Shown in \"Couldn't update: {error}\", so without a period"
   },
   "settings.run-on-start.error.remove": {
-    "message": "Couldn't remove the app from the startup programs: {error}"
+    "message": "Couldn't remove the app from the startup programs: {error}",
+    "description": "Why \"Start with Windows\" couldn't be turned off. The error is from Windows. Shown in \"Couldn't update: {error}\", so without a period"
   },
   "settings.run-on-start.failed": {
     "message": "Couldn't update: {error}",
-    "description": "Under \"Start with Windows\", when it couldn't be turned on or off"
+    "description": "Under the switch \"Start with Windows\", when it couldn't be turned on or off. The error is one of the settings.run-on-start.error messages, such as \"Couldn't add the app to the startup programs: …\""
   },
   "settings.start-as-admin": {
-    "message": "Start as administrator"
+    "message": "Start as administrator",
+    "description": "Switch: the app always starts with administrator rights"
   },
   "settings.start-as-admin.detail": {
     "message": "Allows capture without Npcap by using Pktmon",
-    "description": "Npcap and Pktmon are names of programs"
+    "description": "Under the switch \"Start as administrator\". Capture is reading the game's network traffic. Npcap and Pktmon are two programs that can do that, and Pktmon is part of Windows"
   },
   "settings.start-minimized": {
-    "message": "Start minimized"
+    "message": "Start minimized",
+    "description": "Switch: the app starts with its window minimized or in the tray"
   },
   "settings.theme": {
     "message": "Theme",
-    "description": "Whether the window is dark or light"
+    "description": "Label of the choice between the system's theme, a dark one and a light one"
   },
   "settings.theme.dark": {
     "message": "Dark",
-    "description": "The dark theme"
+    "description": "In the choice of themes, beside System and Light"
   },
   "settings.theme.light": {
     "message": "Light",
-    "description": "The light theme"
+    "description": "In the choice of themes, beside System and Dark. The opposite of dark"
   },
   "settings.theme.system": {
     "message": "System",
-    "description": "Dark or light, whichever the system uses"
+    "description": "In the choice of themes: dark or light, whichever the system uses"
   },
   "settings.title": {
-    "message": "Settings"
+    "message": "Settings",
+    "description": "Title of the app's settings"
   },
   "settings.updates": {
     "message": "Updates",
-    "description": "Title of the settings for updating the app"
+    "description": "Title of the settings for updating this app"
   },
   "settings.updates.available": {
-    "message": "Version {latest} available (you have {version})"
+    "message": "Version {latest} available (you have {version})",
+    "description": "In the settings for updates: there's a newer version of this app. Both versions are like 1.2.3"
   },
   "settings.updates.check": {
     "message": "Check now",
-    "description": "Button that checks for a new version"
+    "description": "Button that checks for a new version of this app"
   },
   "settings.updates.checking": {
-    "message": "Checking for updates…"
+    "message": "Checking for updates…",
+    "description": "In the settings for updates, while the app looks for a new version of itself"
   },
   "settings.updates.failed": {
     "message": "Couldn't update: {error}",
-    "description": "Checking for or installing a new version failed"
+    "description": "In the settings for updates, when checking for a new version or installing it failed. The error is \"The update reported no changes\" or English text from the updater"
   },
   "settings.updates.idle": {
-    "message": "Version {version}"
+    "message": "Version {version}",
+    "description": "In the settings for updates: the version of this app that's running, such as 1.2.3"
   },
   "settings.updates.install": {
     "message": "Update",
-    "description": "Button that installs the new version"
+    "description": "Button that installs the new version of this app"
   },
   "settings.updates.installing": {
     "message": "Installing…",
-    "description": "The new version is being installed"
+    "description": "In the settings for updates, while the new version of this app is installed"
   },
   "settings.updates.up-to-date": {
-    "message": "Version {version} is the latest"
+    "message": "Version {version} is the latest",
+    "description": "In the settings for updates: there is no newer version of this app. The version is like 1.2.3"
   },
   "settings.vignette": {
     "message": "Fade top and bottom",
-    "description": "Whether the background image fades out along the window's top and bottom edges"
+    "description": "Switch: the background image fades out along the window's top and bottom edges. \"Fade\" is a verb"
   },
   "settings.vignette.detail": {
-    "message": "Darkens the image behind the header and footer so they stay readable."
+    "message": "Darkens the image behind the header and footer so they stay readable.",
+    "description": "Under the switch \"Fade top and bottom\". \"They\" are the header and footer, the bars at the window's top and bottom"
   },
   "settings.window": {
     "message": "Window",
@@ -1161,11 +1281,11 @@
   },
   "settings.zoom.reset": {
     "message": "Reset zoom to {default}",
-    "description": "The default is a percentage, like 100%"
+    "description": "Tooltip of the button that sets the background image's zoom back. The default is a percentage, like 100%"
   },
   "settings.zoom.slider": {
     "message": "Background zoom",
-    "description": "Read out by screen readers"
+    "description": "Name of the slider for how large the background image is drawn, read out by screen readers"
   },
   "sheet.close": {
     "message": "Close",
@@ -1189,11 +1309,11 @@
   },
   "shell.notice.show-in-folder": {
     "message": "Show in folder",
-    "description": "Button that shows the file that was just saved in the system's file manager"
+    "description": "Button in a notification, that shows the file that was just saved in the system's file manager"
   },
   "shell.open-logs": {
     "message": "Logs",
-    "description": "Tooltip of the button that opens the app's log"
+    "description": "Tooltip of the button that opens the app's log. A noun"
   },
   "shell.open-settings": {
     "message": "Settings",
@@ -1201,164 +1321,187 @@
   },
   "shell.version": {
     "message": "Version {version}",
-    "description": "The app's own version, such as 1.2.3, under its name"
+    "description": "Under this app's name: its version, such as 1.2.3"
   },
   "status.account": {
-    "message": "UID {uid}"
+    "message": "UID {uid}",
+    "description": "An account, in a choice of accounts or under a headline. A UID is an account's number in the game"
   },
   "status.account-picker": {
-    "message": "Account"
+    "message": "Account",
+    "description": "Label of the choice of which account's data is shown and exported, when more than one logged in"
   },
   "status.admin.no-admin-version": {
     "message": "No-admin version",
     "description": "Button to download a version of the archiver that works without administrator rights"
   },
   "status.admin.restart": {
-    "message": "Restart as administrator"
+    "message": "Restart as administrator",
+    "description": "Button that restarts this app with administrator rights"
   },
   "status.admin.title": {
-    "message": "Administrator rights needed"
+    "message": "Administrator rights needed",
+    "description": "Headline when this app needs administrator rights to read the game's network traffic"
   },
   "status.behind.detail": {
-    "message": "Log out to the title screen and back in to catch up."
+    "message": "Log out to the title screen and back in to catch up.",
+    "description": "Under \"Missing recent changes\". An instruction for in the game: leave to its title screen, then log in again. Then this app has the newest data"
   },
   "status.behind.title": {
     "message": "Missing recent changes",
-    "description": "The account's data is there, but not what changed in the game since"
+    "description": "Headline: the account's data is there, but not what changed in the game since"
   },
   "status.cannot-capture.title": {
-    "message": "The archiver can't see the game yet"
+    "message": "The archiver can't see the game yet",
+    "description": "Headline over two choices that let this app read the game's network traffic: installing a program, or giving it administrator rights. The archiver is this app"
   },
   "status.interrupted.detail": {
-    "message": "Log out to the title screen and back in."
+    "message": "Log out to the title screen and back in.",
+    "description": "Under \"Capture interrupted\". An instruction for in the game: leave to its title screen, then log in again"
   },
   "status.interrupted.title": {
-    "message": "Capture interrupted"
+    "message": "Capture interrupted",
+    "description": "Headline when this app lost track of the game's network traffic before the account's data was in"
   },
   "status.inventory.characters": {
     "message": "Characters",
-    "description": "Caption under how many the account has"
+    "description": "Caption under how many the account has. They are the game's playable characters"
   },
   "status.inventory.light-cones": {
     "message": "Light cones",
-    "description": "Caption under how many the account has"
+    "description": "Caption under how many the account has. Light cones are the game's weapons, use the name from the game"
   },
   "status.inventory.materials": {
     "message": "Materials",
-    "description": "Caption under how many the account has"
+    "description": "Caption under how many kinds the account has. Materials are what characters and gear are upgraded with, use the name from the game"
   },
   "status.inventory.relics": {
     "message": "Relics",
-    "description": "Caption under how many the account has"
+    "description": "Caption under how many the account has. Relics are the game's gear for characters, use the name from the game"
   },
   "status.no-traffic.capture": {
     "message": "Couldn't read network traffic: {error}. Trying again…",
-    "description": "The error is in English, from the system or the capture library"
+    "description": "Under \"No network traffic\". The error is in English, from the system or the capture library. \"Trying again\" is what the app does by itself"
   },
   "status.no-traffic.device": {
     "message": "Couldn't open the capture source: {error}. Trying again…",
-    "description": "The capture source is a network device. The error is in English, from the system or the capture library"
+    "description": "Under \"No network traffic\". The capture source is a network device. The error is in English, from the system or the capture library. \"Trying again\" is what the app does by itself"
   },
   "status.no-traffic.filter": {
     "message": "Couldn't apply the capture filter: {error}. Trying again…",
-    "description": "The filter picks out the game's network traffic. The error is in English, from the system or the capture library"
+    "description": "Under \"No network traffic\". The filter picks out the game's network traffic. The error is in English, from the system or the capture library. \"Trying again\" is what the app does by itself"
   },
   "status.no-traffic.title": {
-    "message": "No network traffic"
+    "message": "No network traffic",
+    "description": "Headline when this app can't read the network traffic the game makes. The reason is under it"
   },
   "status.npcap.install.button": {
-    "message": "Install Npcap"
+    "message": "Install Npcap",
+    "description": "Button that opens the website of Npcap, a program that lets this app read network traffic"
   },
   "status.npcap.install.detail": {
-    "message": "Get the installer from npcap.com."
+    "message": "Get the installer from npcap.com.",
+    "description": "Under \"Set up once\". Npcap is a program that lets this app read network traffic, and npcap.com is its website"
   },
   "status.npcap.install.no-admin": {
-    "message": "With Npcap, the archiver doesn't need admin."
+    "message": "With Npcap, the archiver doesn't need admin.",
+    "description": "Under \"Set up once\", why to install Npcap, a program that lets this app read network traffic. The archiver is this app, and \"admin\" is short for administrator rights"
   },
   "status.npcap.install.title": {
     "message": "Set up once",
-    "description": "Installing Npcap, as opposed to giving administrator rights on every start"
+    "description": "Over the choice to install Npcap, a program that lets this app read network traffic. That has to be done only once, unlike the other choice, giving administrator rights on every start. An instruction"
   },
   "status.npcap.installed.detail": {
-    "message": "Restart the archiver to start capturing."
+    "message": "Restart the archiver to start capturing.",
+    "description": "Under \"Installed Npcap?\". The archiver is this app, and capturing is reading the game's network traffic"
   },
   "status.npcap.installed.restart": {
     "message": "Restart",
-    "description": "Button to restart the archiver"
+    "description": "Button that restarts this app, after Npcap was installed"
   },
   "status.npcap.installed.title": {
-    "message": "Installed Npcap?"
+    "message": "Installed Npcap?",
+    "description": "Headline over a button that restarts this app, after the user went to download Npcap, a program that lets it read network traffic. Asks whether they have installed it"
   },
   "status.pktmon.detail": {
-    "message": "Windows asks for permission each time you start the archiver."
+    "message": "Windows asks for permission each time you start the archiver.",
+    "description": "Under \"Nothing to install\". The permission is for administrator rights, and the archiver is this app"
   },
   "status.pktmon.restart": {
     "message": "Restart as admin",
-    "description": "On a narrow button, keep it short"
+    "description": "Button that restarts this app with administrator rights. It's narrow, keep it short"
   },
   "status.pktmon.title": {
-    "message": "Nothing to install"
+    "message": "Nothing to install",
+    "description": "Over the choice to restart this app with administrator rights. Unlike the other choice, Npcap, nothing has to be installed for it"
   },
   "status.reading.title": {
-    "message": "Reading UID {uid}…"
+    "message": "Reading UID {uid}…",
+    "description": "Headline while the data of the account that just logged in to the game comes in. A UID is an account's number in the game"
   },
   "status.ready.detail": {
     "message": "Updates live as you play.",
-    "description": "The account's data updates by itself"
+    "description": "Under \"Archive ready\". The account's data stays up to date by itself while the user plays the game"
   },
   "status.ready.title": {
-    "message": "Archive ready"
+    "message": "Archive ready",
+    "description": "Headline once the account's data is in. The archive is that data, ready to export"
   },
   "status.step.capture": {
     "message": "Capture",
-    "description": "First step of getting the data: reading the game's network traffic. Room for about 14 letters"
+    "description": "First of three steps in a row, of getting the account's data: reading the game's network traffic. A noun. Room for about 14 letters"
   },
   "status.step.load": {
     "message": "Load account",
-    "description": "Last step of getting the data: the account's data comes in. Room for about 14 letters"
+    "description": "Last of three steps in a row, of getting the account's data: the data comes in. Room for about 14 letters"
   },
   "status.step.log-in": {
     "message": "Log in",
-    "description": "Second step of getting the data: the user logs in to the game. Room for about 14 letters"
+    "description": "Second of three steps in a row, of getting the account's data: the user logs in to the game. An instruction. Room for about 14 letters"
   },
   "status.tab.archive": {
     "message": "Archive",
-    "description": "Title of the card with the account's data, once it's in"
+    "description": "Title of the card with the account's data, once it's in. A noun: the archive is that data"
   },
   "status.tab.capture": {
     "message": "Capture",
-    "description": "Title of the card about reading the game's network traffic, until the account's data is in"
+    "description": "Title of the card about reading the game's network traffic, until the account's data is in. A noun"
   },
   "status.unsupported.ask-on-discord": {
-    "message": "Ask on Discord"
+    "message": "Ask on Discord",
+    "description": "Button that opens this app's Discord server"
   },
   "status.unsupported.check-for-updates": {
-    "message": "Check for updates"
+    "message": "Check for updates",
+    "description": "Button that checks for a new version of this app, when it can't read the game's current version"
   },
   "status.unsupported.detail": {
-    "message": "Wait for an archiver update."
+    "message": "Wait for an archiver update.",
+    "description": "Under \"This game version isn't supported yet\". The archiver is this app"
   },
   "status.unsupported.title": {
-    "message": "This game version isn't supported yet"
+    "message": "This game version isn't supported yet",
+    "description": "Headline after the game was updated, until this app is updated to read the new version"
   },
   "status.waiting.detail": {
     "message": "Already in? Log out to the title screen and back in.",
-    "description": "For someone who logged in to the game before starting the archiver"
+    "description": "Under \"Log in to the game\", for someone who logged in before starting this app. The title screen is the game's"
   },
   "status.waiting.title": {
-    "message": "Log in to the game"
+    "message": "Log in to the game",
+    "description": "Headline while the app waits for the user to log in to the game. An instruction"
   },
   "tray.hide": {
     "message": "Hide window",
-    "description": "In the tray icon's menu"
+    "description": "In the menu of the app's icon in the system tray. An instruction"
   },
   "tray.quit": {
     "message": "Quit",
-    "description": "In the tray icon's menu, closes the app"
+    "description": "In the menu of the app's icon in the system tray: closes the app"
   },
   "tray.show": {
     "message": "Show window",
-    "description": "In the tray icon's menu"
+    "description": "In the menu of the app's icon in the system tray. An instruction"
   },
   "update.available": {
     "message": "Version {version} is available",
@@ -1366,40 +1509,43 @@
   },
   "update.install": {
     "message": "Update",
-    "description": "Button that updates the app now"
+    "description": "Button that installs a new version of this app now. A verb"
   },
   "update.installing": {
-    "message": "Installing… the app will restart"
+    "message": "Installing… the app will restart",
+    "description": "Status in the card about a new version of this app, while it's installed"
   },
   "update.later": {
     "message": "Later",
     "description": "Button that puts off updating the app"
   },
   "update.no-changes": {
-    "message": "The update reported no changes"
+    "message": "The update reported no changes",
+    "description": "Why updating the app failed: the updater ran, but installed nothing new. Shown in \"Couldn't update: {error}\", so without a period"
   },
   "update.tab": {
     "message": "Update",
-    "description": "Title of the card about a new version of the app"
+    "description": "Title of the card about a new version of this app. A noun"
   },
   "warp-screen.about": {
     "message": "~{warps, number}",
-    "description": "About this many warps, on average"
+    "description": "A number of warps, on average: ~62. Large, over a caption such as \"to a 5-star\""
   },
   "warp-screen.average.featured": {
     "message": "to the featured one",
-    "description": "The featured 5-star, under how many warps it takes on average"
+    "description": "Caption under how many warps the featured 5-star takes on average, such as ~93"
   },
   "warp-screen.average.five-star": {
     "message": "to a 5-star",
-    "description": "Under how many warps one takes on average"
+    "description": "Caption under how many warps any 5-star takes on average, such as ~62"
   },
   "warp-screen.average.most": {
     "message": "at most",
-    "description": "Shown under the maximum number of warps for the 5-star"
+    "description": "Caption under how many warps the featured 5-star takes at most, or any 5-star on a banner without one, such as 180"
   },
   "warp-screen.average.title": {
-    "message": "Average warps needed"
+    "message": "Average warps needed",
+    "description": "Title over how many warps a 5-star takes on average. Shown instead of the account's own odds while it isn't known what the account can afford"
   },
   "warp-screen.close": {
     "message": "Back",
@@ -1407,401 +1553,431 @@
   },
   "warp-screen.copies.average": {
     "message": "{level}: about {warps, plural, one {# warp} other {# warps}} on average",
-    "description": "The level is what having that many copies is called, like E2 or S1"
+    "description": "Tooltip on a level such as E2 or S1, which is what having that many copies of a character or light cone is called. How many warps it takes to get there"
   },
   "warp-screen.copies.have": {
     "message": "You have {level}",
-    "description": "The level is what having that many copies is called, like E2 or S1"
+    "description": "After the title \"Copies\". The level is E0 to E5 or S1 to S4, what having that many copies of the featured character or light cone is called"
   },
   "warp-screen.copies.logged-out": {
-    "message": "Log in to see owned copies"
+    "message": "Log in to see owned copies",
+    "description": "After the title \"Copies\", where how many the account has would be. The login is to the game, and the copies are of the featured character or light cone"
   },
   "warp-screen.copies.maxed": {
     "message": "{level} maxed",
-    "description": "The level is E6 or S5, what having every useful copy is called"
+    "description": "After the title \"Copies\". The level is E6 or S5, the highest one, reached by getting copies of a character or light cone"
   },
   "warp-screen.copies.none": {
     "message": "Not owned yet",
-    "description": "The featured character or light cone"
+    "description": "After the title \"Copies\": the account doesn't have the featured character or light cone"
   },
   "warp-screen.copies.owned": {
     "message": "{level}: owned",
-    "description": "The level is what having that many copies is called, like E2 or S1"
+    "description": "Tooltip on a level such as E2 or S1, which is what having that many copies of a character or light cone is called. The account has it already"
   },
   "warp-screen.copies.title": {
     "message": "Copies",
-    "description": "Over the copies of the featured character or light cone the account has and can get"
+    "description": "Title over how many copies of the featured character or light cone the account has, and its chances of more"
   },
   "warp-screen.ended": {
     "message": "Ended {date}",
-    "description": "When a banner ended, a day like Mar 5"
+    "description": "When a banner stopped being available. The date is a day, like Mar 5"
   },
   "warp-screen.every-standard": {
     "message": "Every standard 5-star",
-    "description": "What the game's permanent warp can give"
+    "description": "What the game's permanent banner can give: any of the 5-stars that are always available. Shown where other banners have the featured 5-star's name"
   },
   "warp-screen.finished": {
     "message": "Finished",
-    "description": "The warp has had all the pulls it allows"
+    "description": "Said of a banner that allows a limited number of warps, once all have been made"
   },
   "warp-screen.finished.of": {
     "message": "of {total, plural, one {# warp} other {# warps}}",
-    "description": "Shown beside the number of warps made, large: 50 of 50 warps"
+    "description": "After the number of warps made, which is large: 50 of 50 warps. A warp is a single draw"
   },
   "warp-screen.four-star": {
     "message": "4-star within {warps, number}",
-    "description": "How many more warps a 4-star takes at most. In a row after the warps to pity"
+    "description": "A 4-star is certain within this many more warps. In a row of facts: 61 to soft pity, 78 to hard pity · 4-star within 5"
   },
   "warp-screen.four-star.featured": {
     "message": "4-star within {warps, number}, next one featured",
-    "description": "How many more warps a 4-star takes at most. The next 4-star is sure to be a featured one. In a row after the warps to pity"
+    "description": "A 4-star is certain within this many more warps, and it's sure to be a featured one. In a row of facts: 61 to soft pity, 78 to hard pity · 4-star within 5, next one featured"
   },
   "warp-screen.four-star.odds": {
     "message": "4-star within {warps, number}, next one a {odds}",
-    "description": "How many more warps a 4-star takes at most, and the odds for it to be a featured one: 50/50, or 75/25 on light cone warps. In a row after the warps to pity"
+    "description": "A 4-star is certain within this many more warps. The odds for it to be a featured one are 50/50, or 75/25 on light cone banners. In a row of facts: 61 to soft pity, 78 to hard pity · 4-star within 5, next one a 50/50"
   },
   "warp-screen.funds.jade": {
     "message": "Stellar Jade",
-    "description": "A currency in the game"
+    "description": "Label before how much the account has. A currency in the game, use the name from the game"
   },
   "warp-screen.funds.open": {
     "message": "Warps",
-    "description": "Button with how many warps the account can make, that shows what they're counted from"
+    "description": "Name of the button with how many warps the account can afford, read out by screen readers. It opens the list of passes and currencies they're counted from"
   },
   "warp-screen.funds.passes": {
     "message": "Passes",
-    "description": "The game's Star Rail Passes"
+    "description": "Label before how many the account has. The game's item Star Rail Pass, shortened. Use the name from the game"
   },
   "warp-screen.funds.shards": {
     "message": "Oneiric Shards",
-    "description": "A currency in the game"
+    "description": "Label before how many the account has. A currency in the game, use the name from the game"
   },
   "warp-screen.funds.special-passes": {
     "message": "Special Passes",
-    "description": "The game's Star Rail Special Passes"
+    "description": "Label before how many the account has. The game's item Star Rail Special Pass, shortened. Use the name from the game"
   },
   "warp-screen.funds.starlight": {
     "message": "Undying Starlight",
-    "description": "A currency in the game"
+    "description": "Label before how much the account has. A currency in the game, use the name from the game"
   },
   "warp-screen.funds.title": {
     "message": "Warps",
-    "description": "Over the passes and currencies the account's warps are counted from"
+    "description": "Title over the passes and currencies the account has, and how many warps they're enough for. Warps are single draws"
   },
   "warp-screen.funds.total": {
     "message": "Total",
-    "description": "Label of the total number of warps from all the passes and currencies above"
+    "description": "Label before how many warps the account can afford, with all the passes and currencies above it"
   },
   "warp-screen.funds.total-warps": {
-    "message": "{count, plural, one {# warp} other {# warps}}"
+    "message": "{count, plural, one {# warp} other {# warps}}",
+    "description": "After the label \"Total\": how many warps the account can afford. A warp is a single draw"
   },
   "warp-screen.funds.unit": {
     "message": "{count, plural, one {warp} other {warps}}",
-    "description": "Shown right after the number of warps the account can make"
+    "description": "After the number of warps the account can afford, which is styled apart from it: 112 warps. A warp is a single draw"
   },
   "warp-screen.hero.featured": {
-    "message": "Featured 5-star"
+    "message": "Featured 5-star",
+    "description": "Under the name of a banner's featured 5-star character or light cone"
   },
   "warp-screen.hero.five-star": {
-    "message": "5-star"
+    "message": "5-star",
+    "description": "Under the name of a 5-star character or light cone, as its rarity"
   },
   "warp-screen.hero.latest": {
     "message": "Latest 5-star · {pity}",
-    "description": "Under the name of the last 5-star pulled. The pity is one of the warp-screen.pity messages"
+    "description": "Under the name of the last 5-star the account got. The pity is how many warps it took and how its odds went: Latest 5-star · pity 71, won the 50/50"
   },
   "warp-screen.hero.not-owned": {
     "message": "Not owned",
-    "description": "Under the name of a character or light cone"
+    "description": "Under the name of a character or light cone the account doesn't have"
   },
   "warp-screen.hero.owned": {
     "message": "Owned · {level}",
-    "description": "Under the name of a character or light cone. The level is how many copies, as E2 or S3"
+    "description": "Under the name of a character or light cone the account has. The level is how many copies, as E2 or S3"
   },
   "warp-screen.in-soft-pity": {
     "message": "In soft pity",
-    "description": "Each warp is now likelier than the last to be a 5-star. In a row with a warp-screen.four-star message"
+    "description": "Each warp is now likelier than the last to be a 5-star. In a row of facts: In soft pity · 4-star within 5"
   },
   "warp-screen.left.days": {
     "message": "{days, number}d {hours, number}h left",
-    "description": "How long a banner still runs, in days and hours. Keep it short"
+    "description": "How long a banner is still available, in days and hours: 30d 22h left. Keep it short"
   },
   "warp-screen.left.hours": {
     "message": "{hours, number}h {minutes, number}m left",
-    "description": "How long a banner still runs, in hours and minutes. Keep it short"
+    "description": "How long a banner is still available, in hours and minutes: 5h 12m left. Keep it short"
   },
   "warp-screen.legend.guaranteed": {
     "message": "guaranteed",
-    "description": "The color of 5-stars that were sure to be the featured one"
+    "description": "Explains a color in a chart of 5-stars: those that were sure to be the featured one"
   },
   "warp-screen.legend.lost": {
     "message": "lost",
-    "description": "The color of 5-stars that lost the 50/50"
+    "description": "Explains a color in a chart of 5-stars: those that lost the 50/50, so weren't the featured one"
   },
   "warp-screen.legend.won": {
     "message": "won",
-    "description": "The color of 5-stars that won the 50/50"
+    "description": "Explains a color in a chart of 5-stars: those that won the 50/50, so were the featured one"
   },
   "warp-screen.live": {
     "message": "LIVE",
-    "description": "A small mark on warps seen as they happened. Keep it short"
+    "description": "A small mark on warps the app saw being made, that aren't in the game's own history yet. As on a live broadcast. Keep it short"
   },
   "warp-screen.meter.hard": {
     "message": "Hard {hard, number}",
-    "description": "Short for hard pity, the warp a 5-star is certain by. Room for about 7 letters and the number"
+    "description": "Mark on a bar of warps since the last 5-star. Short for hard pity, the warp a 5-star is certain by. Room for about 7 letters and the number"
   },
   "warp-screen.meter.soft": {
     "message": "Soft {soft, number}",
-    "description": "Short for soft pity, the warp a 5-star gets likelier from. Room for about 7 letters and the number"
+    "description": "Mark on a bar of warps since the last 5-star. Short for soft pity, the warp a 5-star gets likelier from. Room for about 7 letters and the number"
   },
   "warp-screen.next.guaranteed": {
     "message": "Guaranteed",
-    "description": "The next 5-star is sure to be the featured one"
+    "description": "Mark beside the pity: the next 5-star is sure to be the featured one"
   },
   "warp-screen.next.unknown": {
     "message": "{odds}?",
-    "description": "The odds are 50/50, or 75/25 on light cone warps. It isn't known whether the next 5-star has them or is sure to be the featured one"
+    "description": "Mark beside the pity: 50/50? It isn't known whether the next 5-star has these odds of being the featured one, or is sure to be. The odds are 75/25 on light cone banners"
   },
   "warp-screen.no-banner": {
     "message": "No rate-up banner seen yet",
-    "description": "A rate-up banner is one with a featured 5-star"
+    "description": "Where the current banner's name would be. A rate-up banner is one with a featured 5-star, that's more likely than the others"
   },
   "warp-screen.odds.covered": {
     "message": "at most, covered",
-    "description": "Shown under the maximum number of warps for the 5-star, when the account has enough"
+    "description": "Caption under how many warps the featured 5-star takes at most, or any 5-star on a banner without one. \"Covered\": the account can afford that many"
   },
   "warp-screen.odds.featured": {
     "message": "the featured one",
-    "description": "The featured 5-star, under the chance of getting it with the warps in hand"
+    "description": "Caption under the chance of getting the featured 5-star with the warps the account can afford, such as 73%"
   },
   "warp-screen.odds.five-star": {
     "message": "a 5-star",
-    "description": "Under the chance of getting one with the warps in hand"
+    "description": "Caption under the chance of getting any 5-star with the warps the account can afford, such as 73%"
   },
   "warp-screen.odds.short": {
     "message": "at most, {missing, number} short",
-    "description": "Shown under the maximum number of warps for the 5-star. {missing} is how many more the account needs"
+    "description": "Caption under how many warps the featured 5-star takes at most, or any 5-star on a banner without one. {missing} is how many more warps the account needs for that: at most, 56 short"
   },
   "warp-screen.odds.title": {
     "message": "Your odds",
-    "description": "Over the chances of a 5-star with the warps the account has"
+    "description": "Title over the chances of a 5-star with the warps the account can afford"
   },
   "warp-screen.pity": {
     "message": "pity {pity, number}",
-    "description": "Pity is how many warps a 5-star took"
+    "description": "About a 5-star: how many warps it took"
   },
   "warp-screen.pity.guaranteed": {
     "message": "pity {pity, number}, guaranteed",
-    "description": "Pity is how many warps a 5-star took. This one was sure to be the featured one"
+    "description": "About a 5-star: how many warps it took, and that it was sure to be the featured one, after a lost 50/50"
   },
   "warp-screen.pity.lost": {
     "message": "pity {pity, number}, lost the {odds}",
-    "description": "Pity is how many warps a 5-star took. The odds for it to be the featured one are 50/50, or 75/25 on light cone warps"
+    "description": "About a 5-star: how many warps it took, and that it wasn't the featured one. The odds for that are 50/50, or 75/25 on light cone banners: pity 71, lost the 50/50"
   },
   "warp-screen.pity.of": {
     "message": "of {hard, number} pity",
-    "description": "Shown beside the warps since the last 5-star, large: 71 of 90 pity"
+    "description": "After how many warps were made since the last 5-star, which is large: 71 of 90 pity. A 5-star is certain at the second number"
   },
   "warp-screen.pity.won": {
     "message": "pity {pity, number}, won the {odds}",
-    "description": "Pity is how many warps a 5-star took. The odds for it to be the featured one are 50/50, or 75/25 on light cone warps"
+    "description": "About a 5-star: how many warps it took, and that it was the featured one. The odds for that are 50/50, or 75/25 on light cone banners: pity 71, won the 50/50"
   },
   "warp-screen.reading-banners": {
-    "message": "Reading the banners…"
+    "message": "Reading the banners…",
+    "description": "Shown on the warp screen while the list of the game's current banners loads. A banner is what warps are made on, with a featured character or light cone"
   },
   "warp-screen.reading-warps": {
-    "message": "Reading your warps…"
+    "message": "Reading your warps…",
+    "description": "Shown on the warp screen while the warps saved for the account load. A warp is a single draw"
   },
   "warp-screen.session": {
     "message": "{count, plural, one {# warp} other {# warps}}",
-    "description": "How many warps were made since the app was started. In a row with the 5-stars, which are warp-screen.session.five"
+    "description": "How many warps were made since the app was started. In a row of facts with the 5-stars among them: 12 warps · Lynx: pity 71, won the 50/50"
   },
   "warp-screen.session.five": {
     "message": "{name}: {pity}",
-    "description": "A 5-star pulled since the app was started, in a row with others. The pity is one of the warp-screen.pity messages"
+    "description": "A 5-star from since the app was started. The name is a character's or light cone's, and the pity is how many warps it took and how its odds went: Lynx: pity 71, won the 50/50"
   },
   "warp-screen.session.title": {
     "message": "This session",
-    "description": "Heading before what was pulled since the app was started: how many warps, and the 5-stars"
+    "description": "Heading before what was warped since the app was started: how many warps, and the 5-stars"
   },
   "warp-screen.session.waiting": {
     "message": "{count, number} waiting for the game's history",
-    "description": "How many warps seen live aren't in the game's own history yet"
+    "description": "How many warps the app saw being made aren't in the game's own history yet, which is some time behind"
   },
   "warp-screen.strip.average": {
     "message": "avg {pity, number}",
-    "description": "How many warps a 5-star took on average. Keep it short"
+    "description": "How many warps a 5-star took on average. In a row of facts: 9 5-stars · avg 66 · won 3 of 6 · 602 warps. Keep it short"
   },
   "warp-screen.strip.count": {
-    "message": "{count, plural, one {# 5-star} other {# 5-stars}}"
+    "message": "{count, plural, one {# 5-star} other {# 5-stars}}",
+    "description": "How many 5-stars the account got on this kind of banner. In a row of facts: 9 5-stars · avg 66 · won 3 of 6 · 602 warps. Keep it short"
   },
   "warp-screen.strip.empty": {
     "message": "No 5-stars here yet",
-    "description": "Here is the warp shown"
+    "description": "In place of a chart of 5-stars, when the account has none from this kind of banner"
   },
   "warp-screen.strip.open": {
     "message": "The whole history",
-    "description": "Tooltip of the 5-star history, which opens the page with every warp"
+    "description": "Tooltip of the chart of 5-stars, which opens the page with every warp made on this kind of banner"
   },
   "warp-screen.strip.title": {
-    "message": "5-star history"
+    "message": "5-star history",
+    "description": "Title over a chart of every 5-star the account got on this kind of banner"
   },
   "warp-screen.strip.warps": {
-    "message": "{count, plural, one {# warp} other {# warps}}"
+    "message": "{count, plural, one {# warp} other {# warps}}",
+    "description": "How many warps the account made on this kind of banner. In a row of facts: 9 5-stars · avg 66 · won 3 of 6 · 602 warps. Keep it short"
   },
   "warp-screen.strip.won": {
     "message": "won {won, number} of {played, number}",
-    "description": "How many 50/50s gave the featured 5-star. Keep it short"
+    "description": "How many 50/50s gave the featured 5-star. In a row of facts: 9 5-stars · avg 66 · won 3 of 6 · 602 warps. Keep it short"
   },
   "warp-screen.sync": {
     "message": "Sync",
-    "description": "Button that fetches new warps from the game's history"
+    "description": "Name of the button that fetches new warps from the game's history, read out by screen readers. An instruction"
   },
   "warp-screen.sync.help": {
     "message": "{status}. Press to sync",
-    "description": "The status is one of the warps.status messages"
+    "description": "Tooltip of a button that fetches new warps from the game's history. The status is a phrase such as \"Synced 5 min ago\" or \"4 pulls pending\""
   },
   "warp-screen.ticket.finished": {
     "message": "{warp}, finished",
-    "description": "The warp is one of the pool.*.full messages. Finished: it can't be pulled on anymore"
+    "description": "Name of a ticket in the list of banners, read out by screen readers. {warp} is a kind of banner, such as \"Departure warp\". Finished: it allows a limited number of warps, and all have been made"
   },
   "warp-screen.ticket.pity": {
     "message": "{warp}, pity {pity, number} of {hard, number}",
-    "description": "The warp is one of the pool.*.full messages. Pity is the number of warps since the last 5-star. A 5-star is guaranteed at the second number"
+    "description": "Name of a ticket in the list of banners, read out by screen readers: Character event warp, pity 12 of 90. {warp} is a kind of banner. Pity is how many warps were made since the last 5-star, and a 5-star is certain at the second number"
   },
   "warp-screen.title": {
     "message": "Warp",
-    "description": "The title of the warp screen, as the game calls its own"
+    "description": "Title of the screen about warps, the game's draws for characters and light cones. Use the name of the game's own warp screen"
   },
   "warp-screen.to-banner": {
     "message": "Banner",
-    "description": "Button that turns back to the page with the warp's banner"
+    "description": "Button that turns back from the history to the page about the current banner. A banner is what warps are made on, with a featured character or light cone"
   },
   "warp-screen.to-hard-pity": {
     "message": "{hard, number} to hard pity",
-    "description": "How many more warps until a 5-star is certain. In a row with a warp-screen.four-star message"
+    "description": "How many more warps until a 5-star is certain. In a row of facts: 78 to hard pity · 4-star within 5"
   },
   "warp-screen.to-history": {
     "message": "History",
-    "description": "Button that turns to the page with the warp's history"
+    "description": "Button that turns to the page with every warp made on this kind of banner"
   },
   "warp-screen.to-soft-pity": {
     "message": "{soft, number} to soft pity, {hard, number} to hard pity",
-    "description": "How many more warps until a 5-star gets likelier, and until it's certain. In a row with a warp-screen.four-star message"
+    "description": "How many more warps until a 5-star gets likelier with each one, and until it's certain. In a row of facts: 61 to soft pity, 78 to hard pity · 4-star within 5"
   },
   "warp-screen.unavailable": {
     "message": "The warp database couldn't be opened: {error}",
-    "description": "The error is one of the warps.unavailable messages"
+    "description": "Shown on the warp screen instead of its content. The database is a file where the app keeps the account's warps. The error is \"There's no folder to keep the database in\", or \"Couldn't open\" with a path and an error"
   },
   "warps.api.expired": {
-    "message": "The authkey has expired"
+    "message": "The authkey has expired",
+    "description": "Why fetching warps failed. The authkey is what lets the app read the game's warp history, and works for about 24 hours. Also shown in \"{error}. What synced so far is saved…\", so without a period"
   },
   "warps.api.malformed": {
-    "message": "The server's answer didn't make sense: {message}"
+    "message": "The server's answer didn't make sense: {message}",
+    "description": "Why fetching warps failed: the game's server sent something the app can't read. The message is an error in English. Also shown in \"{error}. What synced so far is saved…\", so without a period"
   },
   "warps.api.network": {
-    "message": "Couldn't reach the server: {message}"
+    "message": "Couldn't reach the server: {message}",
+    "description": "Why fetching warps failed. The server is the game's, and the message is an error in English. Also shown in \"{error}. What synced so far is saved…\", so without a period"
   },
   "warps.api.other": {
-    "message": "The server said {message} ({code})"
+    "message": "The server said {message} ({code})",
+    "description": "Why fetching warps failed. The message is text from the game's server, and the code is its error number: The server said system busy (-1). Also shown in \"{error}. What synced so far is saved…\", so without a period"
   },
   "warps.api.rejected": {
-    "message": "The authkey was refused ({message})"
+    "message": "The authkey was refused ({message})",
+    "description": "Why fetching warps failed. The authkey is what lets the app read the game's warp history. The message is text from the game's server. Also shown in \"{error}. What synced so far is saved…\", so without a period"
   },
   "warps.api.throttled": {
-    "message": "The server asks to slow down"
+    "message": "The server asks to slow down",
+    "description": "Why fetching warps failed: the game's server says the app sent too many requests. Also shown in \"{error}. What synced so far is saved…\", so without a period"
   },
   "warps.guaranteed": {
     "message": "guaranteed",
-    "description": "The next 5-star is sure to be the featured one"
+    "description": "Beside how many warps were made since the last 5-star: the next 5-star is sure to be the featured one"
   },
   "warps.open": {
-    "message": "Open the warp screen"
+    "message": "Open the warp screen",
+    "description": "Name of the card with the account's warps, which opens the screen about them when pressed. Read out by screen readers"
   },
   "warps.pity4": {
     "message": "4★ {pity, number}",
-    "description": "Warps since the last 4-star. Keep it short"
+    "description": "How many warps were made since the last 4-star. In a narrow column, keep it short"
   },
   "warps.pity4.unknown": {
     "message": "4★ –",
-    "description": "Warps since the last 4-star, when none are known. Keep it short"
+    "description": "How many warps were made since the last 4-star, when that isn't known. In a narrow column, keep it short"
   },
   "warps.progress.checking-key": {
-    "message": "Checking the authkey…"
+    "message": "Checking the authkey…",
+    "description": "Status while the app tries out a new authkey, which lets it read the game's warp history"
   },
   "warps.progress.checking-link": {
-    "message": "Checking the link…"
+    "message": "Checking the link…",
+    "description": "Status after the user pasted a link to the game's warp history"
   },
   "warps.progress.finding-key": {
-    "message": "Looking in the game's cache…"
+    "message": "Looking in the game's cache…",
+    "description": "Status while the app looks for an authkey, which lets it read the warp history. The cache is files the game keeps"
   },
   "warps.progress.reading-backup": {
-    "message": "Reading the backup…"
+    "message": "Reading the backup…",
+    "description": "Status while a file with warps from the website Star Rail Station is read"
   },
   "warps.progress.syncing": {
-    "message": "Syncing…"
+    "message": "Syncing…",
+    "description": "Status while the account's warps are fetched from the game's servers"
   },
   "warps.progress.syncing-pool": {
     "message": "Syncing: {warp}… {pulls, number}",
-    "description": "The warp is one of the pool.*.full messages, pulls is how many were fetched so far"
+    "description": "Status while the account's warps are fetched from the game's servers. {warp} is a kind of banner, and the number is how many pulls were fetched so far: Syncing: Character event warp… 1,234"
   },
   "warps.status.kept": {
     "message": "{total, plural, one {# pull} other {# pulls}} · open Warp → View Details to sync",
-    "description": "Warp and View Details are buttons in the game, use the names from the game"
+    "description": "Status of the account's warps: how many pulls are saved, and how to fetch more. Warp and View Details are buttons in the game, use the names from the game. Also shown in \"{status}. Press to sync\", so without a period"
   },
   "warps.status.kept.short": {
-    "message": "{total, plural, one {# pull} other {# pulls}}"
+    "message": "{total, plural, one {# pull} other {# pulls}}",
+    "description": "Status of the account's warps, in the warp screen's header: how many pulls are saved. Room for about 25 letters"
   },
   "warps.status.logged-out": {
-    "message": "Log in, or add your UID on the warp screen"
+    "message": "Log in, or add your UID on the warp screen",
+    "description": "Status of the account's warps, when the app doesn't know whose to show. The login is to the game. A UID is an account's number in the game. Also shown in \"{status}. Press to sync\", so without a period"
   },
   "warps.status.logged-out.short": {
-    "message": "Not logged in"
+    "message": "Not logged in",
+    "description": "Short for \"Log in, or add your UID on the warp screen\", in the warp screen's header. The login is to the game. Room for about 25 letters"
   },
   "warps.status.pending": {
-    "message": "{count, plural, one {# pull} other {# pulls}} pending"
+    "message": "{count, plural, one {# pull} other {# pulls}} pending",
+    "description": "Status of the account's warps: how many pulls the app saw being made aren't in the game's own history yet. Also shown in \"{status}. Press to sync\", so without a period"
   },
   "warps.status.pending-key": {
     "message": "{count, plural, one {# pull} other {# pulls}} pending · open Warp → View Details to sync",
-    "description": "Warp and View Details are buttons in the game, use the names from the game"
+    "description": "Status of the account's warps: how many pulls the app saw being made aren't in the game's own history yet, and what to do in the game. Warp and View Details are buttons there, use the names from the game. Also shown in \"{status}. Press to sync\", so without a period"
   },
   "warps.status.pending-next": {
     "message": "{count, plural, one {# pull} other {# pulls}} pending · next check {time}",
-    "description": "The time is a time of day, such as 14:05"
+    "description": "Status of the account's warps: how many pulls the app saw being made aren't in the game's own history yet. The time is when it looks again, such as 14:05. Also shown in \"{status}. Press to sync\", so without a period"
   },
   "warps.status.pending.short": {
     "message": "{count, number} waiting",
-    "description": "How many pulls aren't in the game's history yet"
+    "description": "Short for \"4 pulls pending\", in the warp screen's header: how many pulls the app saw being made aren't in the game's own history yet. Room for about 25 letters"
   },
   "warps.status.reading": {
-    "message": "Reading your warps…"
+    "message": "Reading your warps…",
+    "description": "Status while the warps saved for the account load. Room for about 25 letters"
   },
   "warps.status.synced": {
     "message": "Synced {ago}",
-    "description": "ago is one of the ago.* messages"
+    "description": "Status of the account's warps: when they were last fetched from the game's history. {ago} is one of \"just now\", \"5 min ago\", \"2 h ago\" and \"3 days ago\". Room for about 25 letters"
   },
   "warps.status.synced-on": {
     "message": "Synced {date}",
-    "description": "The date is written as 2026-03-05"
+    "description": "Status of the account's warps: when they were last fetched from the game's history, if that's long ago. The date is written as 2026-03-05. Room for about 25 letters"
   },
   "warps.status.syncing.short": {
     "message": "Syncing… {pulls, number}",
-    "description": "How many pulls were fetched so far. Room for about 25 letters"
+    "description": "Status while warps are fetched from the game's servers, with how many pulls were so far. Room for about 25 letters"
   },
   "warps.status.tracking": {
-    "message": "Tracking new warps"
+    "message": "Tracking new warps",
+    "description": "Status of the account's warps, when none are saved yet: the app saves new ones as they're made. Room for about 25 letters"
   },
   "warps.status.unavailable": {
     "message": "Can't save warps: {error}",
-    "description": "The error is one of the warps.unavailable messages"
+    "description": "Status of the account's warps. The error is \"There's no folder to keep the database in\", or \"Couldn't open\" with a path and an error"
   },
   "warps.tab": {
-    "message": "Warps"
+    "message": "Warps",
+    "description": "Title of the card in the main window about the account's warps, the game's draws for characters and light cones"
   },
   "warps.unavailable.cant-open": {
-    "message": "Couldn't open {path}: {error}"
+    "message": "Couldn't open {path}: {error}",
+    "description": "Why the account's warps can't be saved. The path is the file they are kept in, and the error is in English. Shown in \"Can't save warps: {error}\", so without a period"
   },
   "warps.unavailable.no-folder": {
-    "message": "There's no folder to keep the database in"
+    "message": "There's no folder to keep the database in",
+    "description": "Why the account's warps can't be saved. The database is the file they are kept in. Shown in \"Can't save warps: {error}\", so without a period"
   },
   "window.close": {
     "message": "Close",

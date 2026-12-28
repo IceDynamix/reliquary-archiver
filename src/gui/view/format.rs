@@ -5,8 +5,18 @@ use crate::i18n::{Intl, format_message};
 /// A chance as a whole percent, never rounded to a certainty it isn't
 pub fn percent(intl: &Intl, p: f64) -> String {
     match p {
-        p if p > 0.995 && p < 0.9995 => format_message!(intl, id: "percent.almost-all", default_message: ">99%"),
-        p if p > 0.0 && p < 0.005 => format_message!(intl, id: "percent.almost-none", default_message: "<1%"),
+        p if p > 0.995 && p < 0.9995 => format_message!(
+            intl,
+            id: "percent.almost-all",
+            default_message: ">99%",
+            description: "A chance that's nearly certain, but would be rounded to 100%",
+        ),
+        p if p > 0.0 && p < 0.005 => format_message!(
+            intl,
+            id: "percent.almost-none",
+            default_message: "<1%",
+            description: "A chance that's nearly zero, but would be rounded to 0%",
+        ),
         p => format_message!(
             intl,
             id: "percent",

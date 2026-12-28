@@ -108,6 +108,7 @@ impl PortError {
                 intl,
                 id: "port.not-a-port",
                 default_message: "\"{text}\" isn't a port, use a number from 0 to 65535",
+                description: "Error under the field for the network port of live sync. The text is what the user typed",
                 values: { text: text.as_str() },
             ),
         }
@@ -121,7 +122,7 @@ pub fn server_error(intl: &Intl, error: &ServerError) -> String {
             intl,
             id: "port.in-use",
             default_message: "Port {port} is in use. Close other copies or choose another port.",
-            description: "Copies are other running copies of this app",
+            description: "Error about the network port of live sync, a number. \"Copies\" are other running copies of this app. Also shown in \"Couldn't start: {error}\"",
             values: { port: u64::from(*port) },
         ),
         ServerError::Other(error) => error.clone(),
@@ -397,7 +398,12 @@ impl Default for Warps {
 
 /// The name of the CSV filter in file dialogs
 fn csv_files(intl: &Intl) -> String {
-    format_message!(intl, id: "dialog.files.csv", default_message: "CSV files")
+    format_message!(
+        intl,
+        id: "dialog.files.csv",
+        default_message: "CSV files",
+        description: "A file type, in the list of file types of the system's dialogs for opening and saving a file",
+    )
 }
 
 /// A correction to the pity being made in its sheet
@@ -484,12 +490,14 @@ impl CorrectionError {
                 intl,
                 id: "correction.not-a-number",
                 default_message: "{text} isn't a number",
+                description: "Error in the dialog that edits a pity. The text is what the user typed in the field for it",
                 values: { text: text.as_str() },
             ),
             Self::OutOfRange { most } => format_message!(
                 intl,
                 id: "correction.out-of-range",
                 default_message: "A pity is from 1 to {most, number}",
+                description: "Error in the dialog that edits a pity, the number of warps a 5-star or 4-star took. The number is the highest pity possible, such as 90",
                 values: { most: u64::from(*most) },
             ),
         }
@@ -595,9 +603,12 @@ pub enum UpdateError {
 impl UpdateError {
     pub fn message(&self, intl: &Intl) -> String {
         match self {
-            UpdateError::NoChanges => {
-                format_message!(intl, id: "update.no-changes", default_message: "The update reported no changes")
-            }
+            UpdateError::NoChanges => format_message!(
+                intl,
+                id: "update.no-changes",
+                default_message: "The update reported no changes",
+                description: "Why updating the app failed: the updater ran, but installed nothing new. Shown in \"Couldn't update: {error}\", so without a period",
+            ),
             UpdateError::Other(error) => error.clone(),
         }
     }
@@ -625,24 +636,28 @@ impl RegistryError {
                 intl,
                 id: "settings.run-on-start.error.open",
                 default_message: "Couldn't open the startup programs list: {error}",
+                description: "Why \"Start with Windows\" couldn't be turned on or off. The list is the one Windows keeps of programs to start. The error is from Windows. Shown in \"Couldn't update: {error}\", so without a period",
                 values: { error: error.as_str() },
             ),
             Self::ExePath(error) => format_message!(
                 intl,
                 id: "settings.run-on-start.error.exe-path",
                 default_message: "Couldn't find where the app is: {error}",
+                description: "Why \"Start with Windows\" couldn't be turned on: the app's own file wasn't found. The error is from Windows. Shown in \"Couldn't update: {error}\", so without a period",
                 values: { error: error.as_str() },
             ),
             Self::Add(error) => format_message!(
                 intl,
                 id: "settings.run-on-start.error.add",
                 default_message: "Couldn't add the app to the startup programs: {error}",
+                description: "Why \"Start with Windows\" couldn't be turned on. The error is from Windows. Shown in \"Couldn't update: {error}\", so without a period",
                 values: { error: error.as_str() },
             ),
             Self::Remove(error) => format_message!(
                 intl,
                 id: "settings.run-on-start.error.remove",
                 default_message: "Couldn't remove the app from the startup programs: {error}",
+                description: "Why \"Start with Windows\" couldn't be turned off. The error is from Windows. Shown in \"Couldn't update: {error}\", so without a period",
                 values: { error: error.as_str() },
             ),
         }
@@ -1335,8 +1350,18 @@ impl Ui {
 
     /// Asks for a Star Rail Station backup, then imports it into the account typed in to import into
     pub fn import_srs(&mut self, tx: &mut Tx) {
-        let title = format_message!(&self.intl, id: "dialog.import-srs", default_message: "Import a Star Rail Station backup");
-        let files = format_message!(&self.intl, id: "dialog.files.srs", default_message: "Star Rail Station backups");
+        let title = format_message!(
+            &self.intl,
+            id: "dialog.import-srs",
+            default_message: "Import a Star Rail Station backup",
+            description: "Title of the system's dialog for opening a file. Star Rail Station is a website that keeps warp histories, and the backup is a file saved from it",
+        );
+        let files = format_message!(
+            &self.intl,
+            id: "dialog.files.srs",
+            default_message: "Star Rail Station backups",
+            description: "A file type, in the list of file types of the system's dialog for opening a file. Star Rail Station is a website that keeps warp histories",
+        );
         let options = |_| {
             FileDialogOptions {
                 title,
@@ -1352,7 +1377,12 @@ impl Ui {
 
     /// Asks where to save the warp history of the account the tracker shows, as CSV, then writes it
     pub fn export_warps_csv(&mut self, tx: &mut Tx) {
-        let title = format_message!(&self.intl, id: "dialog.export-warps", default_message: "Export the warp history");
+        let title = format_message!(
+            &self.intl,
+            id: "dialog.export-warps",
+            default_message: "Export the warp history",
+            description: "Title of the system's dialog for saving a CSV file with every warp the account made",
+        );
         let files = csv_files(&self.intl);
         let options = |uid| {
             FileDialogOptions {
@@ -1374,7 +1404,12 @@ impl Ui {
     /// Asks for a CSV of warps, as the export writes them, then imports it into the account typed
     /// in to import into
     pub fn import_warps_csv(&mut self, tx: &mut Tx) {
-        let title = format_message!(&self.intl, id: "dialog.import-warps", default_message: "Import a warp history");
+        let title = format_message!(
+            &self.intl,
+            id: "dialog.import-warps",
+            default_message: "Import a warp history",
+            description: "Title of the system's dialog for opening a CSV file with a list of warps",
+        );
         let files = csv_files(&self.intl);
         let options = |_| {
             FileDialogOptions {
@@ -1574,11 +1609,17 @@ impl Ui {
     pub fn capture_file_read(&mut self, export: Option<Box<Export>>, tx: &mut Tx) {
         self.reading_file = false;
         let Some(export) = export else {
-            let title = format_message!(&self.intl, id: "file.no-account.title", default_message: "No account found in that file");
+            let title = format_message!(
+                &self.intl,
+                id: "file.no-account.title",
+                default_message: "No account found in that file",
+                description: "Title of a notification, after the user opened a capture file, a recording of network traffic. The account is a game account",
+            );
             let detail = format_message!(
                 &self.intl,
                 id: "file.no-account.detail",
                 default_message: "No complete login found. Start capturing before logging in.",
+                description: "Under \"No account found in that file\" in a notification. The file is a recording of network traffic, and has to include the whole login to the game. \"Capturing\" is recording the traffic",
             );
             self.notify_error(title, detail, tx);
             return;
@@ -1594,7 +1635,12 @@ impl Ui {
 
     pub fn save_logs(&mut self, tx: &mut Tx) {
         let options = FileDialogOptions {
-            title: format_message!(&self.intl, id: "dialog.save-logs", default_message: "Save logs"),
+            title: format_message!(
+                &self.intl,
+                id: "dialog.save-logs",
+                default_message: "Save logs",
+                description: "Title of the system's dialog for saving a file. \"Save\" is an instruction",
+            ),
             file_name: Some("reliquary-archiver-log.txt".into()),
             ..Default::default()
         };
@@ -1612,7 +1658,12 @@ impl Ui {
         match result {
             Ok(path) => path,
             Err(e) => {
-                let title = format_message!(&self.intl, id: "dialog.failed.title", default_message: "Couldn't show the file dialog");
+                let title = format_message!(
+                    &self.intl,
+                    id: "dialog.failed.title",
+                    default_message: "Couldn't show the file dialog",
+                    description: "Title of a notification. The system's dialog for opening or saving a file didn't appear, and the error from the system is under this",
+                );
                 self.notify_error(title, e.to_string(), tx);
                 None
             }
@@ -1636,11 +1687,21 @@ impl Ui {
 
     pub fn choose_background(&mut self, tx: &mut Tx) {
         let options = FileDialogOptions {
-            title: format_message!(&self.intl, id: "dialog.background", default_message: "Choose a background image"),
+            title: format_message!(
+                &self.intl,
+                id: "dialog.background",
+                default_message: "Choose a background image",
+                description: "Title of the system's dialog for opening a file. The image is shown behind the window's content",
+            ),
             ..Default::default()
         }
         .filter(
-            format_message!(&self.intl, id: "dialog.files.images", default_message: "Images"),
+            format_message!(
+                &self.intl,
+                id: "dialog.files.images",
+                default_message: "Images",
+                description: "A file type, in the list of file types of the system's dialog for opening a file",
+            ),
             &BACKGROUND_EXTENSIONS,
         );
         tx.open_file(options, |s: &mut Ui, result, tx| {

@@ -23,19 +23,19 @@ pub fn dialog(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
             intl,
             id: "logs.level.info",
             default_message: "Info",
-            description: "The least detailed of three log levels. Log lines show it as INFO",
+            description: "The least detailed of three levels in the choice \"Detail\". Log lines show it as INFO",
         ),
         format_message!(
             intl,
             id: "logs.level.debug",
             default_message: "Debug",
-            description: "The middle one of three log levels. Log lines show it as DEBUG",
+            description: "The middle one of three levels in the choice \"Detail\". Log lines show it as DEBUG",
         ),
         format_message!(
             intl,
             id: "logs.level.trace",
             default_message: "Trace",
-            description: "The most detailed of three log levels. Log lines show it as TRACE",
+            description: "The most detailed of three levels in the choice \"Detail\". Log lines show it as TRACE",
         ),
     ];
     let level = LEVELS.iter().position(|level| *level == s.log_level);
@@ -43,7 +43,7 @@ pub fn dialog(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
         intl,
         id: "logs.detail",
         default_message: "Detail",
-        description: "Label of the choice of how much detail to log",
+        description: "Label of the choice of how much the app writes to its log: Info, Debug or Trace. A noun",
     );
     let copy = format_message!(
         intl,

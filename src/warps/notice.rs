@@ -105,13 +105,17 @@ pub enum Unavailable {
 impl Unavailable {
     pub fn message(&self, intl: &Intl) -> String {
         match self {
-            Unavailable::NoFolder => {
-                format_message!(intl, id: "warps.unavailable.no-folder", default_message: "There's no folder to keep the database in")
-            }
+            Unavailable::NoFolder => format_message!(
+                intl,
+                id: "warps.unavailable.no-folder",
+                default_message: "There's no folder to keep the database in",
+                description: "Why the account's warps can't be saved. The database is the file they are kept in. Shown in \"Can't save warps: {error}\", so without a period",
+            ),
             Unavailable::CantOpen { path, error } => format_message!(
                 intl,
                 id: "warps.unavailable.cant-open",
                 default_message: "Couldn't open {path}: {error}",
+                description: "Why the account's warps can't be saved. The path is the file they are kept in, and the error is in English. Shown in \"Can't save warps: {error}\", so without a period",
                 values: { path: path.display().to_string(), error: error.as_str() },
             ),
         }
@@ -138,22 +142,43 @@ pub enum Progress {
 impl Progress {
     pub fn message(self, intl: &Intl) -> String {
         match self {
-            Progress::Syncing => format_message!(intl, id: "warps.progress.syncing", default_message: "Syncing…"),
+            Progress::Syncing => format_message!(
+                intl,
+                id: "warps.progress.syncing",
+                default_message: "Syncing…",
+                description: "Status while the account's warps are fetched from the game's servers",
+            ),
             Progress::SyncingPool { pool, pulls } => format_message!(
                 intl,
                 id: "warps.progress.syncing-pool",
                 default_message: "Syncing: {warp}… {pulls, number}",
-                description: "The warp is one of the pool.*.full messages, pulls is how many were fetched so far",
+                description: "Status while the account's warps are fetched from the game's servers. {warp} is a kind of banner, and the number is how many pulls were fetched so far: Syncing: Character event warp… 1,234",
                 values: { warp: pool.full_name(intl), pulls: pulls as u64 },
             ),
-            Progress::FindingKey => {
-                format_message!(intl, id: "warps.progress.finding-key", default_message: "Looking in the game's cache…")
-            }
-            Progress::CheckingLink => format_message!(intl, id: "warps.progress.checking-link", default_message: "Checking the link…"),
-            Progress::CheckingKey => format_message!(intl, id: "warps.progress.checking-key", default_message: "Checking the authkey…"),
-            Progress::ReadingBackup => {
-                format_message!(intl, id: "warps.progress.reading-backup", default_message: "Reading the backup…")
-            }
+            Progress::FindingKey => format_message!(
+                intl,
+                id: "warps.progress.finding-key",
+                default_message: "Looking in the game's cache…",
+                description: "Status while the app looks for an authkey, which lets it read the warp history. The cache is files the game keeps",
+            ),
+            Progress::CheckingLink => format_message!(
+                intl,
+                id: "warps.progress.checking-link",
+                default_message: "Checking the link…",
+                description: "Status after the user pasted a link to the game's warp history",
+            ),
+            Progress::CheckingKey => format_message!(
+                intl,
+                id: "warps.progress.checking-key",
+                default_message: "Checking the authkey…",
+                description: "Status while the app tries out a new authkey, which lets it read the game's warp history",
+            ),
+            Progress::ReadingBackup => format_message!(
+                intl,
+                id: "warps.progress.reading-backup",
+                default_message: "Reading the backup…",
+                description: "Status while a file with warps from the website Star Rail Station is read",
+            ),
         }
     }
 }
@@ -168,37 +193,37 @@ impl Pool {
                 intl,
                 id: "pool.character",
                 default_message: "Character",
-                description: "Short for pool.character.full, on a narrow ticket. Keep it short, about 12 letters",
+                description: "A kind of banner in the game, short for \"Character event warp\". On a narrow ticket. Keep it short, about 12 letters",
             ),
             Pool::LightCone => format_message!(
                 intl,
                 id: "pool.light-cone",
                 default_message: "Light cone",
-                description: "Short for pool.light-cone.full, on a narrow ticket. Keep it short, about 12 letters",
+                description: "A kind of banner in the game, short for \"Light cone event warp\". On a narrow ticket. Keep it short, about 12 letters",
             ),
             Pool::Standard => format_message!(
                 intl,
                 id: "pool.standard",
                 default_message: "Standard",
-                description: "Short for pool.standard.full, the game's permanent warp, on a narrow ticket. Keep it short, about 12 letters",
+                description: "The game's permanent banner, short for \"Stellar warp\". On a narrow ticket. Keep it short, about 12 letters",
             ),
             Pool::CollabCharacter => format_message!(
                 intl,
                 id: "pool.collab-character",
                 default_message: "Collab",
-                description: "Short for pool.collab-character.full, a collaboration with another game or show, on a narrow ticket. Keep it short, about 12 letters",
+                description: "A kind of banner in the game, short for \"Collab warp\", with characters from a collaboration with another game or show. On a narrow ticket. Keep it short, about 12 letters",
             ),
             Pool::CollabLightCone => format_message!(
                 intl,
                 id: "pool.collab-light-cone",
                 default_message: "Collab cone",
-                description: "Short for pool.collab-light-cone.full, on a narrow ticket. Keep it short, about 12 letters",
+                description: "A kind of banner in the game, short for \"Collab light cone warp\", with light cones from a collaboration with another game or show. On a narrow ticket. Keep it short, about 12 letters",
             ),
             Pool::Departure => format_message!(
                 intl,
                 id: "pool.departure",
                 default_message: "Departure",
-                description: "Short for pool.departure.full, the game's warp for new players, on a narrow ticket. Keep it short, about 12 letters",
+                description: "The game's banner for new players, short for \"Departure warp\". On a narrow ticket. Keep it short, about 12 letters",
             ),
         }
     }
@@ -211,37 +236,37 @@ impl Pool {
                 intl,
                 id: "pool.character.full",
                 default_message: "Character event warp",
-                description: "The name of a kind of warp in the game",
+                description: "A kind of banner in the game, with a featured character. Use the name from the game",
             ),
             Pool::LightCone => format_message!(
                 intl,
                 id: "pool.light-cone.full",
                 default_message: "Light cone event warp",
-                description: "The name of a kind of warp in the game",
+                description: "A kind of banner in the game, with a featured light cone. Use the name from the game",
             ),
             Pool::Standard => format_message!(
                 intl,
                 id: "pool.standard.full",
                 default_message: "Stellar warp",
-                description: "The name of the game's permanent warp",
+                description: "The game's permanent banner. Use the name from the game",
             ),
             Pool::CollabCharacter => format_message!(
                 intl,
                 id: "pool.collab-character.full",
                 default_message: "Collab warp",
-                description: "The warp for characters from a collaboration with another game or show",
+                description: "A kind of banner in the game, with characters from a collaboration with another game or show. Use the name from the game",
             ),
             Pool::CollabLightCone => format_message!(
                 intl,
                 id: "pool.collab-light-cone.full",
                 default_message: "Collab light cone warp",
-                description: "The warp for light cones from a collaboration with another game or show",
+                description: "A kind of banner in the game, with light cones from a collaboration with another game or show. Use the name from the game",
             ),
             Pool::Departure => format_message!(
                 intl,
                 id: "pool.departure.full",
                 default_message: "Departure warp",
-                description: "The name of the game's warp for new players",
+                description: "The game's banner for new players. Use the name from the game",
             ),
         }
     }
@@ -295,61 +320,156 @@ impl Notice {
 impl Notice {
     pub fn title(&self, intl: &Intl) -> String {
         match self {
-            Notice::NoCachedKey(_) => format_message!(intl, id: "notice.no-cached-key.title", default_message: "No authkey found"),
-            Notice::NotAHistoryLink => {
-                format_message!(intl, id: "notice.not-a-history-link.title", default_message: "That isn't a warp history link")
-            }
-            Notice::NoWarps => format_message!(intl, id: "notice.no-warps.title", default_message: "No warps on this account"),
-            Notice::KeyExpired => format_message!(intl, id: "notice.key-expired.title", default_message: "The authkey has expired"),
-            Notice::KeyFailed(_) => format_message!(intl, id: "notice.key-failed.title", default_message: "The authkey didn't work"),
-            Notice::KeySaveFailed(_) => {
-                format_message!(intl, id: "notice.key-save-failed.title", default_message: "Couldn't save the authkey")
-            }
-            Notice::NoKeyToSync => format_message!(intl, id: "notice.no-key-to-sync.title", default_message: "No authkey to sync with"),
-            Notice::KeyOfAnotherAccount { .. } => {
-                format_message!(intl, id: "notice.key-of-another-account.title", default_message: "That authkey belongs to another account")
-            }
-            Notice::KeyRefused(_) => format_message!(intl, id: "notice.key-refused.title", default_message: "The authkey was refused"),
-            Notice::SyncFailed { .. } => format_message!(intl, id: "notice.sync-failed.title", default_message: "Couldn't sync warps"),
-            Notice::Synced { .. } => format_message!(intl, id: "notice.synced.title", default_message: "Warps synced"),
-            Notice::KeepFailed(_) => {
-                format_message!(intl, id: "notice.keep-failed.title", default_message: "Couldn't save the synced warps")
-            }
-            Notice::BackupEmpty => format_message!(intl, id: "notice.backup-empty.title", default_message: "The backup has no warps in it"),
-            Notice::Unreadable { .. } | Notice::NotABackup | Notice::NotAHistory(_) => {
-                format_message!(intl, id: "notice.unreadable.title", default_message: "Couldn't import that file")
-            }
-            Notice::ProfileOfAnotherAccount { .. } => {
-                format_message!(intl, id: "notice.profile-of-another-account.title", default_message: "That profile is another account's")
-            }
-            Notice::SrsImported { .. } => {
-                format_message!(intl, id: "notice.srs-imported.title", default_message: "Imported from Star Rail Station")
-            }
-            Notice::SrsImportFailed(_) => {
-                format_message!(intl, id: "notice.srs-import-failed.title", default_message: "Couldn't import the backup")
-            }
-            Notice::ExportUnreadable(_) => {
-                format_message!(intl, id: "notice.export-unreadable.title", default_message: "Couldn't read the warps to export")
-            }
-            Notice::Exported { .. } => format_message!(intl, id: "notice.exported.title", default_message: "Exported the warp history"),
-            Notice::ExportFailed { .. } => {
-                format_message!(intl, id: "notice.export-failed.title", default_message: "Couldn't write the CSV")
-            }
-            Notice::NoPullsWithIds => {
-                format_message!(intl, id: "notice.no-pulls-with-ids.title", default_message: "The file has no warps with ids in it")
-            }
-            Notice::PullsOfAnotherAccount { .. } => {
-                format_message!(intl, id: "notice.pulls-of-another-account.title", default_message: "Those are another account's warps")
-            }
-            Notice::CsvImported { .. } => {
-                format_message!(intl, id: "notice.csv-imported.title", default_message: "Imported the warp history")
-            }
-            Notice::CsvImportFailed(_) => {
-                format_message!(intl, id: "notice.csv-import-failed.title", default_message: "Couldn't import the CSV")
-            }
-            Notice::CorrectionFailed(_) => {
-                format_message!(intl, id: "notice.correction-failed.title", default_message: "Couldn't save the change")
-            }
+            Notice::NoCachedKey(_) => format_message!(
+                intl,
+                id: "notice.no-cached-key.title",
+                default_message: "No authkey found",
+                description: "Title of a notification. The authkey is what lets the app read the game's warp history, and the app looked for it in the files the game keeps",
+            ),
+            Notice::NotAHistoryLink => format_message!(
+                intl,
+                id: "notice.not-a-history-link.title",
+                default_message: "That isn't a warp history link",
+                description: "Title of a notification, after the user pasted a link that isn't one to the game's warp history",
+            ),
+            Notice::NoWarps => format_message!(
+                intl,
+                id: "notice.no-warps.title",
+                default_message: "No warps on this account",
+                description: "Title of a notification: the game's history has no warps for the account",
+            ),
+            Notice::KeyExpired => format_message!(
+                intl,
+                id: "notice.key-expired.title",
+                default_message: "The authkey has expired",
+                description: "Title of a notification. The authkey is what lets the app read the game's warp history, and works for about 24 hours",
+            ),
+            Notice::KeyFailed(_) => format_message!(
+                intl,
+                id: "notice.key-failed.title",
+                default_message: "The authkey didn't work",
+                description: "Title of a notification, after the app tried out a new authkey, which lets it read the game's warp history. The reason is under it",
+            ),
+            Notice::KeySaveFailed(_) => format_message!(
+                intl,
+                id: "notice.key-save-failed.title",
+                default_message: "Couldn't save the authkey",
+                description: "Title of a notification. The authkey is what lets the app read the game's warp history. The error from the system is under it",
+            ),
+            Notice::NoKeyToSync => format_message!(
+                intl,
+                id: "notice.no-key-to-sync.title",
+                default_message: "No authkey to sync with",
+                description: "Title of a notification, after the user asked to fetch new warps. The authkey is what lets the app read the game's warp history",
+            ),
+            Notice::KeyOfAnotherAccount { .. } => format_message!(
+                intl,
+                id: "notice.key-of-another-account.title",
+                default_message: "That authkey belongs to another account",
+                description: "Title of a notification. The authkey is what lets the app read the warp history of one game account",
+            ),
+            Notice::KeyRefused(_) => format_message!(
+                intl,
+                id: "notice.key-refused.title",
+                default_message: "The authkey was refused",
+                description: "Title of a notification: the game's server no longer accepts the authkey, which lets the app read the warp history. The reason is under it",
+            ),
+            Notice::SyncFailed { .. } => format_message!(
+                intl,
+                id: "notice.sync-failed.title",
+                default_message: "Couldn't sync warps",
+                description: "Title of a notification: the account's warps couldn't be fetched from the game's servers. The reason is under it",
+            ),
+            Notice::Synced { .. } => format_message!(
+                intl,
+                id: "notice.synced.title",
+                default_message: "Warps synced",
+                description: "Title of a notification: the account's warps were fetched from the game's servers. How many is under it",
+            ),
+            Notice::KeepFailed(_) => format_message!(
+                intl,
+                id: "notice.keep-failed.title",
+                default_message: "Couldn't save the synced warps",
+                description: "Title of a notification: warps were fetched from the game's servers, but couldn't be written to disk. The error is under it",
+            ),
+            Notice::BackupEmpty => format_message!(
+                intl,
+                id: "notice.backup-empty.title",
+                default_message: "The backup has no warps in it",
+                description: "Title of a notification, after the user picked a backup from the website Star Rail Station to import",
+            ),
+            Notice::Unreadable { .. } | Notice::NotABackup | Notice::NotAHistory(_) => format_message!(
+                intl,
+                id: "notice.unreadable.title",
+                default_message: "Couldn't import that file",
+                description: "Title of a notification, after the user picked a file with warps to import. The reason is under it",
+            ),
+            Notice::ProfileOfAnotherAccount { .. } => format_message!(
+                intl,
+                id: "notice.profile-of-another-account.title",
+                default_message: "That profile is another account's",
+                description: "Title of a notification, after the user picked a profile in a backup from the website Star Rail Station. The account is a game account",
+            ),
+            Notice::SrsImported { .. } => format_message!(
+                intl,
+                id: "notice.srs-imported.title",
+                default_message: "Imported from Star Rail Station",
+                description: "Title of a notification: the warps in a backup from the website Star Rail Station were imported. How many is under it",
+            ),
+            Notice::SrsImportFailed(_) => format_message!(
+                intl,
+                id: "notice.srs-import-failed.title",
+                default_message: "Couldn't import the backup",
+                description: "Title of a notification: the warps in a backup from the website Star Rail Station couldn't be saved. The error is under it",
+            ),
+            Notice::ExportUnreadable(_) => format_message!(
+                intl,
+                id: "notice.export-unreadable.title",
+                default_message: "Couldn't read the warps to export",
+                description: "Title of a notification: the account's saved warps couldn't be read, so they weren't exported. The error is under it",
+            ),
+            Notice::Exported { .. } => format_message!(
+                intl,
+                id: "notice.exported.title",
+                default_message: "Exported the warp history",
+                description: "Title of a notification: the account's warps were saved to a CSV file",
+            ),
+            Notice::ExportFailed { .. } => format_message!(
+                intl,
+                id: "notice.export-failed.title",
+                default_message: "Couldn't write the CSV",
+                description: "Title of a notification: the account's warps couldn't be saved to a CSV file. The error is under it",
+            ),
+            Notice::NoPullsWithIds => format_message!(
+                intl,
+                id: "notice.no-pulls-with-ids.title",
+                default_message: "The file has no warps with ids in it",
+                description: "Title of a notification, after the user picked a CSV file to import. Ids are the numbers the game gives to warps",
+            ),
+            Notice::PullsOfAnotherAccount { .. } => format_message!(
+                intl,
+                id: "notice.pulls-of-another-account.title",
+                default_message: "Those are another account's warps",
+                description: "Title of a notification, after the user picked a CSV file to import. \"Those\" are the warps in the file",
+            ),
+            Notice::CsvImported { .. } => format_message!(
+                intl,
+                id: "notice.csv-imported.title",
+                default_message: "Imported the warp history",
+                description: "Title of a notification: the warps in a CSV file were imported. How many is under it",
+            ),
+            Notice::CsvImportFailed(_) => format_message!(
+                intl,
+                id: "notice.csv-import-failed.title",
+                default_message: "Couldn't import the CSV",
+                description: "Title of a notification: the warps in a CSV file couldn't be saved. The error is under it",
+            ),
+            Notice::CorrectionFailed(_) => format_message!(
+                intl,
+                id: "notice.correction-failed.title",
+                default_message: "Couldn't save the change",
+                description: "Title of a notification, after the user changed a pity or how a 50/50 went. The error is under it",
+            ),
         }
     }
 
@@ -360,43 +480,51 @@ impl Notice {
                 intl,
                 id: "notice.no-cached-key.not-installed",
                 default_message: "Couldn't find where the game is installed. Start it once, then try again.",
+                description: "Under \"No authkey found\" in a notification. \"It\" is the game, which the user has to start",
             ),
-            Notice::NoCachedKey(NoKey::NoPages) => {
-                format_message!(intl, id: "notice.no-cached-key.no-pages", default_message: "The game hasn't opened any web pages yet.")
-            }
+            Notice::NoCachedKey(NoKey::NoPages) => format_message!(
+                intl,
+                id: "notice.no-cached-key.no-pages",
+                default_message: "The game hasn't opened any web pages yet.",
+                description: "Under \"No authkey found\" in a notification. The app looks for the authkey in what the game's built-in browser saved, which is nothing yet",
+            ),
             Notice::NoCachedKey(NoKey::NoHistory) => format_message!(
                 intl,
                 id: "notice.no-cached-key.no-history",
                 default_message: "The game hasn't opened its warp history lately. Open Warp → View Details in the game, then try again.",
-                description: "Warp and View Details are buttons in the game, use the names from the game",
+                description: "Under \"No authkey found\" in a notification. Warp and View Details are buttons in the game, use the names from the game",
             ),
-            Notice::NotAHistoryLink => {
-                format_message!(intl, id: "notice.not-a-history-link.detail", default_message: "It needs to have an authkey in it")
-            }
+            Notice::NotAHistoryLink => format_message!(
+                intl,
+                id: "notice.not-a-history-link.detail",
+                default_message: "It needs to have an authkey in it",
+                description: "Under \"That isn't a warp history link\" in a notification. \"It\" is the link. The authkey is a part of it that lets the app read the game's warp history",
+            ),
             Notice::KeyExpired => format_message!(
                 intl,
                 id: "notice.key-expired.detail",
                 default_message: "Open Warp → View Details in the game for a new one",
-                description: "Warp and View Details are buttons in the game, use the names from the game",
+                description: "Under \"The authkey has expired\" in a notification. \"A new one\" is a new authkey. Warp and View Details are buttons in the game, use the names from the game",
             ),
             Notice::KeyFailed(error) | Notice::KeyRefused(error) => error.message(intl),
             Notice::NoKeyToSync => format_message!(
                 intl,
                 id: "notice.no-key-to-sync.detail",
                 default_message: "Open Warp → View Details in the game while the archiver runs",
-                description: "Warp and View Details are buttons in the game, use the names from the game",
+                description: "Under \"No authkey to sync with\" in a notification. The archiver is this app. Warp and View Details are buttons in the game, use the names from the game",
             ),
             Notice::KeyOfAnotherAccount { other } => format_message!(
                 intl,
                 id: "notice.key-of-another-account.detail",
                 default_message: "It belongs to UID {other}",
+                description: "Under \"That authkey belongs to another account\" in a notification. {other} is that account's UID, its number in the game",
                 values: { other: u64::from(*other) },
             ),
             Notice::SyncFailed { error, retrying: true } => format_message!(
                 intl,
                 id: "notice.sync-failed.retrying",
                 default_message: "{error}. What synced so far is saved, the rest is tried again in a few minutes.",
-                description: "The error is one of the warps.api messages",
+                description: "Under \"Couldn't sync warps\" in a notification. The error is a sentence without its period, such as \"The server asks to slow down\"",
                 values: { error: error.message(intl) },
             ),
             Notice::SyncFailed { error, retrying: false } => error.message(intl),
@@ -407,7 +535,7 @@ impl Notice {
                         intl,
                         id: "notice.synced.added",
                         default_message: "{n, plural, one {# new pull} other {# new pulls}}",
-                        description: "In a list with the other notice.synced messages",
+                        description: "Under \"Warps synced\" in a notification: how many pulls weren't saved before. On its own, or in a list: 3 new pulls, 2 live pulls confirmed, 1 still waiting for the history",
                         values: { n: *added as u64 },
                     ));
                 }
@@ -416,7 +544,7 @@ impl Notice {
                         intl,
                         id: "notice.synced.confirmed",
                         default_message: "{n, plural, one {# live pull} other {# live pulls}} confirmed",
-                        description: "Pulls seen as they were made that the game's history now has too. In a list with the other notice.synced messages",
+                        description: "Under \"Warps synced\" in a notification: how many pulls the app saw being made are now in the game's history too. On its own, or in a list: 3 new pulls, 2 live pulls confirmed, 1 still waiting for the history",
                         values: { n: *confirmed as u64 },
                     ));
                 }
@@ -425,12 +553,17 @@ impl Notice {
                         intl,
                         id: "notice.synced.waiting",
                         default_message: "{n, number} still waiting for the history",
-                        description: "Pulls seen as they were made that the game's history doesn't have yet. In a list with the other notice.synced messages",
+                        description: "Under \"Warps synced\" in a notification: how many pulls the app saw being made aren't in the game's history yet. On its own, or in a list: 3 new pulls, 2 live pulls confirmed, 1 still waiting for the history",
                         values: { n: *waiting as u64 },
                     ));
                 }
                 if parts.is_empty() {
-                    format_message!(intl, id: "notice.synced.up-to-date", default_message: "Already up to date")
+                    format_message!(
+                        intl,
+                        id: "notice.synced.up-to-date",
+                        default_message: "Already up to date",
+                        description: "Under \"Warps synced\" in a notification: there were no new warps",
+                    )
                 } else {
                     i18n::list(intl, &parts)
                 }
@@ -442,38 +575,44 @@ impl Notice {
             | Notice::CsvImportFailed(error)
             | Notice::CorrectionFailed(error) => error.clone(),
             Notice::Unreadable { path, error } | Notice::ExportFailed { path, error } => format!("{}: {error}", path.display()),
-            Notice::NotABackup => {
-                format_message!(intl, id: "notice.not-a-backup.detail", default_message: "It isn't a Star Rail Station backup")
-            }
+            Notice::NotABackup => format_message!(
+                intl,
+                id: "notice.not-a-backup.detail",
+                default_message: "It isn't a Star Rail Station backup",
+                description: "Under \"Couldn't import that file\" in a notification. \"It\" is the file. Star Rail Station is a website that keeps warp histories",
+            ),
             Notice::ProfileOfAnotherAccount { uid } => format_message!(
                 intl,
                 id: "notice.profile-of-another-account.detail",
                 default_message: "Pull IDs don't match UID {uid}",
+                description: "Under \"That profile is another account's\" in a notification. Pull IDs are numbers the game gives to pulls, which end in the account's UID, its number in the game",
                 values: { uid: u64::from(*uid) },
             ),
             Notice::SrsImported { new, known } | Notice::CsvImported { new, known, without_id: 0 } => format_message!(
                 intl,
                 id: "notice.imported.detail",
                 default_message: "{new, plural, one {# new pull} other {# new pulls}}, {known, number} already saved",
+                description: "Under \"Imported the warp history\" or \"Imported from Star Rail Station\" in a notification. {new} is how many pulls were added, and {known} how many of the file's pulls the app already had",
                 values: { new: *new as u64, known: *known as u64 },
             ),
             Notice::Exported { pulls, path } => format_message!(
                 intl,
                 id: "notice.exported.detail",
                 default_message: "{pulls, plural, one {# pull} other {# pulls}} to {path}",
-                description: "The path is the file they were written to",
+                description: "Under \"Exported the warp history\" in a notification: how many pulls were written. The path is the file they were written to",
                 values: { pulls: *pulls as u64, path: path.display().to_string() },
             ),
             Notice::NotAHistory(CsvError::Empty) => format_message!(
                 intl,
                 id: "notice.not-a-history.empty",
                 default_message: "It isn't a warp history: the file is empty",
+                description: "Under \"Couldn't import that file\" in a notification. \"It\" is the CSV file the user picked. A warp history is a list of warps",
             ),
             Notice::NotAHistory(CsvError::MissingColumns(columns)) => format_message!(
                 intl,
                 id: "notice.not-a-history.missing-columns",
                 default_message: "It isn't a warp history: it has no {columns} {count, plural, one {column} other {columns}}",
-                description: "The columns are a list of names such as gacha_id, count is how many",
+                description: "Under \"Couldn't import that file\" in a notification. \"It\" is the CSV file the user picked. {columns} is a list of the missing columns' names, such as gacha_id, and {count} is how many, only used to pick the word: it has no gacha_id, time columns",
                 values: {
                     columns: i18n::list(intl, &columns.iter().map(|column| column.to_string()).collect::<Vec<_>>()),
                     count: columns.len() as u64,
@@ -483,20 +622,21 @@ impl Notice {
                 intl,
                 id: "notice.not-a-history.bad-field",
                 default_message: "It isn't a warp history: row {row} has no usable {column}",
-                description: "The column is a name such as gacha_id",
+                description: "Under \"Couldn't import that file\" in a notification. \"It\" is the CSV file the user picked. {row} is a row's number, and {column} a column's name such as gacha_id. What's in that field is missing or can't be read",
                 values: { row: *row as u64, column: *column },
             ),
             Notice::PullsOfAnotherAccount { pull, uid } => format_message!(
                 intl,
                 id: "notice.pulls-of-another-account.detail",
                 default_message: "Pull {pull} doesn't match UID {uid}",
-                description: "The pull is its id, a long number",
+                description: "Under \"Those are another account's warps\" in a notification. {pull} is a pull's id, a long number that ends in the account's UID, its number in the game",
                 values: { pull: *pull, uid: u64::from(*uid) },
             ),
             Notice::CsvImported { new, known, without_id } => format_message!(
                 intl,
                 id: "notice.imported.without-id",
                 default_message: "{new, plural, one {# new pull} other {# new pulls}}, {known, number} already saved, {skipped, number} without an id skipped (the game's history fills those in)",
+                description: "Under \"Imported the warp history\" in a notification. {new} is how many pulls were added, {known} how many of the file's pulls the app already had, and {skipped} how many were left out because the file doesn't have the number the game gives each pull. \"Those\" are the skipped ones, which come in when the app syncs with the game's history",
                 values: { new: *new as u64, known: *known as u64, skipped: *without_id as u64 },
             ),
         })

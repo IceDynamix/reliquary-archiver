@@ -70,7 +70,12 @@ pub fn dialog(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
     };
     let spec = Sheet {
         key: "settings",
-        title: format_message!(&s.intl, id: "settings.title", default_message: "Settings"),
+        title: format_message!(
+            &s.intl,
+            id: "settings.title",
+            default_message: "Settings",
+            description: "Title of the app's settings",
+        ),
         width,
         close: |s| {
             s.panel = None;
@@ -140,7 +145,7 @@ fn live_sync(s: &Ui, t: &Theme) -> El {
         intl,
         id: "settings.port",
         default_message: "Port",
-        description: "The network port live sync is served on",
+        description: "Label of the field for the network port of live sync, a number",
     );
     let field = TextInput::new(&s.port.edit)
         .label(&port_label)
@@ -156,7 +161,7 @@ fn live_sync(s: &Ui, t: &Theme) -> El {
         intl,
         id: "settings.port.apply",
         default_message: "Apply",
-        description: "Button that switches to the port typed in",
+        description: "Button beside the field for the network port, that switches to the port typed in",
     );
     let apply = pill("apply-port", &apply_label, Pill::Secondary)
         .enabled(can_apply)
@@ -169,17 +174,28 @@ fn live_sync(s: &Ui, t: &Theme) -> El {
                 intl,
                 id: "settings.port.switching",
                 default_message: "Switching to port {port}…",
+                description: "Under the field for the network port of live sync, after the user applied another port. The port is a number",
                 values: { port: u64::from(port) },
             ),
             t,
         ),
         (None, None) => note(
-            format_message!(intl, id: "settings.port.hint", default_message: "Port 0 picks a free port."),
+            format_message!(
+                intl,
+                id: "settings.port.hint",
+                default_message: "Port 0 picks a free port.",
+                description: "Under the field for the network port of live sync. With 0 the system picks any port that isn't in use. \"Free\" is unused, not free of charge",
+            ),
             t,
         ),
     };
 
-    let title = format_message!(intl, id: "settings.live-sync", default_message: "Live sync");
+    let title = format_message!(
+        intl,
+        id: "settings.live-sync",
+        default_message: "Live sync",
+        description: "Title of the settings for live sync, the feature that keeps the optimizer website up to date while the app runs",
+    );
     section("live-sync-settings", &title, t)
         .child(setting_row(
             &port_label,
@@ -203,12 +219,17 @@ fn window(s: &Ui, t: &Theme) -> El {
     if s.has_tray {
         section = section.child(toggle(
             "close-to-tray",
-            &format_message!(intl, id: "settings.close-to-tray", default_message: "Close to tray"),
+            &format_message!(
+                intl,
+                id: "settings.close-to-tray",
+                default_message: "Close to tray",
+                description: "Switch: closing the window hides the app in the system tray instead of quitting it",
+            ),
             Some(format_message!(
                 intl,
                 id: "settings.close-to-tray.detail",
                 default_message: "Live sync keeps running",
-                description: "What closing the window to the tray means",
+                description: "Under the switch \"Close to tray\". Live sync is the feature that keeps the optimizer website up to date, and works on while the window is closed",
             )),
             s.settings.close_to_tray,
             |s| s.settings_mut(|s| s.close_to_tray = !s.close_to_tray),
@@ -218,7 +239,12 @@ fn window(s: &Ui, t: &Theme) -> El {
 
     section = section.child(toggle(
         "start-minimized",
-        &format_message!(intl, id: "settings.start-minimized", default_message: "Start minimized"),
+        &format_message!(
+            intl,
+            id: "settings.start-minimized",
+            default_message: "Start minimized",
+            description: "Switch: the app starts with its window minimized or in the tray",
+        ),
         None,
         s.settings.start_minimized,
         |s| s.settings_mut(|s| s.start_minimized = !s.start_minimized),
@@ -228,7 +254,12 @@ fn window(s: &Ui, t: &Theme) -> El {
     if cfg!(windows) {
         section = section.child(toggle(
             "run-on-start",
-            &format_message!(intl, id: "settings.run-on-start", default_message: "Start with Windows"),
+            &format_message!(
+                intl,
+                id: "settings.run-on-start",
+                default_message: "Start with Windows",
+                description: "Switch: the app starts when the user signs in to Windows",
+            ),
             None,
             s.settings.run_on_start,
             |s| s.set_run_on_start(!s.settings.run_on_start),
@@ -239,7 +270,7 @@ fn window(s: &Ui, t: &Theme) -> El {
                 intl,
                 id: "settings.run-on-start.failed",
                 default_message: "Couldn't update: {error}",
-                description: "Under \"Start with Windows\", when it couldn't be turned on or off",
+                description: "Under the switch \"Start with Windows\", when it couldn't be turned on or off. The error is one of the settings.run-on-start.error messages, such as \"Couldn't add the app to the startup programs: …\"",
                 values: { error: error.message(intl) },
             );
             section = section.child(error_note(words, t));
@@ -249,12 +280,17 @@ fn window(s: &Ui, t: &Theme) -> El {
     if cfg!(feature = "pktmon") {
         section = section.child(toggle(
             "start-as-admin",
-            &format_message!(intl, id: "settings.start-as-admin", default_message: "Start as administrator"),
+            &format_message!(
+                intl,
+                id: "settings.start-as-admin",
+                default_message: "Start as administrator",
+                description: "Switch: the app always starts with administrator rights",
+            ),
             Some(format_message!(
                 intl,
                 id: "settings.start-as-admin.detail",
                 default_message: "Allows capture without Npcap by using Pktmon",
-                description: "Npcap and Pktmon are names of programs",
+                description: "Under the switch \"Start as administrator\". Capture is reading the game's network traffic. Npcap and Pktmon are two programs that can do that, and Pktmon is part of Windows",
             )),
             s.settings.start_as_admin,
             |s| s.settings_mut(|s| s.start_as_admin = !s.start_as_admin),
@@ -280,24 +316,29 @@ fn appearance(s: &Ui, t: &Theme, over: &mut Vec<El>) -> El {
     let intl = &s.intl;
     let labels = MODES.map(|mode| mode.label(intl));
     let mode = MODES.iter().position(|mode| *mode == s.settings.theme);
-    let title = format_message!(intl, id: "settings.appearance", default_message: "Appearance");
+    let title = format_message!(
+        intl,
+        id: "settings.appearance",
+        default_message: "Appearance",
+        description: "Title of the settings for how the window looks: theme, accent color and where its panels sit",
+    );
     let theme_label = format_message!(
         intl,
         id: "settings.theme",
         default_message: "Theme",
-        description: "Whether the window is dark or light",
+        description: "Label of the choice between the system's theme, a dark one and a light one",
     );
     let accent_label = format_message!(
         intl,
         id: "settings.accent",
         default_message: "Accent",
-        description: "The accent color",
+        description: "Label of the choice of the window's accent color, such as Gold or Ruby",
     );
     let anchor_label = format_message!(
         intl,
         id: "settings.card-position",
         default_message: "Card position",
-        description: "Where in the window its panels sit",
+        description: "Label of the choice of where in the window its panels sit, such as Top left. A card is a panel",
     );
     section("appearance-settings", &title, t)
         .children(language_picker(s, t, over))
@@ -333,12 +374,17 @@ fn language_picker(s: &Ui, t: &Theme, over: &mut Vec<El>) -> Option<El> {
     if i18n::languages().count() < 2 {
         return None;
     }
-    let label = format_message!(&s.intl, id: "settings.language", default_message: "Language");
+    let label = format_message!(
+        &s.intl,
+        id: "settings.language",
+        default_message: "Language",
+        description: "Label of the choice of the app's language",
+    );
     let system = format_message!(
         &s.intl,
         id: "settings.language.system",
         default_message: "System",
-        description: "The language the system is in, next to a list of languages",
+        description: "In the choice of the app's language, before the names of languages: the language the system is in",
     );
     let options =
         std::iter::once(SelectOption::new(SYSTEM, system)).chain(i18n::languages().map(|(tag, name)| SelectOption::new(tag, name)));
@@ -463,6 +509,7 @@ fn image_error_text(intl: &Intl, s: &Ui) -> Option<String> {
         intl,
         id: "settings.background.failed",
         default_message: "Couldn't load that image: {error}",
+        description: "Under the choice of a background image. The error is English text from the system or the image library",
         values: { error: error.as_str() },
     ))
 }
@@ -474,7 +521,7 @@ fn zoom_reset_text(intl: &Intl, zoom: f32, default: f32) -> Option<String> {
             intl,
             id: "settings.zoom.reset",
             default_message: "Reset zoom to {default}",
-            description: "The default is a percentage, like 100%",
+            description: "Tooltip of the button that sets the background image's zoom back. The default is a percentage, like 100%",
             values: { default: percent(default, intl) },
         )
     })
@@ -487,7 +534,7 @@ fn opacity_reset_text(intl: &Intl, opacity: f32, default: f32) -> Option<String>
             intl,
             id: "settings.opacity.reset",
             default_message: "Reset opacity to {default}",
-            description: "The default is a percentage, like 100%",
+            description: "Tooltip of the button that sets the background image's opacity back. The default is a percentage, like 100%",
             values: { default: percent(default, intl) },
         )
     })
@@ -510,7 +557,7 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
                 intl,
                 id: "settings.background.hint",
                 default_message: "Shown faded behind the window.",
-                description: "What a background image does, before one is chosen",
+                description: "Under the button that chooses a background image, before there is one. It's the image that's shown",
             ),
             t,
         ));
@@ -521,7 +568,7 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
                 intl,
                 id: "settings.background.loading",
                 default_message: "Loading…",
-                description: "The background image is loading",
+                description: "In the settings, while the chosen background image loads",
             ),
             t,
         ));
@@ -547,7 +594,7 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
             intl,
             id: "settings.zoom.slider",
             default_message: "Background zoom",
-            description: "Read out by screen readers",
+            description: "Name of the slider for how large the background image is drawn, read out by screen readers",
         ),
         zoom_along(zoom),
         percent(zoom, intl),
@@ -570,7 +617,7 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
             intl,
             id: "settings.opacity.slider",
             default_message: "Background opacity",
-            description: "Read out by screen readers",
+            description: "Name of the slider for how strongly the background image shows, read out by screen readers",
         ),
         opacity,
         percent(opacity, intl),
@@ -597,7 +644,7 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
                 intl,
                 id: "settings.fit",
                 default_message: "Fit",
-                description: "How the background image is sized to the window: cover, fit, stretch, shrink or original",
+                description: "Label of the choice of how the background image is sized to the window: Cover, Fit, Stretch, Shrink or Original",
             ),
             None,
             SegmentedControl::new(&labels, fit)
@@ -605,7 +652,7 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
                     intl,
                     id: "settings.fit.picker",
                     default_message: "Background fit",
-                    description: "Read out by screen readers",
+                    description: "Name of the choice of how the background image is sized to the window, read out by screen readers. \"Fit\" is a noun",
                 ))
                 .fit()
                 .on_pick(|s: &mut Ui, i, _| s.set_image_fit(FITS[i]))
@@ -620,12 +667,13 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
                 intl,
                 id: "settings.vignette",
                 default_message: "Fade top and bottom",
-                description: "Whether the background image fades out along the window's top and bottom edges",
+                description: "Switch: the background image fades out along the window's top and bottom edges. \"Fade\" is a verb",
             ),
             Some(format_message!(
                 intl,
                 id: "settings.vignette.detail",
                 default_message: "Darkens the image behind the header and footer so they stay readable.",
+                description: "Under the switch \"Fade top and bottom\". \"They\" are the header and footer, the bars at the window's top and bottom",
             )),
             s.settings.background_vignette,
             |s| s.settings_mut(|settings| settings.background_vignette = !settings.background_vignette),
@@ -686,7 +734,7 @@ fn percent(share: f32, intl: &Intl) -> String {
         intl,
         id: "settings.percent",
         default_message: "{percent, number}%",
-        description: "The background's zoom or opacity",
+        description: "The background image's zoom or opacity, such as 80%",
         values: { percent: (share * 100.0).round() as i64 },
     )
 }
@@ -716,7 +764,7 @@ fn image_row(s: &Ui, t: &Theme) -> El {
                 intl,
                 id: "settings.background.none",
                 default_message: "No image",
-                description: "Shown in place of the background image's file name",
+                description: "In the settings, where the background image's file name is once there is one",
             )
         },
         |name| name.to_string_lossy().into_owned(),
@@ -767,7 +815,12 @@ fn image_row(s: &Ui, t: &Theme) -> El {
             description: "Button that picks another background image",
         )
     } else {
-        format_message!(intl, id: "settings.background.choose", default_message: "Choose image…")
+        format_message!(
+            intl,
+            id: "settings.background.choose",
+            default_message: "Choose image…",
+            description: "Button that opens a dialog to pick the background image",
+        )
     };
     row_.child(pill("choose-background", &choose, Pill::Secondary).build(t, |s: &mut Ui, tx: &mut Tx| s.choose_background(tx)))
 }
@@ -850,6 +903,7 @@ fn placement(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> Option<El> {
             intl,
             id: "settings.placement",
             default_message: "Where the image sits in the window",
+            description: "Name of the preview in which the background image is dragged into place, read out by screen readers",
         ))
         .focusable(true)
         .child(beyond)
@@ -866,7 +920,7 @@ fn placement(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> Option<El> {
             intl,
             id: "settings.placement.unpin",
             default_message: "Unpin",
-            description: "Button that removes the anchor point set by dragging the pin",
+            description: "Button that removes the pin the user set on the background image. The pin marks the part that stays put when the window resizes",
         );
         actions = actions.child(pill("background-unpin", &unpin, Pill::Quiet).build(t, move |s, _| stage.unpin(s)));
     }
@@ -875,7 +929,7 @@ fn placement(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> Option<El> {
             intl,
             id: "settings.placement.untry",
             default_message: "Back to this window",
-            description: "Button that stops previewing the background at another window size",
+            description: "Button that ends a preview of the background image in a window of another size, and shows it in the window's real size again",
         );
         actions = actions.child(pill("background-untry", &untry, Pill::Quiet).build(t, |s, _| s.background.trial = None));
     }
@@ -884,14 +938,14 @@ fn placement(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> Option<El> {
             intl,
             id: "settings.placement.hint.pinned",
             default_message: "Drag to move. Drag the pin to change the anchor point. Resize from the corner to preview.",
-            description: "The anchor point is the part of the image that stays put when the window resizes",
+            description: "Under a small preview of the window and its background image. Dragging the image moves it, dragging the preview's corner tries another window size. The anchor point is the part of the image that stays put when the window resizes, and the pin marks it",
         )
     } else {
         format_message!(
             intl,
             id: "settings.placement.hint",
             default_message: "Drag to move. Drag the pin to set an anchor point. Resize from the corner to preview.",
-            description: "The anchor point is the part of the image that stays put when the window resizes",
+            description: "Under a small preview of the window and its background image. Dragging the image moves it, dragging the preview's corner tries another window size. The anchor point is the part of the image that stays put when the window resizes, and the pin marks it",
         )
     };
 
@@ -910,7 +964,7 @@ fn placement(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> Option<El> {
                 intl,
                 id: "settings.placement.stretched",
                 default_message: "Zoom to reposition a stretched image.",
-                description: "A stretched image fills the window exactly, so it can't be moved until it's zoomed",
+                description: "Under a small preview of the window and its background image. A stretched image fills the window exactly, so it can't be moved until it's zoomed",
             ),
             t,
         ));
@@ -1072,14 +1126,14 @@ fn fill_picker(s: &Ui, room: f32, t: &Theme) -> Option<El> {
         intl,
         id: "settings.fill",
         default_message: "Around the image",
-        description: "What fills the window around a background image smaller than it",
+        description: "Label of the choice of what fills the window around a background image that's smaller than it, such as Blur or Mirror",
     );
     let hint = if covers {
         format_message!(
             intl,
             id: "settings.fill.covered",
             default_message: "Not visible at this fit. Try {contain}, {shrink}, {original}, or zoom out.",
-            description: "The three are the names of buttons: settings.fit.contain, settings.fit.scale-down and settings.fit.none",
+            description: "Under the choices for the space around the background image, when the image covers the whole window. {contain}, {shrink} and {original} are the names of the buttons Fit, Shrink and Original, that size the image. \"This fit\" is the size chosen now",
             values: {
                 contain: ImageFit::Contain.label(intl),
                 shrink: ImageFit::ScaleDown.label(intl),
@@ -1087,7 +1141,12 @@ fn fill_picker(s: &Ui, room: f32, t: &Theme) -> Option<El> {
             },
         )
     } else {
-        format_message!(intl, id: "settings.fill.hint", default_message: "Fills the space around the image.")
+        format_message!(
+            intl,
+            id: "settings.fill.hint",
+            default_message: "Fills the space around the image.",
+            description: "Under the choices for the space around the background image, such as Blur or Mirror. Says what the chosen one does",
+        )
     };
 
     let mut block = col()
@@ -1173,32 +1232,40 @@ fn updates(s: &Ui, t: &Theme) -> El {
             intl,
             id: "settings.updates.idle",
             default_message: "Version {version}",
+            description: "In the settings for updates: the version of this app that's running, such as 1.2.3",
             values: { version: version },
         ),
-        Update::Checking => format_message!(intl, id: "settings.updates.checking", default_message: "Checking for updates…"),
+        Update::Checking => format_message!(
+            intl,
+            id: "settings.updates.checking",
+            default_message: "Checking for updates…",
+            description: "In the settings for updates, while the app looks for a new version of itself",
+        ),
         Update::UpToDate => format_message!(
             intl,
             id: "settings.updates.up-to-date",
             default_message: "Version {version} is the latest",
+            description: "In the settings for updates: there is no newer version of this app. The version is like 1.2.3",
             values: { version: version },
         ),
         Update::Available { version: latest } => format_message!(
             intl,
             id: "settings.updates.available",
             default_message: "Version {latest} available (you have {version})",
+            description: "In the settings for updates: there's a newer version of this app. Both versions are like 1.2.3",
             values: { latest: latest.as_str(), version: version },
         ),
         Update::Installing => format_message!(
             intl,
             id: "settings.updates.installing",
             default_message: "Installing…",
-            description: "The new version is being installed",
+            description: "In the settings for updates, while the new version of this app is installed",
         ),
         Update::Failed(error) => format_message!(
             intl,
             id: "settings.updates.failed",
             default_message: "Couldn't update: {error}",
-            description: "Checking for or installing a new version failed",
+            description: "In the settings for updates, when checking for a new version or installing it failed. The error is \"The update reported no changes\" or English text from the updater",
             values: { error: error.message(intl) },
         ),
     };
@@ -1209,7 +1276,7 @@ fn updates(s: &Ui, t: &Theme) -> El {
                 intl,
                 id: "settings.updates.install",
                 default_message: "Update",
-                description: "Button that installs the new version",
+                description: "Button that installs the new version of this app",
             );
             pill("update-action", &label, Pill::Primary).build(t, |s, _| s.install_update())
         }
@@ -1219,7 +1286,7 @@ fn updates(s: &Ui, t: &Theme) -> El {
                 intl,
                 id: "settings.updates.check",
                 default_message: "Check now",
-                description: "Button that checks for a new version",
+                description: "Button that checks for a new version of this app",
             );
             pill("update-action", &label, Pill::Secondary)
                 .enabled(!busy)
@@ -1231,12 +1298,17 @@ fn updates(s: &Ui, t: &Theme) -> El {
         intl,
         id: "settings.updates",
         default_message: "Updates",
-        description: "Title of the settings for updating the app",
+        description: "Title of the settings for updating this app",
     );
     section("update-settings", &title, t)
         .child(toggle(
             "always-update",
-            &format_message!(intl, id: "settings.always-update", default_message: "Install updates automatically"),
+            &format_message!(
+                intl,
+                id: "settings.always-update",
+                default_message: "Install updates automatically",
+                description: "Switch: new versions of this app are installed without asking",
+            ),
             None,
             s.settings.always_update,
             |s| s.settings_mut(|s| s.always_update = !s.always_update),
@@ -1268,7 +1340,12 @@ fn color_picker(s: &Ui, room: f32, t: &Theme) -> El {
     }
     let swatches = swatches.into_iter().map(rune_kit::Hsv::from_color);
     let mut picker = rune_kit::ColorPicker::new(s.background_color(t.bg))
-        .label(format_message!(&s.intl, id: "settings.fill-color", default_message: "Color around the image"))
+        .label(format_message!(
+            &s.intl,
+            id: "settings.fill-color",
+            default_message: "Color around the image",
+            description: "Name of the color picker for the space around the background image, read out by screen readers",
+        ))
         .size(room, 132.0)
         .swatches(swatches)
         .on_change(|s: &mut Ui, hsv, _| s.set_background_color(hsv))
@@ -1303,7 +1380,7 @@ fn picker_labels(intl: &Intl) -> impl Fn(ColorPickerLabel) -> Option<String> + '
                 intl,
                 id: "settings.fill-color.square.value",
                 default_message: "Saturation {saturation, number}%, brightness {brightness, number}%",
-                description: "Read out by screen readers",
+                description: "The color picked on a square of shades, read out by screen readers",
                 values: { saturation: u64::from(saturation), brightness: u64::from(brightness) },
             ),
             ColorPickerLabel::Hue => format_message!(
@@ -1322,19 +1399,19 @@ fn picker_labels(intl: &Intl) -> impl Fn(ColorPickerLabel) -> Option<String> + '
                 intl,
                 id: "settings.fill-color.eyedropper",
                 default_message: "Eyedropper",
-                description: "The tool that picks a color from the image",
+                description: "Button of the tool that picks a color from the background image",
             ),
             ColorPickerLabel::EyedropperHelp => format_message!(
                 intl,
                 id: "settings.fill-color.eyedropper.help",
                 default_message: "Pick a color",
-                description: "The eyedropper's tooltip",
+                description: "Tooltip of the eyedropper, the tool that picks a color from the background image",
             ),
             ColorPickerLabel::Swatches => format_message!(
                 intl,
                 id: "settings.fill-color.swatches",
                 default_message: "Suggested colors",
-                description: "Read out by screen readers",
+                description: "Name of a row of colors to pick from, such as black, white and those at the background image's edges, read out by screen readers",
             ),
             _ => return None,
         })
@@ -1359,6 +1436,7 @@ fn dropper(s: &Ui, room: f32, t: &Theme) -> Option<El> {
             &s.intl,
             id: "settings.dropper",
             default_message: "Pick a color from the image",
+            description: "Name of the background image while the user picks a color by clicking on it, read out by screen readers",
         ))
         .cursor(rune::Cursor::Crosshair)
         .pixels(image.pixels())
@@ -1369,7 +1447,12 @@ fn dropper(s: &Ui, room: f32, t: &Theme) -> Option<El> {
             }
         });
     Some(col().w_full().gap(6.0).items_center().child(surface).child(note(
-        format_message!(&s.intl, id: "settings.dropper.hint", default_message: "Click to pick a color."),
+        format_message!(
+            &s.intl,
+            id: "settings.dropper.hint",
+            default_message: "Click to pick a color.",
+            description: "Under the background image, while the user picks a color from it",
+        ),
         t,
     )))
 }

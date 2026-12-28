@@ -41,7 +41,7 @@ impl ImageFit {
                 intl,
                 id: "settings.fit.contain",
                 default_message: "Fit",
-                description: "The background image is as large as fits inside the window",
+                description: "In the choice of how the background image is sized: as large as fits inside the window",
             ),
             ImageFit::Fill => format_message!(
                 intl,
@@ -185,19 +185,19 @@ impl ThemeMode {
                 intl,
                 id: "settings.theme.system",
                 default_message: "System",
-                description: "Dark or light, whichever the system uses",
+                description: "In the choice of themes: dark or light, whichever the system uses",
             ),
             ThemeMode::Dark => format_message!(
                 intl,
                 id: "settings.theme.dark",
                 default_message: "Dark",
-                description: "The dark theme",
+                description: "In the choice of themes, beside System and Light",
             ),
             ThemeMode::Light => format_message!(
                 intl,
                 id: "settings.theme.light",
                 default_message: "Light",
-                description: "The light theme",
+                description: "In the choice of themes, beside System and Dark. The opposite of dark",
             ),
         }
     }
@@ -231,37 +231,37 @@ impl Accent {
                 intl,
                 id: "settings.accent.gold",
                 default_message: "Gold",
-                description: "An accent color",
+                description: "An accent color to pick for the window, named after the metal",
             ),
             Accent::Silver => format_message!(
                 intl,
                 id: "settings.accent.silver",
                 default_message: "Silver",
-                description: "An accent color",
+                description: "An accent color to pick for the window, named after the metal",
             ),
             Accent::Ruby => format_message!(
                 intl,
                 id: "settings.accent.ruby",
                 default_message: "Ruby",
-                description: "An accent color",
+                description: "An accent color to pick for the window, named after the gem. It's red",
             ),
             Accent::Amethyst => format_message!(
                 intl,
                 id: "settings.accent.amethyst",
                 default_message: "Amethyst",
-                description: "An accent color",
+                description: "An accent color to pick for the window, named after the gem. It's purple",
             ),
             Accent::Emerald => format_message!(
                 intl,
                 id: "settings.accent.emerald",
                 default_message: "Emerald",
-                description: "An accent color",
+                description: "An accent color to pick for the window, named after the gem. It's green",
             ),
             Accent::Sapphire => format_message!(
                 intl,
                 id: "settings.accent.sapphire",
                 default_message: "Sapphire",
-                description: "An accent color",
+                description: "An accent color to pick for the window, named after the gem. It's blue",
             ),
         }
     }
@@ -304,44 +304,60 @@ impl Anchor {
 
     pub fn label(self, intl: &Intl) -> String {
         match self {
-            Anchor::TopLeft => format_message!(intl, id: "settings.card-position.top-left", default_message: "Top left"),
+            Anchor::TopLeft => format_message!(
+                intl,
+                id: "settings.card-position.top-left",
+                default_message: "Top left",
+                description: "A position in the window, in a choice of nine",
+            ),
             Anchor::Top => format_message!(
                 intl,
                 id: "settings.card-position.top",
                 default_message: "Top",
-                description: "A position in the window: at the top, centered",
+                description: "A position in the window, in a choice of nine: at the top, centered",
             ),
-            Anchor::TopRight => format_message!(intl, id: "settings.card-position.top-right", default_message: "Top right"),
+            Anchor::TopRight => format_message!(
+                intl,
+                id: "settings.card-position.top-right",
+                default_message: "Top right",
+                description: "A position in the window, in a choice of nine",
+            ),
             Anchor::Left => format_message!(
                 intl,
                 id: "settings.card-position.left",
                 default_message: "Left",
-                description: "A position in the window: at the left, halfway down",
+                description: "A position in the window, in a choice of nine: at the left, halfway down",
             ),
             Anchor::Center => format_message!(
                 intl,
                 id: "settings.card-position.center",
                 default_message: "Center",
-                description: "A position in the window: in the middle",
+                description: "A position in the window, in a choice of nine: in the middle",
             ),
             Anchor::Right => format_message!(
                 intl,
                 id: "settings.card-position.right",
                 default_message: "Right",
-                description: "A position in the window: at the right, halfway down",
+                description: "A position in the window, in a choice of nine: at the right, halfway down",
             ),
-            Anchor::BottomLeft => {
-                format_message!(intl, id: "settings.card-position.bottom-left", default_message: "Bottom left")
-            }
+            Anchor::BottomLeft => format_message!(
+                intl,
+                id: "settings.card-position.bottom-left",
+                default_message: "Bottom left",
+                description: "A position in the window, in a choice of nine",
+            ),
             Anchor::Bottom => format_message!(
                 intl,
                 id: "settings.card-position.bottom",
                 default_message: "Bottom",
-                description: "A position in the window: at the bottom, centered",
+                description: "A position in the window, in a choice of nine: at the bottom, centered",
             ),
-            Anchor::BottomRight => {
-                format_message!(intl, id: "settings.card-position.bottom-right", default_message: "Bottom right")
-            }
+            Anchor::BottomRight => format_message!(
+                intl,
+                id: "settings.card-position.bottom-right",
+                default_message: "Bottom right",
+                description: "A position in the window, in a choice of nine",
+            ),
         }
     }
 }

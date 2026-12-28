@@ -60,7 +60,7 @@ pub fn export_dialog(intl: &Intl) -> FileDialogOptions {
             intl,
             id: "dialog.save-export",
             default_message: "Save export",
-            description: "Title of the dialog that asks where to save the account's data",
+            description: "Title of the system's dialog for saving a file. The export is a file with the account's data. \"Save\" is an instruction",
         ),
         file_name: Some(
             jiff::ZonedDateTime::now()
@@ -69,7 +69,12 @@ pub fn export_dialog(intl: &Intl) -> FileDialogOptions {
         ),
         ..Default::default()
     }
-    .filter(format_message!(intl, id: "dialog.files.json", default_message: "JSON files"), &[
+    .filter(format_message!(
+        intl,
+        id: "dialog.files.json",
+        default_message: "JSON files",
+        description: "A file type, in the list of file types of the system's dialog for saving a file",
+    ), &[
         "json",
     ])
 }
@@ -77,11 +82,21 @@ pub fn export_dialog(intl: &Intl) -> FileDialogOptions {
 /// The Open dialog for a capture file
 pub fn capture_file_dialog(intl: &Intl) -> FileDialogOptions {
     FileDialogOptions {
-        title: format_message!(intl, id: "dialog.open-capture", default_message: "Open capture file"),
+        title: format_message!(
+            intl,
+            id: "dialog.open-capture",
+            default_message: "Open capture file",
+            description: "Title of the system's dialog for opening a file. A capture file is a recording of network traffic",
+        ),
         ..Default::default()
     }
     .filter(
-        format_message!(intl, id: "dialog.files.captures", default_message: "Packet captures"),
+        format_message!(
+            intl,
+            id: "dialog.files.captures",
+            default_message: "Packet captures",
+            description: "A file type, in the list of file types of the system's dialog for opening a file. They are recordings of network traffic",
+        ),
         &Replay::file_extensions(),
     )
 }
@@ -173,11 +188,17 @@ impl Services {
             match export {
                 Some(export) => write_export(app, export, path).await,
                 None => app.update(|s, tx| {
-                    let title = format_message!(&s.intl, id: "export.incomplete.title", default_message: "Couldn't export");
+                    let title = format_message!(
+                        &s.intl,
+                        id: "export.incomplete.title",
+                        default_message: "Couldn't export",
+                        description: "Title of a notification: the file with the account's data couldn't be made. Under it: \"The account's data isn't complete yet\"",
+                    );
                     let detail = format_message!(
                         &s.intl,
                         id: "export.incomplete.detail",
                         default_message: "The account's data isn't complete yet",
+                        description: "Under \"Couldn't export\" in a notification. Some of the account's data hasn't come in from the game yet",
                     );
                     s.notify_error(title, detail, tx)
                 }),
@@ -197,11 +218,17 @@ impl Services {
             let name = file_name(&path);
             app.update(move |s, tx| {
                 s.reading_file = false;
-                let title = format_message!(&s.intl, id: "file.unsupported.title", default_message: "Can't read that file");
+                let title = format_message!(
+                    &s.intl,
+                    id: "file.unsupported.title",
+                    default_message: "Can't read that file",
+                    description: "Title of a notification, after the user opened a capture file, a recording of network traffic",
+                );
                 let detail = format_message!(
                     &s.intl,
                     id: "file.unsupported.detail",
                     default_message: "{name} isn't a capture file this version can read",
+                    description: "Under \"Can't read that file\" in a notification. The name is a file name. A capture file is a recording of network traffic, and the version is this app's",
                     values: { name: name.as_str() },
                 );
                 s.notify_error(title, detail, tx);
@@ -221,11 +248,21 @@ impl Services {
             let result = std::fs::write(&path, text);
             app.update(move |s, tx| match result {
                 Ok(()) => {
-                    let title = format_message!(&s.intl, id: "logs.saved.title", default_message: "Saved logs");
+                    let title = format_message!(
+                        &s.intl,
+                        id: "logs.saved.title",
+                        default_message: "Saved logs",
+                        description: "Title of a notification: the app's log was saved to a file",
+                    );
                     s.notify_saved(title, path, tx)
                 }
                 Err(e) => {
-                    let title = format_message!(&s.intl, id: "logs.save-failed.title", default_message: "Couldn't save logs");
+                    let title = format_message!(
+                        &s.intl,
+                        id: "logs.save-failed.title",
+                        default_message: "Couldn't save logs",
+                        description: "Title of a notification: the app's log couldn't be saved to a file. The error from the system is under it",
+                    );
                     s.notify_error(title, e.to_string(), tx)
                 }
             });
@@ -327,11 +364,21 @@ async fn write_export(app: AppHandle<Ui>, export: Export, path: PathBuf) {
     }
     app.update(move |s, tx| match result {
         Ok(()) => {
-            let title = format_message!(&s.intl, id: "export.saved.title", default_message: "Export saved");
+            let title = format_message!(
+                &s.intl,
+                id: "export.saved.title",
+                default_message: "Export saved",
+                description: "Title of a notification: the file with the account's data was saved. \"Export\" is a noun",
+            );
             s.notify_saved(title, path, tx)
         }
         Err(e) => {
-            let title = format_message!(&s.intl, id: "export.save-failed.title", default_message: "Couldn't save the export");
+            let title = format_message!(
+                &s.intl,
+                id: "export.save-failed.title",
+                default_message: "Couldn't save the export",
+                description: "Title of a notification: the file with the account's data couldn't be written. \"Export\" is a noun. The error from the system is under it",
+            );
             s.notify_error(title, e, tx)
         }
     });

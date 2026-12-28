@@ -32,33 +32,33 @@ fn sync_status_text(intl: &Intl, sync: &LiveSync) -> String {
             intl,
             id: "optimizer.sync.starting",
             default_message: "Starting…",
-            description: "Live sync is starting",
+            description: "Status of live sync, the feature that sends data to the optimizer website",
         ),
         LiveSync::Running { clients: 0, .. } => format_message!(
             intl,
             id: "optimizer.sync.waiting",
             default_message: "Waiting for the optimizer",
-            description: "Live sync is running, but the optimizer hasn't connected to it yet",
+            description: "Status of live sync: it's running, but the optimizer website hasn't connected to it yet",
         ),
         LiveSync::Running { clients, .. } => format_message!(
             intl,
             id: "optimizer.sync.connected",
             default_message: "{clients, plural, one {Optimizer connected} other {# optimizer tabs connected}}",
-            description: "How many browser tabs with the optimizer are connected to live sync",
+            description: "Status of live sync: how many browser tabs with the optimizer website are connected to it",
             values: { clients: *clients as u64 },
         ),
         LiveSync::Failed(error) => format_message!(
             intl,
             id: "optimizer.sync.failed",
             default_message: "Couldn't start: {error}",
-            description: "Live sync couldn't start. The error is a sentence, or English text from the system",
+            description: "Status of live sync, the feature that sends data to the optimizer website. The error is a sentence such as \"Port 23313 is in use. Close other copies or choose another port.\", or English text from the system",
             values: { error: server_error(intl, error) },
         ),
         LiveSync::Closed => format_message!(
             intl,
             id: "optimizer.sync.paused",
             default_message: "Paused for update",
-            description: "Live sync is off while the app updates itself",
+            description: "Status of live sync: it's off while the app updates itself",
         ),
     }
 }
@@ -96,12 +96,17 @@ fn live_sync(s: &Ui, t: &Theme) -> El {
                     .glyph(&icons::COPY)
                     .build(t, move |s: &mut Ui, tx: &mut Tx| {
                         tx.copy(url.clone());
-                        let title = format_message!(&s.intl, id: "optimizer.sync.copied.title", default_message: "Address copied");
+                        let title = format_message!(
+                            &s.intl,
+                            id: "optimizer.sync.copied.title",
+                            default_message: "Address copied",
+                            description: "Title of a notification. The address is live sync's, for the user to paste into the optimizer website",
+                        );
                         let detail = format_message!(
                             &s.intl,
                             id: "optimizer.sync.copied.detail",
                             default_message: "Paste it into the optimizer",
-                            description: "It is live sync's address, which was just copied",
+                            description: "Under \"Address copied\" in a notification. \"It\" is live sync's address. The optimizer is a website that picks the best gear for characters",
                         );
                         s.notify_info(title, detail, tx);
                     }),
@@ -112,7 +117,7 @@ fn live_sync(s: &Ui, t: &Theme) -> El {
                 intl,
                 id: "optimizer.sync.change-port",
                 default_message: "Change port",
-                description: "Button that opens the settings, where live sync's network port is",
+                description: "Button that opens the settings for the network port of live sync, when it couldn't start",
             );
             Some(pill("change-port", &change, Pill::Secondary).build(t, |s, _| s.toggle_panel(Panel::Settings)))
         }
@@ -123,7 +128,7 @@ fn live_sync(s: &Ui, t: &Theme) -> El {
         intl,
         id: "optimizer.sync.title",
         default_message: "Live sync",
-        description: "Name of the feature that keeps the optimizer up to date while the app runs",
+        description: "Name of the feature that keeps the optimizer website up to date while the app runs. The optimizer picks the best gear for characters",
     );
     option_row("live-sync", &icons::BROADCAST, &title, detail, action, t)
 }
@@ -136,14 +141,14 @@ fn export_file(s: &Ui, t: &Theme) -> El {
             intl,
             id: "optimizer.export.ready",
             default_message: "JSON for the optimizer's import",
-            description: "What the export file is: a JSON file to import in the optimizer",
+            description: "Under \"Export file\", once there is one to save. The optimizer is a website that picks the best gear for characters, and its import is where the file goes",
         )
     } else {
         format_message!(
             intl,
             id: "optimizer.export.waiting",
             default_message: "Available after login",
-            description: "The export file can be saved once the user has logged in to the game",
+            description: "Under \"Export file\", until the user has logged in to the game. It's the file that is available",
         )
     };
     let title = format_message!(

@@ -1,9 +1,16 @@
 //! Translations for the window, using [`formatjs_intl`].
 //!
-//! Messages are defined where they're used, with an ID and the English text in ICU MessageFormat:
+//! Messages are defined where they're used, with an ID, the English text in ICU MessageFormat, and a
+//! description that lets translators do without seeing the app:
 //!
 //! ```ignore
-//! format_message!(intl, id: "status.reading.title", default_message: "Reading UID {uid}…", values: { uid: u64::from(uid) })
+//! format_message!(
+//!     intl,
+//!     id: "status.account",
+//!     default_message: "UID {uid}",
+//!     description: "An account, in a choice of accounts. A UID is an account's number in the game",
+//!     values: { uid: u64::from(uid) },
+//! )
 //! ```
 //!
 //! `locales/en.json` lists every message for translators. It's generated from the source, so don't

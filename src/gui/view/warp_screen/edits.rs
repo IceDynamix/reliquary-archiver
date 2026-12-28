@@ -24,7 +24,7 @@ pub fn account_switcher(s: &Ui, t: &Theme, layer: &mut Vec<El>) -> Option<El> {
             intl,
             id: "correction.account.uid",
             default_message: "UID {uid}",
-            description: "An account in the list of accounts on the warp screen",
+            description: "An account, in a list of accounts to show the warps of. A UID is an account's number in the game",
             values: { uid: u64::from(*uid) },
         );
         SelectOption::new(uid.to_string(), label)
@@ -55,7 +55,12 @@ pub fn dialogs(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) {
     if let Some(editing) = &s.warps.editing {
         let spec = Sheet {
             key: "correct",
-            title: format_message!(&s.intl, id: "correction.title", default_message: "Edit pity"),
+            title: format_message!(
+                &s.intl,
+                id: "correction.title",
+                default_message: "Edit pity",
+                description: "Title of the dialog that corrects how many warps a 5-star or 4-star took, or how many were made since the last one. An instruction",
+            ),
             width: 440.0,
             close: |s| s.warps.editing = None,
         };
@@ -70,18 +75,20 @@ fn explanation(intl: &Intl, editing: &Editing) -> String {
             intl,
             id: "correction.explain.pull",
             default_message: "{item}: pity when you got it.",
-            description: "The item is a character's or light cone's name",
+            description: "In the dialog that edits a pity: the field is for how many warps this 5-star or 4-star took. The item is the character's or light cone's name",
             values: { item: editing.subject.as_str() },
         ),
         Place::After if editing.anchor == POOL_START => format_message!(
             intl,
             id: "correction.explain.start",
             default_message: "Your pity before the first pull in your history. This will change the pity on your oldest pulls.",
+            description: "In the dialog that edits a pity: the fields are for the warps made before the first one in the saved history, since the 5-star before it. \"Pulls\" are warps",
         ),
         Place::After => format_message!(
             intl,
             id: "correction.explain.now",
             default_message: "Your pity right now. This won't change the pity on past pulls.",
+            description: "In the dialog that edits a pity: the fields are for how many warps were made since the last 5-star and 4-star. \"Pulls\" are warps",
         ),
     }
 }
@@ -89,13 +96,18 @@ fn explanation(intl: &Intl, editing: &Editing) -> String {
 /// The label of a pull's pity, for the pull's star rating
 fn pull_pity_label(intl: &Intl, rarity: u8) -> String {
     if rarity == 4 {
-        format_message!(intl, id: "correction.pull.pity4", default_message: "4-star pity")
+        format_message!(
+            intl,
+            id: "correction.pull.pity4",
+            default_message: "4-star pity",
+            description: "Label of a number field: how many pulls it took to get this 4-star",
+        )
     } else {
         format_message!(
             intl,
             id: "correction.pull.pity",
             default_message: "Pity",
-            description: "How many pulls it took to get this 5-star",
+            description: "Label of a number field: how many pulls it took to get this 5-star",
         )
     }
 }
@@ -110,25 +122,25 @@ fn outcome_labels(intl: &Intl) -> [String; 4] {
             intl,
             id: "correction.outcome.auto",
             default_message: "Auto",
-            description: "How the 50/50 went is worked out from the history, not set by hand",
+            description: "In the choice of how a 5-star's or 4-star's 50/50 went: worked out from the history, not set by hand",
         ),
         format_message!(
             intl,
             id: "correction.outcome.won",
             default_message: "Won",
-            description: "The 50/50 gave the featured 5-star",
+            description: "In the choice of how a 5-star's or 4-star's 50/50 went: it was the featured one",
         ),
         format_message!(
             intl,
             id: "correction.outcome.lost",
             default_message: "Lost",
-            description: "The 50/50 gave a 5-star that isn't the featured one",
+            description: "In the choice of how a 5-star's or 4-star's 50/50 went: it wasn't the featured one",
         ),
         format_message!(
             intl,
             id: "correction.outcome.guaranteed",
             default_message: "Guaranteed",
-            description: "There was no 50/50, the 5-star was sure to be the featured one",
+            description: "In the choice of how a 5-star's or 4-star's 50/50 went: there was none, it was sure to be the featured one",
         ),
     ]
 }
@@ -143,14 +155,14 @@ fn guarantee_labels(intl: &Intl, pool: Pool) -> [String; 3] {
             intl,
             id: "correction.guarantee.auto",
             default_message: "Auto",
-            description: "Whether the next 5-star is guaranteed is worked out from the history, not set by hand",
+            description: "In the choice of whether the next 5-star is guaranteed to be the featured one: worked out from the history, not set by hand",
         ),
         pool.odds().message(intl),
         format_message!(
             intl,
             id: "correction.guarantee.guaranteed",
             default_message: "Guaranteed",
-            description: "The next 5-star is sure to be the featured one",
+            description: "In the choice of whether the next 5-star is guaranteed to be the featured one. The other one is 50/50",
         ),
     ]
 }
@@ -201,7 +213,7 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
                                     intl,
                                     id: "correction.outcome.label",
                                     default_message: "How its {odds} went",
-                                    description: "The odds are 50/50, or 75/25 on light cone warps",
+                                    description: "Name of the choice between Auto, Won, Lost and Guaranteed, for a 5-star or 4-star, read out by screen readers. The odds of it being the featured one are 50/50, or 75/25 on light cone banners: How its 50/50 went",
                                     values: { odds: odds },
                                 ))
                                 .fit()
@@ -217,8 +229,18 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
             }
         }
         Place::After => {
-            let pity5 = format_message!(intl, id: "correction.counter.pity5", default_message: "5-star pity");
-            let pity4 = format_message!(intl, id: "correction.counter.pity4", default_message: "4-star pity");
+            let pity5 = format_message!(
+                intl,
+                id: "correction.counter.pity5",
+                default_message: "5-star pity",
+                description: "Label of a number field: how many pulls were made since the last 5-star",
+            );
+            let pity4 = format_message!(
+                intl,
+                id: "correction.counter.pity4",
+                default_message: "4-star pity",
+                description: "Label of a number field: how many pulls were made since the last 4-star",
+            );
             body = body
                 .child(number("correct-pity5", pity5, &editing.pity5, |e| &mut e.pity5))
                 .child(number("correct-pity4", pity4, &editing.pity4, |e| &mut e.pity4));
@@ -238,6 +260,7 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
                                 intl,
                                 id: "correction.guarantee.label",
                                 default_message: "Whether the next 5-star is guaranteed",
+                                description: "Name of the choice between Auto, 50/50 and Guaranteed, read out by screen readers. Guaranteed: sure to be the featured one",
                             ))
                             .fit()
                             .on_pick(|s: &mut Ui, i, _| {
@@ -272,7 +295,7 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
             intl,
             id: "correction.reset",
             default_message: "Reset",
-            description: "Button that removes the correction",
+            description: "Button that removes the correction the user made to a pity",
         );
         actions = actions.child(pill("correct-reset", &reset, Pill::Quiet).build(t, |s: &mut Ui, _| s.remove_correction(None)));
     }
@@ -280,7 +303,7 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
         intl,
         id: "correction.save",
         default_message: "Save",
-        description: "Button that saves the correction",
+        description: "Button that saves the correction the user made to a pity",
     );
     actions = actions.child(
         pill("correct-save", &save, Pill::Primary)

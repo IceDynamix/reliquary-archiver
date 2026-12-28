@@ -38,6 +38,9 @@ fn collect(source: TokenStream, file: &str, found: &mut Catalog, problems: &mut 
                 (Some(id), Some(message)) => {
                     let description = literal(&arguments, "description");
                     problems.extend(problems_in_english(&message).map(|problem| format!("{at}: {id}: {problem}")));
+                    if description.as_ref().is_none_or(|description| description.trim().is_empty()) {
+                        problems.push(format!("{at}: {id} needs a description, for translators"));
+                    }
                     let entry = Entry { message, description };
                     if found.get(&id).is_some_and(|other| *other != entry) {
                         problems.push(format!("{at}: {id} is another message's id too"));
@@ -315,11 +318,13 @@ fn messages_are_found_wherever_they_are() {
     let source = r#"
         #[cfg(windows)]
         fn a() { vec![pill(format_message!(intl, id: "in.vec", default_message: "It's \"on\"", description: "A switch"))]; }
-        const B: MessageDescriptor = formatjs_intl::message_descriptor!(id: "path", default_message: "B");
+        const B: MessageDescriptor = formatjs_intl::message_descriptor!(id: "path", default_message: "B", description: "A letter");
         fn c() { format_message!(intl, default_message: "No id"); }
-        fn d() { format_message!(intl, id: "path", default_message: "Not B"); }
-        fn e() { format_message!(intl, id: "no.other", default_message: "{n, plural, one {#}}", values: { n: 1i64 }); }
+        fn d() { format_message!(intl, id: "path", default_message: "Not B", description: "A letter"); }
+        fn e() { format_message!(intl, id: "no.other", default_message: "{n, plural, one {#}}", description: "A number", values: { n: 1i64 }); }
         macro_rules! m { ($text:literal) => { format_message!(intl, id: "from.macro", default_message: $text) } }
+        fn f() { format_message!(intl, id: "undescribed", default_message: "F"); }
+        fn g() { format_message!(intl, id: "blank", default_message: "G", description: " "); }
     "#;
     let (mut found, mut problems) = (Catalog::new(), Vec::new());
     collect(source.parse().unwrap(), "a.rs", &mut found, &mut problems);
@@ -328,7 +333,11 @@ fn messages_are_found_wherever_they_are() {
     assert_eq!(found["in.vec"].description.as_deref(), Some("A switch"));
     assert!(found.contains_key("path"));
     let lines: Vec<&str> = problems.iter().map(|problem| problem.split(' ').next().unwrap()).collect();
-    assert_eq!(lines, ["a.rs:5:", "a.rs:6:", "a.rs:7:", "a.rs:8:"], "{problems:#?}");
+    assert_eq!(
+        lines,
+        ["a.rs:5:", "a.rs:6:", "a.rs:7:", "a.rs:8:", "a.rs:9:", "a.rs:10:"],
+        "{problems:#?}"
+    );
 }
 
 #[test]
@@ -437,6 +446,7 @@ fn a_translation_is_used_and_falls_back_to_english() {
         german,
         id: "warps.status.kept.short",
         default_message: "{total, plural, one {# pull} other {# pulls}}",
+        description: "Status of the account's warps, in the warp screen's header: how many pulls are saved. Room for about 25 letters",
         values: { total: 7418u64 },
     );
     assert_eq!(pulls, "7.418 Züge");
@@ -444,10 +454,16 @@ fn a_translation_is_used_and_falls_back_to_english() {
         german,
         id: "correction.out-of-range",
         default_message: "A pity is from 1 to {most, number}",
+        description: "Error in the dialog that edits a pity, the number of warps a 5-star or 4-star took. The number is the highest pity possible, such as 90",
         values: { most: 7418u64 },
     );
     assert_eq!(missing, "A pity is from 1 to 7,418");
-    let broken = format_message!(german, id: "warps.status.tracking", default_message: "Tracking new warps");
+    let broken = format_message!(
+        german,
+        id: "warps.status.tracking",
+        default_message: "Tracking new warps",
+        description: "Status of the account's warps, when none are saved yet: the app saves new ones as they're made. Room for about 25 letters",
+    );
     assert_eq!(broken, "Tracking new warps");
 }
 
@@ -493,6 +509,7 @@ fn the_pseudo_locale_is_accented_and_longer() {
         &intl,
         id: "warps.status.kept.short",
         default_message: "{total, plural, one {# pull} other {# pulls}}",
+        description: "Status of the account's warps, in the warp screen's header: how many pulls are saved. Room for about 25 letters",
         values: { total: 2u64 },
     );
     assert_eq!(pulls, "2 pülls ~~");

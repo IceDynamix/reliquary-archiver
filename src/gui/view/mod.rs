@@ -198,14 +198,14 @@ fn header(s: &Ui, t: &Theme) -> El {
         intl,
         id: "shell.version",
         default_message: "Version {version}",
-        description: "The app's own version, such as 1.2.3, under its name",
+        description: "Under this app's name: its version, such as 1.2.3",
         values: { version: env!("CARGO_PKG_VERSION") },
     );
     let logs = format_message!(
         intl,
         id: "shell.open-logs",
         default_message: "Logs",
-        description: "Tooltip of the button that opens the app's log",
+        description: "Tooltip of the button that opens the app's log. A noun",
     );
     let settings = format_message!(
         intl,
@@ -261,7 +261,7 @@ fn update_banner(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> Option<El> {
                 intl,
                 id: "update.install",
                 default_message: "Update",
-                description: "Button that updates the app now",
+                description: "Button that installs a new version of this app now. A verb",
             );
             (title, vec![
                 pill("update-later", &later, Pill::Quiet).build(t, |s, _| s.update_dismissed = true),
@@ -271,7 +271,12 @@ fn update_banner(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> Option<El> {
             ])
         }
         Update::Installing => (
-            format_message!(intl, id: "update.installing", default_message: "Installing… the app will restart"),
+            format_message!(
+                intl,
+                id: "update.installing",
+                default_message: "Installing… the app will restart",
+                description: "Status in the card about a new version of this app, while it's installed",
+            ),
             vec![rune_kit::Spinner::new().size(16.0).color(t.accent).build(&t.kit)],
         ),
         _ => return None,
@@ -280,7 +285,7 @@ fn update_banner(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> Option<El> {
         intl,
         id: "update.tab",
         default_message: "Update",
-        description: "Title of the card about a new version of the app",
+        description: "Title of the card about a new version of this app. A noun",
     );
 
     Some(
@@ -379,7 +384,7 @@ fn notice_band(notice: &Notice, intl: &Intl, cx: &Cx<Ui>, t: &Theme) -> El {
             intl,
             id: "shell.notice.show-in-folder",
             default_message: "Show in folder",
-            description: "Button that shows the file that was just saved in the system's file manager",
+            description: "Button in a notification, that shows the file that was just saved in the system's file manager",
         );
         band = band.child(pill("reveal-file", &show, Pill::Secondary).build(t, move |_, _| super::services::reveal(&file)));
     }
