@@ -153,6 +153,7 @@ pub struct Summary {
     pub request_counter: Option<u32>,
     pub key: Option<KeyState>,
     pub last_sync: Option<Timestamp>,
+    /// Why the latest sync since the app started failed, if it did
     pub last_error: Option<ApiError>,
     /// When the history is next looked at for the live pulls waiting
     pub next_look: Option<Timestamp>,
@@ -357,6 +358,8 @@ struct Worker {
     due: HashMap<u32, Instant>,
     /// Accounts whose last full sync failed, the next one is full again
     full_pending: HashSet<u32>,
+    /// Why each account's last sync failed, until one works
+    errors: HashMap<u32, ApiError>,
     /// The command being handled, 0 for what the worker does on its own
     job: Job,
 }
@@ -368,6 +371,7 @@ impl Worker {
             report,
             due: HashMap::new(),
             full_pending: HashSet::new(),
+            errors: HashMap::new(),
             job: 0,
         }
     }
@@ -539,6 +543,7 @@ impl Worker {
         let at = Instant::now() + RETRY_AFTER_FAILURE;
         let due = self.due.entry(uid).or_insert(at);
         *due = (*due).min(at);
+        info!(uid, within = ?RETRY_AFTER_FAILURE, "will try the sync again");
         true
     }
 
@@ -606,7 +611,7 @@ impl Worker {
                 Err(e) => error!(%e, "couldn't keep the synced warps"),
             }
         }
-        self.mark_synced(uid, Some(&error));
+        self.errors.insert(uid, error.clone());
         match error {
             ApiError::Expired => {
                 self.forget_key(uid);
@@ -637,7 +642,10 @@ impl Worker {
             Ok(dropped) => warn!(uid, dropped, "dropped live pulls the history never recognized"),
             Err(e) => warn!(%e, uid, "couldn't drop stale live pulls"),
         }
-        self.mark_synced(uid, None);
+        self.errors.remove(&uid);
+        if let Err(e) = self.store.set_synced(uid, Timestamp::now()) {
+            warn!(%e, uid, "couldn't note the sync");
+        }
         if full {
             self.full_pending.remove(&uid);
         }
@@ -661,12 +669,6 @@ impl Worker {
         }
         self.report_accounts();
         self.show(uid);
-    }
-
-    fn mark_synced(&mut self, uid: u32, error: Option<&ApiError>) {
-        if let Err(e) = self.store.set_synced(uid, Timestamp::now(), error) {
-            warn!(%e, uid, "couldn't note the sync");
-        }
     }
 
     /// Stops using the account's key: it expired, was refused, or is another account's
@@ -847,7 +849,10 @@ impl Worker {
 
     fn show(&self, uid: u32) {
         match summary(&self.store, uid, Timestamp::now()) {
-            Ok(summary) => (self.report)(Update::Summary(Box::new(summary))),
+            Ok(mut summary) => {
+                summary.last_error = self.errors.get(&uid).cloned();
+                (self.report)(Update::Summary(Box::new(summary)));
+            }
             Err(e) => error!(%e, "couldn't read the warps"),
         }
     }
@@ -945,7 +950,7 @@ fn history_complete(account: &AccountState, pulls: &[Pull]) -> bool {
         .is_some_and(|counter| requests_kept(pulls) > counter as usize)
 }
 
-/// How the account stands at `now`
+/// How the account stands at `now`. The store doesn't know of sync errors, [`Worker::show`] adds the last
 fn summary(store: &Store, uid: u32, now: Timestamp) -> rusqlite::Result<Summary> {
     let pulls = store.pulls(uid)?;
     let rate_ups = store.rate_ups()?;
@@ -1021,7 +1026,7 @@ fn summary(store: &Store, uid: u32, now: Timestamp) -> rusqlite::Result<Summary>
         request_counter: account.request_counter,
         key,
         last_sync: account.last_sync,
-        last_error: account.last_error,
+        last_error: None,
         pools,
         names,
         banners,
@@ -1191,6 +1196,35 @@ mod tests {
         worker.handle(Command::Sync(801234567)).await;
         worker.handle(Command::UseLink("https://example.com/no-key-here".into())).await;
         assert_eq!(*busy.lock().unwrap(), vec![None, None]);
+    }
+
+    #[tokio::test]
+    async fn a_sync_error_shows_until_a_sync_works() {
+        const UID: u32 = 801234567;
+        let shown = Arc::new(Mutex::new(Vec::new()));
+        let heard = shown.clone();
+        let mut worker = Worker::new(
+            Store::open_in_memory().unwrap(),
+            Arc::new(move |update| {
+                if let Update::Summary(summary) = update {
+                    heard
+                        .lock()
+                        .unwrap()
+                        .push((summary.uid, summary.last_error, summary.last_sync.is_some()));
+                }
+            }),
+        );
+        worker.sync_failed(UID, ApiError::Throttled, &[], true, false);
+        // Another account doesn't have it, and coming back it's still there
+        worker.handle(Command::Show(UID + 1)).await;
+        worker.handle(Command::Show(UID)).await;
+        worker.sync_succeeded(UID, &[], &[], true, false);
+        assert_eq!(*shown.lock().unwrap(), [
+            (UID, Some(ApiError::Throttled), false),
+            (UID + 1, None, false),
+            (UID, Some(ApiError::Throttled), false),
+            (UID, None, true),
+        ]);
     }
 
     #[tokio::test]

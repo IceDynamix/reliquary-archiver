@@ -15,7 +15,7 @@ use reliquary_archiver::export::gacha::Banner;
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
-use super::api::{ApiError, HistoryKey};
+use super::api::HistoryKey;
 use super::reconcile::{self, LiveRow};
 use super::stats::{Correction, Corrections, Featured, Outcome, POOL_START, Place, RateUps};
 use super::{Pool, Pull, Sources, from_second};
@@ -55,6 +55,7 @@ CREATE TABLE accounts (
     request_counter INTEGER,
     -- Unix seconds
     last_sync       INTEGER,
+    -- Unused. v0.21.0 kept the last sync error here, and still reads it
     last_error      TEXT
 );
 
@@ -150,7 +151,6 @@ pub struct StoredKey {
 pub struct AccountState {
     pub request_counter: Option<u32>,
     pub last_sync: Option<Timestamp>,
-    pub last_error: Option<ApiError>,
 }
 
 /// What a merge did
@@ -586,28 +586,20 @@ impl Store {
     pub fn account(&self, uid: u32) -> rusqlite::Result<AccountState> {
         Ok(self
             .conn
-            .query_row(
-                "SELECT request_counter, last_sync, last_error FROM accounts WHERE uid = ?1",
-                [uid],
-                |row| {
-                    Ok(AccountState {
-                        request_counter: row.get(0)?,
-                        last_sync: row.get::<_, Option<i64>>(1)?.map(from_second),
-                        // Earlier versions stored plain text, which the next sync replaces
-                        last_error: row.get::<_, Option<String>>(2)?.and_then(|error| serde_json::from_str(&error).ok()),
-                    })
-                },
-            )
+            .query_row("SELECT request_counter, last_sync FROM accounts WHERE uid = ?1", [uid], |row| {
+                Ok(AccountState {
+                    request_counter: row.get(0)?,
+                    last_sync: row.get::<_, Option<i64>>(1)?.map(from_second),
+                })
+            })
             .optional()?
             .unwrap_or_default())
     }
 
-    pub fn set_synced(&self, uid: u32, at: Timestamp, error: Option<&ApiError>) -> rusqlite::Result<()> {
-        let error = error.map(|error| serde_json::to_string(error).expect("it's plain data"));
+    pub fn set_synced(&self, uid: u32, at: Timestamp) -> rusqlite::Result<()> {
         self.conn.execute(
-            "INSERT INTO accounts (uid, last_sync, last_error) VALUES (?1, ?2, ?3)
-             ON CONFLICT (uid) DO UPDATE SET last_sync = COALESCE(?2, last_sync), last_error = ?3",
-            params![uid, error.is_none().then_some(at.as_second()), error],
+            "INSERT INTO accounts (uid, last_sync) VALUES (?1, ?2) ON CONFLICT (uid) DO UPDATE SET last_sync = ?2",
+            params![uid, at.as_second()],
         )?;
         Ok(())
     }
@@ -1053,24 +1045,6 @@ mod tests {
         assert_eq!(store.drop_stale_live(UID, &[Pool::Standard], from_second(5000)).unwrap(), 1);
         let corrections = store.corrections(UID).unwrap();
         assert_eq!(corrections[&Pool::Standard][&(kept.row.unwrap(), Place::After)], set);
-    }
-
-    #[test]
-    fn a_sync_error_is_kept_and_plain_text_from_older_versions_is_dropped() {
-        let store = Store::open_in_memory().unwrap();
-        let synced = from_second(1000);
-        store.set_synced(UID, synced, None).unwrap();
-        for error in [ApiError::Expired, ApiError::Other(-1, "system \"busy\"".into())] {
-            store.set_synced(UID, from_second(2000), Some(&error)).unwrap();
-            let account = store.account(UID).unwrap();
-            assert_eq!(account.last_error, Some(error));
-            assert_eq!(account.last_sync, Some(synced), "a failed sync isn't a sync");
-        }
-        store
-            .conn
-            .execute("UPDATE accounts SET last_error = 'the authkey has expired'", [])
-            .unwrap();
-        assert_eq!(store.account(UID).unwrap().last_error, None);
     }
 
     #[test]

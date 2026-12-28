@@ -47,7 +47,7 @@ impl HistoryKey {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ApiError {
     /// The authkey is too old, the game hands out a new one when the history page is opened
     Expired,
