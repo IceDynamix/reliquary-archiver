@@ -1411,7 +1411,7 @@ fn banner_line(s: &Ui, view: &View, running: &[&PoolBanner], t: &Theme) -> El {
                 format_message!(
                     intl,
                     id: "warp-screen.every-standard",
-                    default_message: "Every standard 5-star",
+                    default_message: "Every standard 5★",
                     description: "What the game's permanent banner can give: any of the 5-stars that are always available. Shown where other banners have the featured 5-star's name",
                 ),
                 None,
@@ -1573,22 +1573,22 @@ fn four_star_text(intl: &Intl, pool: Pool, stats: &PoolStats) -> String {
         Some(true) => format_message!(
             intl,
             id: "warp-screen.four-star.featured",
-            default_message: "4-star within {warps, number}, next one featured",
-            description: "A 4-star is certain within this many more warps, and it's sure to be a featured one. In a row of facts: 61 to soft pity, 78 to hard pity · 4-star within 5, next one featured",
+            default_message: "4★ within {warps, number}, next one featured",
+            description: "A 4-star is certain within this many more warps, and it's sure to be a featured one. In a row of facts: 61 to soft pity, 78 to hard pity · 4★ within 5, next one featured",
             values: { warps: within },
         ),
         Some(false) => format_message!(
             intl,
             id: "warp-screen.four-star.odds",
-            default_message: "4-star within {warps, number}, next one a {odds}",
-            description: "A 4-star is certain within this many more warps. The odds for it to be a featured one are 50/50, or 75/25 on light cone banners. In a row of facts: 61 to soft pity, 78 to hard pity · 4-star within 5, next one a 50/50",
+            default_message: "4★ within {warps, number}, next one a {odds}",
+            description: "A 4-star is certain within this many more warps. The odds for it to be a featured one are 50/50, or 75/25 on light cone banners. In a row of facts: 61 to soft pity, 78 to hard pity · 4★ within 5, next one a 50/50",
             values: { warps: within, odds: pool.odds().message(intl) },
         ),
         None => format_message!(
             intl,
             id: "warp-screen.four-star",
-            default_message: "4-star within {warps, number}",
-            description: "A 4-star is certain within this many more warps. In a row of facts: 61 to soft pity, 78 to hard pity · 4-star within 5",
+            default_message: "4★ within {warps, number}",
+            description: "A 4-star is certain within this many more warps. In a row of facts: 61 to soft pity, 78 to hard pity · 4★ within 5",
             values: { warps: within },
         ),
     }
@@ -1747,8 +1747,8 @@ fn odds_row(view: &View, intl: &Intl, t: &Theme) -> El {
             let any = format_message!(
                 intl,
                 id: "warp-screen.odds.five-star",
-                default_message: "a 5-star",
-                description: "Caption under the chance of getting any 5-star with the warps the account can afford, such as 73%",
+                default_message: "any 5★",
+                description: "Caption under the chance of getting any 5★ with the warps the account can afford, such as 73%",
             );
             figures.push(figure(percent(intl, odds::within(&five, budget.warps)), &any, t));
             if let Some(featured) = &featured {
@@ -1786,7 +1786,7 @@ fn odds_row(view: &View, intl: &Intl, t: &Theme) -> El {
             let any = format_message!(
                 intl,
                 id: "warp-screen.average.five-star",
-                default_message: "to a 5-star",
+                default_message: "to a 5★",
                 description: "Caption under how many warps any 5-star takes on average, such as ~62",
             );
             figures.push(figure(about(intl, odds::expected(&five)), &any, t));
@@ -1968,20 +1968,20 @@ fn name_tags(view: &View, item: u32, intl: &Intl, t: &Theme) -> El {
         (Some(_), _) => format_message!(
             intl,
             id: "warp-screen.hero.featured",
-            default_message: "Featured 5-star",
+            default_message: "Featured 5★",
             description: "Under the name of a banner's featured 5-star character or light cone",
         ),
         (None, Some(five)) => format_message!(
             intl,
             id: "warp-screen.hero.latest",
-            default_message: "Latest 5-star · {pity}",
-            description: "Under the name of the last 5-star the account got. The pity is how many warps it took and how its odds went: Latest 5-star · pity 71, won the 50/50",
+            default_message: "Latest 5★ · {pity}",
+            description: "Under the name of the last 5-star the account got. The pity is how many warps it took and how its odds went: Latest 5★ · pity 71, won the 50/50",
             values: { pity: pity_text(intl, view.pool, five.pity, five.outcome) },
         ),
         (None, None) => format_message!(
             intl,
             id: "warp-screen.hero.five-star",
-            default_message: "5-star",
+            default_message: "5★",
             description: "Under the name of a 5-star character or light cone, as its rarity",
         ),
     };
@@ -2065,8 +2065,8 @@ fn history_strip(view: &View, width: f32, intl: &Intl, t: &Theme) -> El {
     let mut summary_words = vec![format_message!(
         intl,
         id: "warp-screen.strip.count",
-        default_message: "{count, plural, one {# 5-star} other {# 5-stars}}",
-        description: "How many 5-stars the account got on this kind of banner. In a row of facts: 9 5-stars · avg 66 · won 3 of 6 · 602 warps. Keep it short",
+        default_message: "{count, number} 5★",
+        description: "How many 5-stars the account got on this kind of banner. In a row of facts: 9 5★ · avg 66 · won 3 of 6 · 602 warps. Keep it short",
         values: { count: stats.count5 as u64 },
     )];
     if let Some(avg) = stats.avg_pity5 {
@@ -2074,7 +2074,7 @@ fn history_strip(view: &View, width: f32, intl: &Intl, t: &Theme) -> El {
             intl,
             id: "warp-screen.strip.average",
             default_message: "avg {pity, number}",
-            description: "How many warps a 5-star took on average. In a row of facts: 9 5-stars · avg 66 · won 3 of 6 · 602 warps. Keep it short",
+            description: "How many warps a 5-star took on average. In a row of facts: 9 5★ · avg 66 · won 3 of 6 · 602 warps. Keep it short",
             values: { pity: avg.round_ties_even() as u64 },
         ));
     }
@@ -2083,7 +2083,7 @@ fn history_strip(view: &View, width: f32, intl: &Intl, t: &Theme) -> El {
             intl,
             id: "warp-screen.strip.won",
             default_message: "won {won, number} of {played, number}",
-            description: "How many 50/50s gave the featured 5-star. In a row of facts: 9 5-stars · avg 66 · won 3 of 6 · 602 warps. Keep it short",
+            description: "How many 50/50s gave the featured 5-star. In a row of facts: 9 5★ · avg 66 · won 3 of 6 · 602 warps. Keep it short",
             values: { won: stats.won5 as u64, played: stats.played5 as u64 },
         ));
     }
@@ -2091,7 +2091,7 @@ fn history_strip(view: &View, width: f32, intl: &Intl, t: &Theme) -> El {
         intl,
         id: "warp-screen.strip.warps",
         default_message: "{count, plural, one {# warp} other {# warps}}",
-        description: "How many warps the account made on this kind of banner. In a row of facts: 9 5-stars · avg 66 · won 3 of 6 · 602 warps. Keep it short",
+        description: "How many warps the account made on this kind of banner. In a row of facts: 9 5★ · avg 66 · won 3 of 6 · 602 warps. Keep it short",
         values: { count: stats.total as u64 },
     ));
 
@@ -2105,7 +2105,7 @@ fn history_strip(view: &View, width: f32, intl: &Intl, t: &Theme) -> El {
     let title = format_message!(
         intl,
         id: "warp-screen.strip.title",
-        default_message: "5-star history",
+        default_message: "5★ history",
         description: "Title over a chart of every 5-star the account got on this kind of banner",
     );
     let head = row().w_full().gap(8.0).child(kicker(&title, t.muted)).child(
@@ -2126,7 +2126,7 @@ fn history_strip(view: &View, width: f32, intl: &Intl, t: &Theme) -> El {
         let words = format_message!(
             intl,
             id: "warp-screen.strip.empty",
-            default_message: "No 5-stars here yet",
+            default_message: "No 5★ here yet",
             description: "In place of a chart of 5-stars, when the account has none from this kind of banner",
         );
         row().h(tall).center_y().child(text(words).font(theme::SMALL).color(t.faint))
