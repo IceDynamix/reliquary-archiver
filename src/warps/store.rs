@@ -1056,6 +1056,24 @@ mod tests {
     }
 
     #[test]
+    fn a_sync_error_is_kept_and_plain_text_from_older_versions_is_dropped() {
+        let store = Store::open_in_memory().unwrap();
+        let synced = from_second(1000);
+        store.set_synced(UID, synced, None).unwrap();
+        for error in [ApiError::Expired, ApiError::Other(-1, "system \"busy\"".into())] {
+            store.set_synced(UID, from_second(2000), Some(&error)).unwrap();
+            let account = store.account(UID).unwrap();
+            assert_eq!(account.last_error, Some(error));
+            assert_eq!(account.last_sync, Some(synced), "a failed sync isn't a sync");
+        }
+        store
+            .conn
+            .execute("UPDATE accounts SET last_error = 'the authkey has expired'", [])
+            .unwrap();
+        assert_eq!(store.account(UID).unwrap().last_error, None);
+    }
+
+    #[test]
     fn corrections_from_an_import_are_pinned_by_id_and_leave_the_users_alone() {
         let mut store = Store::open_in_memory().unwrap();
         store

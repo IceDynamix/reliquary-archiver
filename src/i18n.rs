@@ -7,10 +7,10 @@
 //! ```
 //!
 //! `locales/en.json` lists every message for translators. It's generated from the source, so don't
-//! edit it by hand: run `UPDATE_LOCALES=1 cargo test i18n`. The tests fail if it's out of date or if
+//! edit it by hand: run `UPDATE_LOCALES=1 cargo test --features gui i18n`. The tests fail if it's out of date or if
 //! a translation is invalid.
 //!
-//! Missing translations fall back to English. Logs always use [`english`].
+//! Missing translations fall back to English. Logs are never translated, so they don't use this.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -25,6 +25,7 @@ use icu::decimal::DecimalFormatter;
 use icu::decimal::input::Decimal;
 use icu::list::options::{ListFormatterOptions, ListLength};
 use icu::list::{ListFormatter, ListFormatterPreferences};
+use icu::locale::Locale;
 
 #[cfg(debug_assertions)]
 mod pseudo;
@@ -35,7 +36,7 @@ mod tests;
 const SOURCE: &str = "en";
 
 pub struct Language {
-    /// Its BCP 47 tag, such as `zh-CN`
+    /// Its BCP 47 tag, as short as can be so that every region finds it: `zh`, not `zh-CN`
     pub tag: &'static str,
     /// The language's own name, such as `Deutsch`
     pub name: &'static str,
@@ -86,20 +87,26 @@ static CATALOG: LazyLock<Arc<MessageCatalog>> = LazyLock::new(|| {
 
 /// Messages in the available language that best matches `tag`, or English if none does
 pub fn for_language(tag: &str) -> Intl {
-    static CACHE: LazyLock<Arc<IntlCache>> = LazyLock::new(Arc::default);
-    let intl = |tag| Intl::try_new([tag], SOURCE, CATALOG.clone(), CACHE.clone());
-    intl(tag).or_else(|_| intl(SOURCE)).expect("English is always there")
+    for_languages([tag])
 }
 
-/// Messages in English, for the logs
+/// Messages in the first of the system's languages that's available, or English if none is
+pub fn for_system() -> Intl {
+    for_languages(sys_locale::get_locales())
+}
+
+/// Messages in the first of `tags` that's available, or English if none is
+fn for_languages<S: AsRef<str>>(tags: impl IntoIterator<Item = S>) -> Intl {
+    static CACHE: LazyLock<Arc<IntlCache>> = LazyLock::new(Arc::default);
+    // The system can list tags that aren't valid, such as `C`, and one is an error for all of them
+    let tags = tags.into_iter().filter(|tag| tag.as_ref().parse::<Locale>().is_ok());
+    Intl::try_new(tags, SOURCE, CATALOG.clone(), CACHE.clone()).expect("every tag is valid, and English is always there")
+}
+
+#[cfg(test)]
 pub fn english() -> &'static Intl {
     static ENGLISH: LazyLock<Intl> = LazyLock::new(|| for_language(SOURCE));
     &ENGLISH
-}
-
-/// The system's language
-pub fn system_language() -> String {
-    sys_locale::get_locale().unwrap_or_else(|| SOURCE.into())
 }
 
 /// The tag and name of each available language. Debug builds include a pseudo-locale for finding
@@ -145,6 +152,12 @@ pub fn month_day(intl: &Intl, day: jiff::civil::Date) -> String {
         (Ok(formatter), Ok(date)) => formatter.format(&date).to_string(),
         _ => day.strftime("%m-%d").to_string(),
     }
+}
+
+/// Joins facts into a row, `12 warps · avg 62`. Only for facts that make sense alone and in any
+/// order. Parts that depend on each other belong in one message
+pub fn facts(facts: &[String]) -> String {
+    facts.join(" · ")
 }
 
 /// Formats `items` as a list, `a, b, c` in English

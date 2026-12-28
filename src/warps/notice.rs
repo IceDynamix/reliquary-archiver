@@ -1,5 +1,5 @@
-//! Notices from the warp service. [`Notice::title`] and [`Notice::detail`] format them, in the current
-//! language for the window and in English for the headless log.
+//! Notices from the warp service, for the window. [`Notice::title`] and [`Notice::detail`] format them
+//! in its language. The service logs what happens itself, so without the window nothing reads these.
 
 use std::path::PathBuf;
 
@@ -7,6 +7,7 @@ use super::Pool;
 use super::api::ApiError;
 use super::authkey::NoKey;
 use super::csv::CsvError;
+#[cfg(feature = "gui")]
 use crate::i18n::{self, Intl, format_message};
 
 /// Something the warp service did, or couldn't do, that the user should hear about
@@ -98,6 +99,7 @@ pub enum Unavailable {
     CantOpen { path: PathBuf, error: String },
 }
 
+#[cfg(feature = "gui")]
 impl Unavailable {
     pub fn message(&self, intl: &Intl) -> String {
         match self {
@@ -130,6 +132,7 @@ pub enum Progress {
     ReadingBackup,
 }
 
+#[cfg(feature = "gui")]
 impl Progress {
     pub fn message(self, intl: &Intl) -> String {
         match self {
@@ -153,6 +156,7 @@ impl Progress {
     }
 }
 
+#[cfg(feature = "gui")]
 impl Pool {
     /// The short name, for showing on its own. Use [`Pool::full_name`] inside a message, and
     /// [`Pool::label`] in exports
@@ -233,7 +237,10 @@ impl Notice {
             _ => Tone::Error,
         }
     }
+}
 
+#[cfg(feature = "gui")]
+impl Notice {
     pub fn title(&self, intl: &Intl) -> String {
         match self {
             Notice::NoCachedKey(_) => format_message!(intl, id: "notice.no-cached-key.title", default_message: "No authkey found"),

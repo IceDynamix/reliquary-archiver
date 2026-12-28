@@ -85,7 +85,7 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
         Place::At => format_message!(
             intl,
             id: "correction.explain.pull",
-            default_message: "The pity you got {item} at.",
+            default_message: "{item}: the pity you got it at.",
             description: "The item is a character's or light cone's name",
             values: { item: editing.subject.as_str() },
         ),

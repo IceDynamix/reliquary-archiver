@@ -11,6 +11,7 @@ use serde_with::{DisplayFromStr, serde_as};
 use tracing::{debug, info};
 
 use super::{Pool, Pull, Sources};
+#[cfg(feature = "gui")]
 use crate::i18n::{Intl, format_message};
 
 /// What a request to the history needs besides the pool and page
@@ -60,8 +61,10 @@ pub enum ApiError {
     Other(i64, String),
 }
 
+#[cfg(feature = "gui")]
 impl ApiError {
-    /// The error in `intl`'s language. Details from the server or the system aren't translated
+    /// The error in `intl`'s language. Details from the server or the system aren't translated. Logs
+    /// use `Debug` instead
     pub fn message(&self, intl: &Intl) -> String {
         match self {
             ApiError::Expired => format_message!(intl, id: "warps.api.expired", default_message: "The authkey has expired"),
@@ -91,13 +94,6 @@ impl ApiError {
                 values: { message: message.as_str(), code: *code },
             ),
         }
-    }
-}
-
-/// English, for the logs
-impl std::fmt::Display for ApiError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.message(crate::i18n::english()))
     }
 }
 

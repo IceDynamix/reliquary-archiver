@@ -3,10 +3,12 @@
 //! This scans the source's tokens instead of using FormatJS's own tool, which silently skips messages
 //! inside other macros such as `vec![…]`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use formatjs_icu_messageformat_parser::{ArgumentKind, Parser, ParserOptions, message_arguments};
+use formatjs_icu_messageformat_parser::types::{PluralType, ValidPluralRule};
+use formatjs_icu_messageformat_parser::{ArgumentKind, MessageFormatElement, Parser, ParserOptions, message_arguments};
+use icu::plurals::{PluralRuleType, PluralRules};
 use proc_macro2::{TokenStream, TokenTree};
 
 use super::*;
@@ -58,44 +60,83 @@ fn literal(arguments: &[TokenTree], name: &str) -> Option<String> {
     })
 }
 
-type Arguments = BTreeMap<String, std::collections::BTreeSet<ArgumentKind>>;
-
-/// The placeholders in a message, or the parse error
-fn arguments(message: &str) -> Result<Arguments, String> {
-    // An apostrophe before a brace escapes it, so the placeholder would show up as text
-    if message.contains("'{") || message.contains("'}") {
-        return Err("has ' right before a brace, which ICU takes for a quote. Use ’".into());
+fn parse(message: &str) -> Result<Vec<MessageFormatElement>, String> {
+    if message.trim().is_empty() {
+        return Err("is blank".into());
+    }
+    // An apostrophe before one of these escapes it, so a placeholder or number would show up as text
+    if message
+        .as_bytes()
+        .windows(2)
+        .any(|pair| pair[0] == b'\'' && b"{}#<>".contains(&pair[1]))
+    {
+        return Err("has ' right before one of {}#<>, which ICU takes for a quote. Use ’".into());
     }
     let options = ParserOptions {
         requires_other_clause: true,
         ..Default::default()
     };
-    match Parser::new(message, options).parse() {
-        Ok(parsed) => Ok(message_arguments(&parsed)),
-        Err(error) => Err(format!("isn't valid ICU: {error:?}")),
-    }
+    Parser::new(message, options)
+        .parse()
+        .map_err(|error| format!("isn't valid ICU: {error:?}"))
 }
 
 fn problems_in_english(message: &str) -> impl Iterator<Item = String> {
     // formatjs_intl trims and joins whitespace in the source, `locales/en.json` has to match
     let spaces = (message.split_whitespace().collect::<Vec<_>>().join(" ") != message).then(|| "has extra whitespace".into());
-    arguments(message).err().into_iter().chain(spaces)
+    parse(message).err().into_iter().chain(spaces)
 }
 
-/// The errors in `translation`, compared to the messages in the source
-fn problems_in_translation(source: &Catalog, translation: &Catalog) -> Vec<String> {
+/// The plural forms `language` uses for a number up to 1000 that the message doesn't have. Rarer ones,
+/// such as French's `many` for a million, can be left out
+fn missing_plurals(message: &[MessageFormatElement], language: &Locale) -> BTreeSet<String> {
+    let mut missing = BTreeSet::new();
+    for element in message {
+        match element {
+            MessageFormatElement::Plural(plural) => {
+                let kind = match plural.plural_type {
+                    PluralType::Cardinal => PluralRuleType::Cardinal,
+                    PluralType::Ordinal => PluralRuleType::Ordinal,
+                };
+                let rules = PluralRules::try_new(language.into(), kind.into()).expect("every language has plural rules");
+                for n in 0..=1000 {
+                    if plural.options.contains_key(&ValidPluralRule::Exact(format!("={n}"))) {
+                        continue;
+                    }
+                    let form = format!("{:?}", rules.category_for(n - plural.offset)).to_lowercase();
+                    if !plural.options.contains_key(&ValidPluralRule::from_str(&form)) {
+                        missing.insert(format!("{{{}}} needs the plural form `{form}`", plural.value));
+                    }
+                }
+                missing.extend(plural.options.values().flat_map(|option| missing_plurals(&option.value, language)));
+            }
+            MessageFormatElement::Select(select) => {
+                missing.extend(select.options.values().flat_map(|option| missing_plurals(&option.value, language)));
+            }
+            MessageFormatElement::Tag(tag) => missing.extend(missing_plurals(&tag.children, language)),
+            _ => {}
+        }
+    }
+    missing
+}
+
+/// The errors in the translation to `tag`, compared to the messages in the source
+fn problems_in_translation(tag: &str, source: &Catalog, translation: &Catalog) -> Vec<String> {
+    let language: Locale = tag.parse().expect("a valid tag");
     let mut problems = Vec::new();
     for (id, entry) in translation {
         let Some(english) = source.get(id) else {
             problems.push(format!("{id}: there's no such message"));
             continue;
         };
-        let (Ok(expected), given) = (arguments(&english.message), arguments(&entry.message)) else {
+        let (Ok(expected), given) = (parse(&english.message), parse(&entry.message)) else {
             continue;
         };
         match given {
             Err(problem) => problems.push(format!("{id}: {problem}")),
             Ok(given) => {
+                problems.extend(missing_plurals(&given, &language).iter().map(|problem| format!("{id}: {problem}")));
+                let (expected, given) = (message_arguments(&expected), message_arguments(&given));
                 for (name, kinds) in &given {
                     match expected.get(name) {
                         None => problems.push(format!("{id}: the English has no {{{name}}}")),
@@ -155,7 +196,7 @@ fn the_english_catalog_matches_the_source() {
     let written: Catalog = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     assert!(
         written == found,
-        "locales/en.json is out of date, write it with `UPDATE_LOCALES=1 cargo test i18n`"
+        "locales/en.json is out of date, write it with `UPDATE_LOCALES=1 cargo test --features gui i18n`"
     );
 }
 
@@ -178,7 +219,7 @@ fn every_translation_can_be_shown() {
         let names: HashMap<u32, String> = serde_json::from_str(language.items).unwrap();
         assert!(!names.is_empty(), "{} has no names", language.tag);
         let translation: Catalog = serde_json::from_str(language.catalog).unwrap();
-        let problems = problems_in_translation(&source, &translation);
+        let problems = problems_in_translation(language.tag, &source, &translation);
         assert!(problems.is_empty(), "{}:\n{}", language.tag, problems.join("\n"));
 
         // Only visible with `--nocapture`, which CI uses
@@ -186,6 +227,12 @@ fn every_translation_can_be_shown() {
         println!("{}: {} of {} translated", language.tag, source.len() - missing.len(), source.len());
         for id in missing {
             println!("  missing {id}");
+        }
+        // Some are the same in both languages, but many can mean that untranslated text was exported
+        for (id, entry) in &source {
+            if translation.get(id).is_some_and(|translated| translated.message == entry.message) {
+                println!("  same as the English {id}");
+            }
         }
     }
 }
@@ -214,7 +261,8 @@ fn messages_are_found_wherever_they_are() {
 #[test]
 fn translations_that_would_go_wrong_are_caught() {
     let source = catalog(&[("count", "{n, number} pulls"), ("uid", "UID {uid}")]);
-    let problems = |id, message| problems_in_translation(&source, &catalog(&[(id, message)])).len();
+    let problems_in = |tag, id, message| problems_in_translation(tag, &source, &catalog(&[(id, message)])).len();
+    let problems = |id, message| problems_in("de", id, message);
 
     assert_eq!(problems("count", "{n, plural, one {# Zug} other {# Züge}}"), 0);
     assert_eq!(problems("uid", "UID : {uid}"), 0);
@@ -224,8 +272,46 @@ fn translations_that_would_go_wrong_are_caught() {
     assert_eq!(problems("count", "{n, plural, one {# Zug"), 1, "cut short");
     assert_eq!(problems("count", "Züge"), 1, "leaves out n");
     assert_eq!(problems("uid", "{id} {uid}"), 1, "a value the English doesn't have");
-    assert_eq!(problems("uid", "{uid, plural, other {#}}"), 1, "a plural of what isn't a number");
+    assert_eq!(
+        problems("uid", "{uid, plural, one {#} other {#}}"),
+        1,
+        "a plural of what isn't a number"
+    );
     assert_eq!(problems("uid", "l'{uid}"), 1, "a quoted brace");
+    assert_eq!(problems("count", "{n, plural, one {#} other {l'# d'essai}}"), 1, "a quoted number");
+    assert_eq!(problems("uid", ""), 1, "empty");
+    assert_eq!(problems("uid", "  "), 1, "only spaces");
+
+    assert_eq!(
+        problems("count", "{n, plural, =1 {ein Zug} other {# Züge}}"),
+        0,
+        "=1 is all of German's one"
+    );
+    assert_eq!(problems("count", "{n, plural, other {# Züge}}"), 1, "no one");
+    assert_eq!(problems_in("ja", "count", "{n, plural, other {#回}}"), 0);
+    assert_eq!(
+        problems_in("fr", "count", "{n, plural, one {# saut} other {# sauts}}"),
+        0,
+        "many is for millions"
+    );
+    assert_eq!(
+        problems_in(
+            "ru",
+            "count",
+            "{n, plural, one {# прыжок} few {# прыжка} many {# прыжков} other {# прыжка}}"
+        ),
+        0
+    );
+    assert_eq!(
+        problems_in("ru", "count", "{n, plural, one {# прыжок} other {# прыжков}}"),
+        2,
+        "no few, no many"
+    );
+    assert_eq!(
+        problems_in("ru", "count", "{n, plural, =1 {#} few {#} many {#} other {#}}"),
+        1,
+        "one is also for 21"
+    );
 }
 
 #[test]
@@ -233,6 +319,29 @@ fn languages_fall_back_to_english() {
     for tag in ["en", "en-US", "tlh", "C", ""] {
         assert_eq!(for_language(tag).locale().to_string(), "en", "{tag:?}");
     }
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn the_first_available_language_is_used() {
+    let chosen = |tags: &[&str]| for_languages(tags).locale().to_string();
+    assert_eq!(chosen(&["tlh", "en-XA", "en"]), "en-XA");
+    assert_eq!(chosen(&["C", "", "en-XA"]), "en-XA", "invalid tags are skipped");
+    assert_eq!(chosen(&["en-US", "en-XA"]), "en");
+    assert_eq!(chosen(&[]), "en");
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn the_pseudo_locale_is_accented_and_longer() {
+    let intl = for_language(pseudo::TAG);
+    let pulls = format_message!(
+        &intl,
+        id: "warps.status.kept.short",
+        default_message: "{total, plural, one {# pull} other {# pulls}}",
+        values: { total: 2u64 },
+    );
+    assert_eq!(pulls, "2 pülls ~~");
 }
 
 #[test]

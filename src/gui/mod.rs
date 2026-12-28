@@ -45,6 +45,7 @@ mod background;
 #[cfg(debug_assertions)]
 mod controller;
 mod icons;
+mod labels;
 #[cfg(windows)]
 mod run_on_start;
 #[cfg(any(debug_assertions, test))]
@@ -339,9 +340,9 @@ async fn forward_worker(
                     app.update(|s, _| s.traffic_seen());
                 }
             }
-            WorkerEvent::CaptureFailed(message) => {
+            WorkerEvent::CaptureFailed(cause) => {
                 traffic = false;
-                app.update(move |s, tx| s.capture_failed(message, tx));
+                app.update(move |s, tx| s.capture_failed(cause, tx));
             }
             WorkerEvent::Session(SessionEvent::Capture(captured)) => {
                 let uid = captured.uid;

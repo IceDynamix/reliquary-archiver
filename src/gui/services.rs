@@ -15,7 +15,7 @@ use tokio::sync::watch;
 use tracing::{error, info, warn};
 
 use super::settings::{Settings, SettingsFile};
-use super::state::Ui;
+use super::state::{RegistryError, Ui};
 use crate::accounts::MultiAccountManager;
 use crate::capture::{Replay, Tap};
 use crate::i18n::{Intl, format_message};
@@ -56,7 +56,12 @@ pub struct Start {
 /// The Save dialog for an export
 pub fn export_dialog(intl: &Intl) -> FileDialogOptions {
     FileDialogOptions {
-        title: format_message!(intl, id: "dialog.save-export", default_message: "Save export"),
+        title: format_message!(
+            intl,
+            id: "dialog.save-export",
+            default_message: "Save export",
+            description: "Title of the dialog that asks where to save the account's data",
+        ),
         file_name: Some(
             jiff::ZonedDateTime::now()
                 .strftime("archive_output-%Y-%m-%dT%H-%M-%S.json")
@@ -258,34 +263,24 @@ impl Services {
                         app.update(|_, tx| tx.relaunch());
                         return;
                     }
-                    Ok(false) => None,
-                    Err(e) => Some(e.to_string()),
+                    Ok(false) => super::state::UpdateError::NoChanges,
+                    Err(e) => super::state::UpdateError::Other(e.to_string()),
                 };
-                error!(
-                    error = error.as_deref().unwrap_or("the update reported no changes"),
-                    "failed to update"
-                );
-                app.update(move |s, _| {
-                    let error = error.unwrap_or_else(
-                        || format_message!(&s.intl, id: "update.no-changes", default_message: "The update reported no changes"),
-                    );
-                    s.update_failed(error)
-                });
+                error!(?error, "failed to update");
+                app.update(move |s, _| s.update_failed(error));
             });
         }
     }
 
     /// Adds or removes the app from the programs Windows starts on login
-    pub fn set_run_on_start(&self, enabled: bool, intl: &Intl) -> Result<(), String> {
+    pub fn set_run_on_start(&self, enabled: bool) -> Result<(), RegistryError> {
         #[cfg(windows)]
-        return super::run_on_start::set_run_on_start(enabled).map_err(|e| {
-            warn!(%e, "failed to change run on startup");
-            e.message(intl)
-        });
+        return super::run_on_start::set_run_on_start(enabled).inspect_err(|error| warn!(?error, "failed to change run on startup"));
+        // The setting is only there on Windows
         #[cfg(not(windows))]
         {
-            let _ = (enabled, intl);
-            Err("Only available on Windows".into())
+            let _ = enabled;
+            Ok(())
         }
     }
 

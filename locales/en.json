@@ -1,16 +1,19 @@
 {
   "ago.days": {
-    "message": "{days, plural, one {# day ago} other {# days ago}}"
+    "message": "{days, plural, one {# day ago} other {# days ago}}",
+    "description": "On its own, or in \"Synced 3 days ago\". Keep it short, about 12 letters"
   },
   "ago.hours": {
-    "message": "{hours, number} h ago"
+    "message": "{hours, number} h ago",
+    "description": "On its own, or in \"Synced 2 h ago\". Keep it short, about 12 letters"
   },
   "ago.minutes": {
-    "message": "{minutes, number} min ago"
+    "message": "{minutes, number} min ago",
+    "description": "On its own, or in \"Synced 5 min ago\". Keep it short, about 12 letters"
   },
   "ago.now": {
     "message": "just now",
-    "description": "Also used in \"Synced just now\""
+    "description": "On its own, or in \"Synced just now\""
   },
   "correction.account": {
     "message": "Account",
@@ -30,7 +33,7 @@
     "message": "Your pity right now. This won't change the pity on past pulls."
   },
   "correction.explain.pull": {
-    "message": "The pity you got {item} at.",
+    "message": "{item}: the pity you got it at.",
     "description": "The item is a character's or light cone's name"
   },
   "correction.explain.start": {
@@ -129,7 +132,8 @@
     "message": "Open capture file"
   },
   "dialog.save-export": {
-    "message": "Save export"
+    "message": "Save export",
+    "description": "Title of the dialog that asks where to save the account's data"
   },
   "dialog.save-logs": {
     "message": "Save logs"
@@ -181,6 +185,13 @@
     "message": "Import…",
     "description": "Button that picks a CSV file to import"
   },
+  "history.edit-pity": {
+    "message": "Edit pity",
+    "description": "Button that opens the sheet named by correction.title, to set the current pity by hand"
+  },
+  "history.edit-pity.help": {
+    "message": "Set the pity and guarantee from now on, when the history is missing pulls"
+  },
   "history.edited.help": {
     "message": "Corrected by hand",
     "description": "The user changed this pull's pity or 50/50"
@@ -214,11 +225,11 @@
   },
   "history.five.corrected": {
     "message": "corrected",
-    "description": "The user changed the pity or 50/50 by hand. Follows a 5-star's name, pity and date in its tooltip"
+    "description": "The user changed the pity or 50/50 by hand. In a row of facts about a 5-star: its name, pity and date, then this"
   },
   "history.five.live": {
     "message": "seen live, not in the game's history yet",
-    "description": "Follows a 5-star's name, pity and date in its tooltip"
+    "description": "In a row of facts about a 5-star: its name, pity and date, then this"
   },
   "history.five.live-badge": {
     "message": "LIVE",
@@ -347,11 +358,15 @@
   },
   "history.marker.guaranteed": {
     "message": "guaranteed",
-    "description": "The next 5-star is sure to be the featured one. In a row of what was set: 45 · 4★ 3 · guaranteed"
+    "description": "The next 5-star is sure to be the featured one. In a row of what was set: 5★ 45 · 4★ 3 · guaranteed"
   },
   "history.marker.pity4": {
     "message": "4★ {pity, number}",
-    "description": "The 4-star pity"
+    "description": "The 4-star pity. In a row of what was set: 5★ 45 · 4★ 3 · guaranteed"
+  },
+  "history.marker.pity5": {
+    "message": "5★ {pity, number}",
+    "description": "The 5-star pity. In a row of what was set: 5★ 45 · 4★ 3 · guaranteed"
   },
   "history.marker.remove": {
     "message": "Remove",
@@ -398,13 +413,6 @@
   "history.profile.title": {
     "message": "Which profile is this account?",
     "description": "A Star Rail Station backup can have several profiles"
-  },
-  "history.set-pity": {
-    "message": "Set pity",
-    "description": "Button that sets the current pity by hand"
-  },
-  "history.set-pity.help": {
-    "message": "Set the pity and guarantee from now on, when the history is missing pulls"
   },
   "history.sources.page": {
     "message": "Import / Export",
@@ -476,6 +484,22 @@
   "logs.title": {
     "message": "Logs",
     "description": "Title of the window with the app's log"
+  },
+  "menu.copy": {
+    "message": "Copy",
+    "description": "In the menu of selected text"
+  },
+  "menu.cut": {
+    "message": "Cut",
+    "description": "In a text field's menu: moves the selected text to the clipboard"
+  },
+  "menu.paste": {
+    "message": "Paste",
+    "description": "In a text field's menu"
+  },
+  "menu.select-all": {
+    "message": "Select All",
+    "description": "In the menu of a text field or selected text"
   },
   "notice.backup-empty.title": {
     "message": "The backup has no warps in it"
@@ -901,8 +925,8 @@
     "description": "A color the user picks fills the space around the background image"
   },
   "settings.fill.covered": {
-    "message": "Not visible at this fit. Try Fit, Shrink, Original, or zoom out.",
-    "description": "Names the choices settings.fit.contain, settings.fit.scale-down and settings.fit.none"
+    "message": "Not visible at this fit. Try {contain}, {shrink}, {original}, or zoom out.",
+    "description": "The three are the names of buttons: settings.fit.contain, settings.fit.scale-down and settings.fit.none"
   },
   "settings.fill.edge-color": {
     "message": "Edge color",
@@ -1103,7 +1127,8 @@
     "message": "Version {version} is the latest"
   },
   "settings.vignette": {
-    "message": "Fade top and bottom"
+    "message": "Fade top and bottom",
+    "description": "Whether the background image fades out along the window's top and bottom edges"
   },
   "settings.vignette.detail": {
     "message": "Darkens the image behind the header and footer so they stay readable."
@@ -1179,7 +1204,8 @@
     "message": "Log out to the title screen and back in to catch up."
   },
   "status.behind.title": {
-    "message": "Missing recent changes"
+    "message": "Missing recent changes",
+    "description": "The account's data is there, but not what changed in the game since"
   },
   "status.cannot-capture.title": {
     "message": "The archiver can't see the game yet"
@@ -1191,20 +1217,32 @@
     "message": "Capture interrupted"
   },
   "status.inventory.characters": {
-    "message": "Characters"
+    "message": "Characters",
+    "description": "Caption under how many the account has"
   },
   "status.inventory.light-cones": {
-    "message": "Light cones"
+    "message": "Light cones",
+    "description": "Caption under how many the account has"
   },
   "status.inventory.materials": {
-    "message": "Materials"
+    "message": "Materials",
+    "description": "Caption under how many the account has"
   },
   "status.inventory.relics": {
-    "message": "Relics"
+    "message": "Relics",
+    "description": "Caption under how many the account has"
   },
-  "status.no-traffic.detail": {
-    "message": "Couldn't capture: {error}. Trying again…",
+  "status.no-traffic.capture": {
+    "message": "Couldn't read network traffic: {error}. Trying again…",
     "description": "The error is in English, from the system or the capture library"
+  },
+  "status.no-traffic.device": {
+    "message": "Couldn't open the capture source: {error}. Trying again…",
+    "description": "The capture source is a network device. The error is in English, from the system or the capture library"
+  },
+  "status.no-traffic.filter": {
+    "message": "Couldn't apply the capture filter: {error}. Trying again…",
+    "description": "The filter picks out the game's network traffic. The error is in English, from the system or the capture library"
   },
   "status.no-traffic.title": {
     "message": "No network traffic"
@@ -1246,22 +1284,23 @@
     "message": "Reading UID {uid}…"
   },
   "status.ready.detail": {
-    "message": "Updates live as you play."
+    "message": "Updates live as you play.",
+    "description": "The account's data updates by itself"
   },
   "status.ready.title": {
     "message": "Archive ready"
   },
   "status.step.capture": {
     "message": "Capture",
-    "description": "First step of getting the data: reading the game's network traffic"
+    "description": "First step of getting the data: reading the game's network traffic. Room for about 14 letters"
   },
   "status.step.load": {
     "message": "Load account",
-    "description": "Last step of getting the data: the account's data comes in"
+    "description": "Last step of getting the data: the account's data comes in. Room for about 14 letters"
   },
   "status.step.log-in": {
     "message": "Log in",
-    "description": "Second step of getting the data: the user logs in to the game"
+    "description": "Second step of getting the data: the user logs in to the game. Room for about 14 letters"
   },
   "status.tab.archive": {
     "message": "Archive",
@@ -1284,7 +1323,8 @@
     "message": "This game version isn't supported yet"
   },
   "status.waiting.detail": {
-    "message": "Already in? Log out to the title screen and back in."
+    "message": "Already in? Log out to the title screen and back in.",
+    "description": "For someone who logged in to the game before starting the archiver"
   },
   "status.waiting.title": {
     "message": "Log in to the game"
@@ -1394,12 +1434,12 @@
     "description": "How many more warps a 4-star takes at most"
   },
   "warp-screen.four-star.featured": {
-    "message": "next 4-star featured",
-    "description": "The next 4-star is sure to be a featured one"
+    "message": "4-star within {warps, number}, next one featured",
+    "description": "How many more warps a 4-star takes at most. The next 4-star is sure to be a featured one"
   },
   "warp-screen.four-star.odds": {
-    "message": "next 4-star a {odds}",
-    "description": "The odds for the next 4-star to be a featured one: 50/50, or 75/25 on light cone warps"
+    "message": "4-star within {warps, number}, next one a {odds}",
+    "description": "How many more warps a 4-star takes at most, and the odds for it to be a featured one: 50/50, or 75/25 on light cone warps"
   },
   "warp-screen.funds.jade": {
     "message": "Stellar Jade",
@@ -1447,16 +1487,16 @@
     "message": "5-star"
   },
   "warp-screen.hero.latest": {
-    "message": "Latest 5-star",
-    "description": "Under the name of the last 5-star pulled"
+    "message": "Latest 5-star · {pity}",
+    "description": "Under the name of the last 5-star pulled. The pity is one of the warp-screen.pity messages"
   },
   "warp-screen.hero.not-owned": {
     "message": "Not owned",
     "description": "Under the name of a character or light cone"
   },
   "warp-screen.hero.owned": {
-    "message": "Owned",
-    "description": "Under the name of a character or light cone, before how many copies: Owned · E2"
+    "message": "Owned · {level}",
+    "description": "Under the name of a character or light cone. The level is how many copies, as E2 or S3"
   },
   "warp-screen.in-soft-pity": {
     "message": "In soft pity",
@@ -1488,11 +1528,11 @@
   },
   "warp-screen.meter.hard": {
     "message": "Hard {hard, number}",
-    "description": "Short for hard pity, the warp a 5-star is certain by. Keep it short"
+    "description": "Short for hard pity, the warp a 5-star is certain by. Room for about 7 letters and the number"
   },
   "warp-screen.meter.soft": {
     "message": "Soft {soft, number}",
-    "description": "Short for soft pity, the warp a 5-star gets likelier from. Keep it short"
+    "description": "Short for soft pity, the warp a 5-star gets likelier from. Room for about 7 letters and the number"
   },
   "warp-screen.next.guaranteed": {
     "message": "Guaranteed",
@@ -1553,31 +1593,16 @@
     "message": "Reading your warps…"
   },
   "warp-screen.session": {
-    "message": "This session",
-    "description": "Before what was pulled since the app was started: This session · 10 warps"
+    "message": "This session · {count, plural, one {# warp} other {# warps}}",
+    "description": "What was pulled since the app was started. The 5-stars follow, as warp-screen.session.five"
   },
   "warp-screen.session.five": {
-    "message": "{name} at {pity, number}",
-    "description": "The 5-star pulled, and how many warps it took"
-  },
-  "warp-screen.session.five.guaranteed": {
-    "message": "{name} at {pity, number} (guaranteed)",
-    "description": "The 5-star pulled, and how many warps it took"
-  },
-  "warp-screen.session.five.lost": {
-    "message": "{name} at {pity, number} (lost the {odds})",
-    "description": "The 5-star pulled, and how many warps it took. The odds are 50/50, or 75/25 on light cone warps"
-  },
-  "warp-screen.session.five.won": {
-    "message": "{name} at {pity, number} (won the {odds})",
-    "description": "The 5-star pulled, and how many warps it took. The odds are 50/50, or 75/25 on light cone warps"
+    "message": "{name}: {pity}",
+    "description": "A 5-star pulled since the app was started. The pity is one of the warp-screen.pity messages"
   },
   "warp-screen.session.waiting": {
     "message": "{count, number} waiting for the game's history",
     "description": "How many warps seen live aren't in the game's own history yet"
-  },
-  "warp-screen.session.warps": {
-    "message": "{count, plural, one {# warp} other {# warps}}"
   },
   "warp-screen.strip.average": {
     "message": "avg {pity, number}",
@@ -1669,6 +1694,14 @@
   "warps.open": {
     "message": "Open the warp screen"
   },
+  "warps.pity4": {
+    "message": "4★ {pity, number}",
+    "description": "Warps since the last 4-star. Keep it short"
+  },
+  "warps.pity4.unknown": {
+    "message": "4★ –",
+    "description": "Warps since the last 4-star, when none are known. Keep it short"
+  },
   "warps.progress.checking-key": {
     "message": "Checking the authkey…"
   },
@@ -1723,6 +1756,10 @@
     "message": "Synced {ago}",
     "description": "ago is one of the ago.* messages, or a date"
   },
+  "warps.status.syncing.short": {
+    "message": "Syncing… {pulls, number}",
+    "description": "How many pulls were fetched so far. Room for about 25 letters"
+  },
   "warps.status.tracking": {
     "message": "Tracking new warps"
   },
@@ -1738,5 +1775,21 @@
   },
   "warps.unavailable.no-folder": {
     "message": "There's no folder to keep the database in"
+  },
+  "window.close": {
+    "message": "Close",
+    "description": "The button that closes the window or a dialog, read out by screen readers"
+  },
+  "window.maximize": {
+    "message": "Maximize",
+    "description": "The window's button, read out by screen readers"
+  },
+  "window.minimize": {
+    "message": "Minimize",
+    "description": "The window's button, read out by screen readers"
+  },
+  "window.restore": {
+    "message": "Restore",
+    "description": "The window's button that makes a maximized window smaller again, read out by screen readers"
   }
 }

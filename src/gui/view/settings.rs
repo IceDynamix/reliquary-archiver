@@ -240,7 +240,7 @@ fn window(s: &Ui, t: &Theme) -> El {
                 id: "settings.run-on-start.failed",
                 default_message: "Couldn't update: {error}",
                 description: "Under \"Start with Windows\", when it couldn't be turned on or off",
-                values: { error: error.as_str() },
+                values: { error: error.message(intl) },
             );
             section = section.child(error_note(words, t));
         }
@@ -344,7 +344,7 @@ fn language_picker(s: &Ui, t: &Theme, over: &mut Vec<El>) -> Option<El> {
         std::iter::once(SelectOption::new(SYSTEM, system)).chain(i18n::languages().map(|(tag, name)| SelectOption::new(tag, name)));
     let picker = Select::options("language", options)
         .label(&label)
-        .current(Some(s.settings.language.as_deref().unwrap_or(SYSTEM)))
+        .current(Some(s.settings.language().unwrap_or(SYSTEM)))
         .open(s.language_open)
         .on_toggle(|s: &mut Ui| s.language_open = !s.language_open)
         .on_close(|s: &mut Ui| s.language_open = false)
@@ -602,7 +602,12 @@ fn background(s: &Ui, cx: &Cx<Ui>, room: f32, t: &Theme) -> El {
         .child(sliders)
         .child(toggle(
             "background-vignette",
-            &format_message!(intl, id: "settings.vignette", default_message: "Fade top and bottom"),
+            &format_message!(
+                intl,
+                id: "settings.vignette",
+                default_message: "Fade top and bottom",
+                description: "Whether the background image fades out along the window's top and bottom edges",
+            ),
             Some(format_message!(
                 intl,
                 id: "settings.vignette.detail",
@@ -1059,8 +1064,13 @@ fn fill_picker(s: &Ui, room: f32, t: &Theme) -> Option<El> {
         format_message!(
             intl,
             id: "settings.fill.covered",
-            default_message: "Not visible at this fit. Try Fit, Shrink, Original, or zoom out.",
-            description: "Names the choices settings.fit.contain, settings.fit.scale-down and settings.fit.none",
+            default_message: "Not visible at this fit. Try {contain}, {shrink}, {original}, or zoom out.",
+            description: "The three are the names of buttons: settings.fit.contain, settings.fit.scale-down and settings.fit.none",
+            values: {
+                contain: ImageFit::Contain.label(intl),
+                shrink: ImageFit::ScaleDown.label(intl),
+                original: ImageFit::None.label(intl),
+            },
         )
     } else {
         format_message!(intl, id: "settings.fill.hint", default_message: "Fills the space around the image.")
@@ -1175,7 +1185,7 @@ fn updates(s: &Ui, t: &Theme) -> El {
             id: "settings.updates.failed",
             default_message: "Couldn't update: {error}",
             description: "Checking for or installing a new version failed",
-            values: { error: error.as_str() },
+            values: { error: error.message(intl) },
         ),
     };
     let error = matches!(s.update, Update::Failed(_));

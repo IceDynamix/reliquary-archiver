@@ -12,7 +12,7 @@ pub fn percent(intl: &Intl, p: f64) -> String {
             id: "percent",
             default_message: "{percent, number}%",
             description: "A chance, such as 44%",
-            values: { percent: (p * 100.0).round() as u64 },
+            values: { percent: (p * 100.0).round_ties_even() as u64 },
         ),
     }
 }
@@ -37,23 +37,26 @@ pub fn utc(at: jiff::Timestamp, format: &str) -> String {
 pub fn ago(intl: &Intl, now: jiff::Timestamp, then: jiff::Timestamp) -> String {
     let seconds = (now.as_second() - then.as_second()).max(0);
     match seconds {
-        0..60 => format_message!(intl, id: "ago.now", default_message: "just now", description: "Also used in \"Synced just now\""),
+        0..60 => format_message!(intl, id: "ago.now", default_message: "just now", description: "On its own, or in \"Synced just now\""),
         60..3600 => format_message!(
             intl,
             id: "ago.minutes",
             default_message: "{minutes, number} min ago",
+            description: "On its own, or in \"Synced 5 min ago\". Keep it short, about 12 letters",
             values: { minutes: seconds / 60 },
         ),
         3600..86400 => format_message!(
             intl,
             id: "ago.hours",
             default_message: "{hours, number} h ago",
+            description: "On its own, or in \"Synced 2 h ago\". Keep it short, about 12 letters",
             values: { hours: seconds / 3600 },
         ),
         86400..604800 => format_message!(
             intl,
             id: "ago.days",
             default_message: "{days, plural, one {# day ago} other {# days ago}}",
+            description: "On its own, or in \"Synced 3 days ago\". Keep it short, about 12 letters",
             values: { days: seconds / 86400 },
         ),
         _ => utc(then, "%Y-%m-%d"),
@@ -70,6 +73,7 @@ mod tests {
         assert_eq!(percent(1.0), "100%");
         assert_eq!(percent(0.9991), ">99%");
         assert_eq!(percent(0.4449), "44%");
+        assert_eq!(percent(1.0 / 8.0), "12%");
         assert_eq!(percent(0.001), "<1%");
         assert_eq!(percent(0.0), "0%");
     }

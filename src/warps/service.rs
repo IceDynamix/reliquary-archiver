@@ -22,7 +22,7 @@ use tokio::time::Instant;
 use tracing::{error, info, warn};
 
 use super::api::{self, ApiError, Client, HistoryKey};
-pub use super::notice::{Notice, Tone};
+pub use super::notice::Notice;
 use super::notice::{Progress, Unavailable};
 use super::reconcile::{LiveKey, group_live, group_requests};
 use super::srs::{self, BackupError, Profile};
@@ -30,6 +30,7 @@ use super::stats::{Correction, Corrections, Place, PoolStats, RecentPull, pool_s
 use super::store::{AccountState, KeyOrigin, Store, StoredKey};
 use super::{Pool, Pull, Sources, csv, hour_of, shift};
 use crate::accounts::Captured;
+#[cfg(feature = "gui")]
 use crate::i18n::{self, Intl};
 
 /// The game's history is filled in an hour at a time, the hour a pull's id names: its pulls show
@@ -200,6 +201,7 @@ impl Summary {
 
     /// The character's or light cone's name in `intl`'s language, or in English if there's no
     /// translation
+    #[cfg(feature = "gui")]
     pub fn name(&self, item_id: u32, intl: &Intl) -> String {
         if let Some(name) = i18n::item_name(intl, item_id) {
             return name.to_string();
@@ -481,10 +483,21 @@ impl Worker {
         self.busy(None);
         match result {
             Ok(Some(uid)) => self.use_key(uid, &key, origin).await,
-            Ok(None) => self.notice(Notice::NoWarps),
-            Err(ApiError::Expired) => self.notice(Notice::KeyExpired),
-            Err(e) => self.notice(Notice::KeyFailed(e)),
+            Ok(None) => {
+                info!("the authkey works, but its account has never warped");
+                self.notice(Notice::NoWarps);
+            }
+            Err(ApiError::Expired) => self.key_expired(),
+            Err(error) => {
+                warn!(?error, "the authkey didn't work");
+                self.notice(Notice::KeyFailed(error));
+            }
         }
+    }
+
+    fn key_expired(&self) {
+        warn!("the authkey has expired, open Warp → View Details in the game for a new one");
+        self.notice(Notice::KeyExpired);
     }
 
     async fn use_key(&mut self, uid: u32, key: &HistoryKey, origin: KeyOrigin) {
@@ -579,7 +592,7 @@ impl Worker {
     }
 
     fn sync_failed(&mut self, uid: u32, error: ApiError, fetched: &[Pull], full: bool, quiet: bool) {
-        warn!(uid, %error, "couldn't sync warps");
+        warn!(uid, ?error, "couldn't sync warps");
         // The pools fetched before it failed are whole, keep them. The one it failed in isn't:
         // keeping its newest pulls would let the next sync stop at them, short of the rest
         if !fetched.is_empty() {
@@ -597,7 +610,7 @@ impl Worker {
         match error {
             ApiError::Expired => {
                 self.forget_key(uid);
-                self.notice(Notice::KeyExpired);
+                self.key_expired();
             }
             ApiError::Rejected(_) => {
                 self.forget_key(uid);
@@ -1247,15 +1260,13 @@ mod tests {
     async fn an_exported_csv_imports_into_another_database_and_again_adds_nothing() {
         const UID: u32 = 801234567;
         let notices = Arc::new(Mutex::new(Vec::new()));
-        let worker = |notices: &Arc<Mutex<Vec<(String, bool)>>>| {
+        let worker = |notices: &Arc<Mutex<Vec<Notice>>>| {
             let heard = notices.clone();
             Worker::new(
                 Store::open_in_memory().unwrap(),
                 Arc::new(move |update| {
                     if let Update::Notice(notice) = update {
-                        let intl = crate::i18n::english();
-                        let words = format!("{}: {}", notice.title(intl), notice.detail(intl).unwrap_or_default());
-                        heard.lock().unwrap().push((words, notice.tone().is_error()));
+                        heard.lock().unwrap().push(notice);
                     }
                 }),
             )
@@ -1315,14 +1326,10 @@ mod tests {
             ]
         );
         assert!(kept.iter().all(|p| p.sources == Sources::CSV));
+        let imported = |new, known| Notice::CsvImported { new, known, without_id: 0 };
         let notices = notices.lock().unwrap();
-        let said: Vec<&str> = notices.iter().map(|(n, _)| n.as_str()).collect();
-        assert!(said[0].starts_with("Exported the warp history: 2 pulls to "));
-        assert_eq!(said[1..3], [
-            "Imported the warp history: 2 new pulls, 0 already saved",
-            "Imported the warp history: 0 new pulls, 2 already saved"
-        ]);
-        assert!(notices[3].1 && notices[3].0.starts_with("Those are another account's warps"));
+        assert_eq!(notices[..3], [Notice::Exported { pulls: 2, path }, imported(2, 0), imported(0, 2)]);
+        assert!(matches!(notices[3], Notice::PullsOfAnotherAccount { uid, .. } if uid == UID + 1));
     }
 
     #[tokio::test]

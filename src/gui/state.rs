@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use reliquary_archiver::export::fribbels::Export;
@@ -14,6 +15,7 @@ use rune::{FileDialogOptions, FileDialogResult, TextEdit, Tx};
 use tracing::level_filters::LevelFilter;
 
 use super::background::{self, Background};
+use super::labels;
 use super::services::{self, Services};
 use super::settings::{BackgroundFill, ImageFit, Settings};
 use crate::i18n::{self, Intl, format_message};
@@ -56,7 +58,7 @@ pub struct Ui {
     /// The port field in the settings panel
     pub port: PortField,
     /// Why run on startup couldn't be changed
-    pub run_on_start_error: Option<String>,
+    pub run_on_start_error: Option<RegistryError>,
     pub panel: Option<Panel>,
     /// Whether the language dropdown in the settings is open
     pub language_open: bool,
@@ -494,7 +496,7 @@ pub struct Capture {
 }
 
 pub struct CaptureError {
-    pub message: String,
+    pub cause: Arc<crate::capture::CaptureError>,
     pub at: Instant,
 }
 
@@ -561,7 +563,74 @@ pub enum Update {
     Installing,
     // Only Windows builds update themselves
     #[cfg_attr(not(windows), allow(dead_code))]
-    Failed(String),
+    Failed(UpdateError),
+}
+
+/// Why checking for or installing an update failed
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub enum UpdateError {
+    /// The update ran, but this is still the installed version
+    NoChanges,
+    /// In English, from the updater
+    Other(String),
+}
+
+impl UpdateError {
+    pub fn message(&self, intl: &Intl) -> String {
+        match self {
+            UpdateError::NoChanges => {
+                format_message!(intl, id: "update.no-changes", default_message: "The update reported no changes")
+            }
+            UpdateError::Other(error) => error.clone(),
+        }
+    }
+}
+
+/// What went wrong reading or changing the `Run` key, the programs Windows starts on login. What each
+/// holds comes from Windows
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub enum RegistryError {
+    /// The `Run` key couldn't be opened
+    OpenKey(String),
+    /// The path to this executable couldn't be found
+    ExePath(String),
+    /// The entry couldn't be written
+    Add(String),
+    /// The entry couldn't be removed
+    Remove(String),
+}
+
+impl RegistryError {
+    pub fn message(&self, intl: &Intl) -> String {
+        match self {
+            Self::OpenKey(error) => format_message!(
+                intl,
+                id: "settings.run-on-start.error.open",
+                default_message: "Couldn't open the startup programs list: {error}",
+                values: { error: error.as_str() },
+            ),
+            Self::ExePath(error) => format_message!(
+                intl,
+                id: "settings.run-on-start.error.exe-path",
+                default_message: "Couldn't find where the app is: {error}",
+                values: { error: error.as_str() },
+            ),
+            Self::Add(error) => format_message!(
+                intl,
+                id: "settings.run-on-start.error.add",
+                default_message: "Couldn't add the app to the startup programs: {error}",
+                values: { error: error.as_str() },
+            ),
+            Self::Remove(error) => format_message!(
+                intl,
+                id: "settings.run-on-start.error.remove",
+                default_message: "Couldn't remove the app from the startup programs: {error}",
+                values: { error: error.as_str() },
+            ),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -665,10 +734,8 @@ impl Ui {
 
     /// Switches to the language selected in the settings, or the system's if none is
     pub fn follow_language(&mut self) {
-        self.intl = match &self.settings.language {
-            Some(tag) => i18n::for_language(tag),
-            None => i18n::for_language(&i18n::system_language()),
-        };
+        self.intl = self.settings.language().map_or_else(i18n::for_system, i18n::for_language);
+        labels::translate(&self.intl);
         if let Some(tray) = self.services.as_mut().and_then(|services| services.tray.as_mut()) {
             tray.write_menu(&self.intl);
         }
@@ -740,12 +807,9 @@ impl Ui {
         self.capture.error = None;
     }
 
-    pub fn capture_failed(&mut self, message: String, tx: &mut Tx) {
+    pub fn capture_failed(&mut self, cause: Arc<crate::capture::CaptureError>, tx: &mut Tx) {
         self.capture.traffic = false;
-        self.capture.error = Some(CaptureError {
-            message,
-            at: Instant::now(),
-        });
+        self.capture.error = Some(CaptureError { cause, at: Instant::now() });
         tx.wake_after(CAPTURE_ERROR_TTL);
     }
 
@@ -1412,7 +1476,7 @@ impl Ui {
         self.update = match result {
             Ok(Some(version)) => Update::Available { version },
             Ok(None) => Update::UpToDate,
-            Err(error) => Update::Failed(error),
+            Err(error) => Update::Failed(UpdateError::Other(error)),
         };
         if matches!(self.update, Update::Available { .. }) && self.settings.always_update {
             self.install_update();
@@ -1442,7 +1506,7 @@ impl Ui {
 
     /// The update didn't install, so this version carries on
     #[cfg_attr(not(windows), allow(dead_code))]
-    pub fn update_failed(&mut self, error: String) {
+    pub fn update_failed(&mut self, error: UpdateError) {
         self.update = Update::Failed(error);
         self.reopen_sync();
     }
@@ -1543,7 +1607,7 @@ impl Ui {
         let Some(services) = &self.services else {
             return;
         };
-        match services.set_run_on_start(enabled, &self.intl) {
+        match services.set_run_on_start(enabled) {
             Ok(()) => {
                 self.run_on_start_error = None;
                 self.settings_mut(|s| s.run_on_start = enabled);
@@ -2240,7 +2304,7 @@ mod tests {
         let mut ui = ui();
         let now = Instant::now();
         ui.capture.error = Some(CaptureError {
-            message: "no npcap".into(),
+            cause: Arc::new(crate::capture::CaptureError::Device("no npcap".into())),
             at: now,
         });
         assert!(!ui.expire(now));

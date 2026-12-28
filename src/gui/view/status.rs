@@ -5,10 +5,11 @@ use rune::{Cx, El, Icon, col, el, icon, row, text};
 use rune_kit::SegmentedControl;
 
 use super::parts::{Node, Pill, kicker, lead_plate, node_track, pill, rule, tab};
+use crate::capture::CaptureError;
 use crate::gui::icons;
 use crate::gui::state::{Inventory, Stage, Ui, Update};
 use crate::gui::theme::{self, Theme};
-use crate::i18n::{self, format_message};
+use crate::i18n::{self, Intl, format_message};
 
 const NPCAP_URL: &str = "https://npcap.com/#download";
 
@@ -79,6 +80,7 @@ fn pending(s: &Ui, t: &Theme, stage: Stage) -> El {
                 intl,
                 id: "status.waiting.detail",
                 default_message: "Already in? Log out to the title screen and back in.",
+                description: "For someone who logged in to the game before starting the archiver",
             ),
             problem: None,
             actions: Vec::new(),
@@ -117,19 +119,19 @@ fn pending(s: &Ui, t: &Theme, stage: Stage) -> El {
             intl,
             id: "status.step.capture",
             default_message: "Capture",
-            description: "First step of getting the data: reading the game's network traffic",
+            description: "First step of getting the data: reading the game's network traffic. Room for about 14 letters",
         ),
         format_message!(
             intl,
             id: "status.step.log-in",
             default_message: "Log in",
-            description: "Second step of getting the data: the user logs in to the game",
+            description: "Second step of getting the data: the user logs in to the game. Room for about 14 letters",
         ),
         format_message!(
             intl,
             id: "status.step.load",
             default_message: "Load account",
-            description: "Last step of getting the data: the account's data comes in",
+            description: "Last step of getting the data: the account's data comes in. Room for about 14 letters",
         ),
     ];
     let actions = (!headline.actions.is_empty()).then(|| row().gap(8.0).children(headline.actions));
@@ -152,6 +154,33 @@ fn pending(s: &Ui, t: &Theme, stage: Stage) -> El {
             ),
         )
         .children(actions)
+}
+
+/// What went wrong with the capture. The part after the colon comes from the system or the capture library
+fn capture_error(error: &CaptureError, intl: &Intl) -> String {
+    match error {
+        CaptureError::Device(e) => format_message!(
+            intl,
+            id: "status.no-traffic.device",
+            default_message: "Couldn't open the capture source: {error}. Trying again…",
+            description: "The capture source is a network device. The error is in English, from the system or the capture library",
+            values: { error: e.to_string() },
+        ),
+        CaptureError::Filter(e) => format_message!(
+            intl,
+            id: "status.no-traffic.filter",
+            default_message: "Couldn't apply the capture filter: {error}. Trying again…",
+            description: "The filter picks out the game's network traffic. The error is in English, from the system or the capture library",
+            values: { error: e.to_string() },
+        ),
+        CaptureError::Capture(e) => format_message!(
+            intl,
+            id: "status.no-traffic.capture",
+            default_message: "Couldn't read network traffic: {error}. Trying again…",
+            description: "The error is in English, from the system or the capture library",
+            values: { error: e.to_string() },
+        ),
+    }
 }
 
 /// Something that keeps the data from coming in, most pressing first
@@ -181,13 +210,7 @@ fn problem(s: &Ui, t: &Theme) -> Option<Headline> {
     if let Some(error) = &s.capture.error {
         return Some(Headline {
             title: format_message!(intl, id: "status.no-traffic.title", default_message: "No network traffic"),
-            detail: format_message!(
-                intl,
-                id: "status.no-traffic.detail",
-                default_message: "Couldn't capture: {error}. Trying again…",
-                description: "The error is in English, from the system or the capture library",
-                values: { error: error.message.as_str() },
-            ),
+            detail: capture_error(&error.cause, intl),
             problem: Some(&icons::ALERT),
             actions: Vec::new(),
         });
@@ -343,7 +366,12 @@ fn ready(s: &Ui, t: &Theme, uid: u32, inventory: Inventory) -> El {
     let stalled = s.capture.stalled;
     let (title, note, note_color) = if stalled {
         (
-            format_message!(intl, id: "status.behind.title", default_message: "Missing recent changes"),
+            format_message!(
+                intl,
+                id: "status.behind.title",
+                default_message: "Missing recent changes",
+                description: "The account's data is there, but not what changed in the game since",
+            ),
             format_message!(
                 intl,
                 id: "status.behind.detail",
@@ -354,7 +382,12 @@ fn ready(s: &Ui, t: &Theme, uid: u32, inventory: Inventory) -> El {
     } else {
         (
             format_message!(intl, id: "status.ready.title", default_message: "Archive ready"),
-            format_message!(intl, id: "status.ready.detail", default_message: "Updates live as you play."),
+            format_message!(
+                intl,
+                id: "status.ready.detail",
+                default_message: "Updates live as you play.",
+                description: "The account's data updates by itself",
+            ),
             t.faint,
         )
     };
@@ -371,10 +404,30 @@ fn ready(s: &Ui, t: &Theme, uid: u32, inventory: Inventory) -> El {
     };
     let divider = || el().w(1.0).h(40.0).fill(t.line).self_center();
     // Captions, each shown under its count
-    let relics = format_message!(intl, id: "status.inventory.relics", default_message: "Relics");
-    let light_cones = format_message!(intl, id: "status.inventory.light-cones", default_message: "Light cones");
-    let characters = format_message!(intl, id: "status.inventory.characters", default_message: "Characters");
-    let materials = format_message!(intl, id: "status.inventory.materials", default_message: "Materials");
+    let relics = format_message!(
+        intl,
+        id: "status.inventory.relics",
+        default_message: "Relics",
+        description: "Caption under how many the account has",
+    );
+    let light_cones = format_message!(
+        intl,
+        id: "status.inventory.light-cones",
+        default_message: "Light cones",
+        description: "Caption under how many the account has",
+    );
+    let characters = format_message!(
+        intl,
+        id: "status.inventory.characters",
+        default_message: "Characters",
+        description: "Caption under how many the account has",
+    );
+    let materials = format_message!(
+        intl,
+        id: "status.inventory.materials",
+        default_message: "Materials",
+        description: "Caption under how many the account has",
+    );
 
     col()
         .key("ready")

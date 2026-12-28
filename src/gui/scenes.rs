@@ -5,6 +5,7 @@
 //! reliquary-archiver --ui --snap ready.png --scene ready [--theme light]
 //! ```
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::settings::{Accent, Anchor, BackgroundFill, ImageFit};
@@ -63,17 +64,11 @@ pub const SCENES: &[Scene] = &[
     }),
     ("capture-error", |s| {
         running(s, 0);
-        s.capture.error = Some(CaptureError {
-            message: CAPTURE_ERROR.into(),
-            at: Instant::now(),
-        });
+        s.capture.error = Some(capture_error(Instant::now()));
     }),
     ("npcap-opened", |s| {
         running(s, 0);
-        s.capture.error = Some(CaptureError {
-            message: CAPTURE_ERROR.into(),
-            at: Instant::now(),
-        });
+        s.capture.error = Some(capture_error(Instant::now()));
         s.capture.npcap_opened = true;
     }),
     ("needs-admin", |s| {
@@ -359,7 +354,12 @@ pub(super) const INVENTORY: Inventory = Inventory {
     },
 };
 /// Why capturing failed, in the scenes that show it
-pub(super) const CAPTURE_ERROR: &str = "could not open capture source: wpcap.dll was not found";
+pub(super) fn capture_error(at: Instant) -> CaptureError {
+    CaptureError {
+        cause: Arc::new(crate::capture::CaptureError::Device("wpcap.dll was not found".into())),
+        at,
+    }
+}
 
 const LOG: &str = "\
 2026-11-07T21:12:40.120Z  INFO reliquary_archiver::gui::settings: Loaded settings from C:\\Users\\Player\\AppData\\Local\\reliquary-archiver\\settings.json

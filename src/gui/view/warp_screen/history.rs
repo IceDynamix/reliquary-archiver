@@ -312,12 +312,24 @@ fn heading(view: &View, intl: &Intl, t: &Theme) -> El {
                 .w_full()
                 .gap(10.0)
                 .center_y()
-                .child(kicker(&title, view.accent))
-                .child(dot_sep(t))
-                .child(kicker(&page, t.muted))
-                .child(el().grow(1.0))
-                .child(set_pity_link(view, intl, t))
-                .child(import_export_link(intl, t)),
+                // The buttons go under the name when it's too long for them, as in some languages
+                .flex_wrap()
+                .child(
+                    row()
+                        .grow(1.0)
+                        .gap(10.0)
+                        .center_y()
+                        .child(kicker(&title, view.accent))
+                        .child(dot_sep(t))
+                        .child(kicker(&page, t.muted)),
+                )
+                .child(
+                    row()
+                        .gap(10.0)
+                        .center_y()
+                        .child(set_pity_link(view, intl, t))
+                        .child(import_export_link(intl, t)),
+                ),
         )
         .child(row().w_full().gap(30.0).flex_wrap().children(figures))
 }
@@ -327,9 +339,9 @@ fn set_pity_link(view: &View, intl: &Intl, t: &Theme) -> El {
     let pool = view.pool;
     let label = format_message!(
         intl,
-        id: "history.set-pity",
-        default_message: "Set pity",
-        description: "Button that sets the current pity by hand",
+        id: "history.edit-pity",
+        default_message: "Edit pity",
+        description: "Button that opens the sheet named by correction.title, to set the current pity by hand",
     );
     let mut link = pill("history-set-pity", &label, Pill::Quiet);
     link = link.glyph(&icons::EDIT);
@@ -339,7 +351,7 @@ fn set_pity_link(view: &View, intl: &Intl, t: &Theme) -> El {
         .my(-6.0)
         .help(format_message!(
             intl,
-            id: "history.set-pity.help",
+            id: "history.edit-pity.help",
             default_message: "Set the pity and guarantee from now on, when the history is missing pulls",
         ))
 }
@@ -421,7 +433,7 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
             intl,
             id: "history.five.live",
             default_message: "seen live, not in the game's history yet",
-            description: "Follows a 5-star's name, pity and date in its tooltip",
+            description: "In a row of facts about a 5-star: its name, pity and date, then this",
         ));
     }
     if five.correction.is_some() {
@@ -429,7 +441,7 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
             intl,
             id: "history.five.corrected",
             default_message: "corrected",
-            description: "The user changed the pity or 50/50 by hand. Follows a 5-star's name, pity and date in its tooltip",
+            description: "The user changed the pity or 50/50 by hand. In a row of facts about a 5-star: its name, pity and date, then this",
         ));
     }
 
@@ -445,7 +457,7 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
     let pity = row()
         .gap(4.0)
         .center_y()
-        .child(text(five.pity.to_string()).font(COUNT).color(ring))
+        .child(text(i18n::number(intl, five.pity)).font(COUNT).color(ring))
         .children((!five.confirmed).then(|| {
             let live = format_message!(
                 intl,
@@ -456,7 +468,7 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
             text(live).font(theme::KICKER).color(t.warn)
         }))
         .children(five.correction.is_some().then(|| edited_mark(intl, t)));
-    let mut cell = col().key(key).w(CELL).pb(14.0).gap(5.0).items_center().help(about.join("  ·  "));
+    let mut cell = col().key(key).w(CELL).pb(14.0).gap(5.0).items_center().help(i18n::facts(&about));
     if let Some(row) = five.row {
         let pool = view.pool;
         cell = cell
@@ -582,7 +594,11 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
         if correction.is_some() {
             line = line.child(edited_mark(intl, t));
         }
-        let pity = if pull.rarity == 5 { pity.to_string() } else { String::new() };
+        let pity = if pull.rarity == 5 {
+            i18n::number(intl, *pity)
+        } else {
+            String::new()
+        };
         line = line
             .child(text(pity).font(COUNT).color(tint).w(30.0).align(rune::Align::End))
             .child(
@@ -713,14 +729,20 @@ fn marker(key: &str, words: String, pool: Pool, anchor: i64, latest: bool, intl:
 fn describe(pool: Pool, set: &Correction, intl: &Intl) -> String {
     let mut parts = Vec::new();
     if let Some(pity) = set.pity5 {
-        parts.push(pity.to_string());
+        parts.push(format_message!(
+            intl,
+            id: "history.marker.pity5",
+            default_message: "5★ {pity, number}",
+            description: "The 5-star pity. In a row of what was set: 5★ 45 · 4★ 3 · guaranteed",
+            values: { pity: u64::from(pity) },
+        ));
     }
     if let Some(pity) = set.pity4 {
         parts.push(format_message!(
             intl,
             id: "history.marker.pity4",
             default_message: "4★ {pity, number}",
-            description: "The 4-star pity",
+            description: "The 4-star pity. In a row of what was set: 5★ 45 · 4★ 3 · guaranteed",
             values: { pity: u64::from(pity) },
         ));
     }
@@ -729,12 +751,12 @@ fn describe(pool: Pool, set: &Correction, intl: &Intl) -> String {
             intl,
             id: "history.marker.guaranteed",
             default_message: "guaranteed",
-            description: "The next 5-star is sure to be the featured one. In a row of what was set: 45 · 4★ 3 · guaranteed",
+            description: "The next 5-star is sure to be the featured one. In a row of what was set: 5★ 45 · 4★ 3 · guaranteed",
         )),
         Some(false) => parts.push(pool.odds().to_string()),
         None => {}
     }
-    parts.join("  ·  ")
+    i18n::facts(&parts)
 }
 
 /// Marks a pity or outcome the user corrected
@@ -1040,7 +1062,7 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
             .py(4.0),
         )
         .child(spaced_rule(t))
-        .child(text(completeness.join("  ·  ")).font(theme::SMALL).color(t.muted).wrap());
+        .child(text(i18n::facts(&completeness)).font(theme::SMALL).color(t.muted).wrap());
     if let Some((note, color)) = gap_note {
         section = section.child(text(note).key("gap-note").font(theme::SMALL).color(color).wrap());
     }
@@ -1097,7 +1119,7 @@ fn profile_picker(pick: &crate::gui::state::ProfilePick, intl: &Intl, t: &Theme)
                     .gap(2.0)
                     .child(text(profile.name.clone()).font(theme::LABEL).color(t.text).truncate())
                     .child(
-                        text(about.join(" · "))
+                        text(i18n::facts(&about))
                             .font(theme::SMALL)
                             .color(if profile.fits { t.muted } else { t.bad }),
                     ),

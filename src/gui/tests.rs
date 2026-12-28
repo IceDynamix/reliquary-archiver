@@ -208,6 +208,8 @@ fn the_content_moves_down_for_the_strip_only_where_there_is_one() {
     }
 }
 
+// Only debug builds have the pseudo-locale
+#[cfg(debug_assertions)]
 #[test]
 fn selecting_a_language_translates_the_window() {
     let mut rt = runtime("settings");
@@ -215,10 +217,21 @@ fn selecting_a_language_translates_the_window() {
     click(&mut rt, "language-option-en-XA");
     assert_eq!(rt.state.settings.language.as_deref(), Some("en-XA"));
     assert_eq!(rt.state.intl.locale().to_string(), "en-XA");
+    assert_ne!(rune::labels::label(rune::Label::Paste), "Paste");
 
     click(&mut rt, "language-trigger");
     click(&mut rt, "language-option-system");
     assert_eq!(rt.state.settings.language, None);
+}
+
+#[test]
+fn a_selected_language_that_was_removed_follows_the_system() {
+    let selected = |tag: &str| Settings {
+        language: Some(tag.into()),
+        ..Settings::default()
+    };
+    assert_eq!(selected("en").language(), Some("en"));
+    assert_eq!(selected("tlh").language(), None);
 }
 
 #[test]

@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::watch;
 
-use crate::i18n::{Intl, format_message};
+use crate::i18n::{self, Intl, format_message};
 
 /// How a custom background image fills the window
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -376,7 +376,7 @@ pub struct Settings {
     pub card_anchor: Anchor,
     pub theme: ThemeMode,
     pub accent: Accent,
-    /// The selected language's tag. `None` follows the system
+    /// The selected language's tag. `None` follows the system. Read it with [`Settings::language`]
     pub language: Option<String>,
     /// Install updates without asking
     pub always_update: bool,
@@ -447,6 +447,13 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// The selected language's tag, or `None` to follow the system. One this version doesn't have,
+    /// such as a translation that was removed, follows the system too
+    pub fn language(&self) -> Option<&str> {
+        let selected = self.language.as_deref()?;
+        i18n::languages().any(|(tag, _)| tag == selected).then_some(selected)
+    }
+
     /// Takes how `other` looks: its theme, accent, where the cards sit and its background. For
     /// the test controller, which only debug builds have
     #[cfg_attr(not(debug_assertions), allow(dead_code))]
@@ -660,7 +667,7 @@ pub fn load() -> (Settings, SettingsFile) {
     #[cfg(windows)]
     match super::run_on_start::reconcile_registry() {
         Ok(registered) => settings.run_on_start = registered,
-        Err(e) => tracing::warn!(%e, "couldn't check the startup entry"),
+        Err(error) => tracing::warn!(?error, "couldn't check the startup entry"),
     }
 
     tracing::info!("Loaded settings from {}", path.display());

@@ -11,9 +11,9 @@ use std::time::Instant;
 use rune::{App, AppHandle, AppSpec, Cx, El, ScrollSpec, Tx, WindowSpec, col, row, text};
 
 use super::background::Background;
-use super::scenes::{CAPTURE_ERROR, INVENTORY, SCENES, UID, background_path};
+use super::scenes::{INVENTORY, SCENES, UID, background_path, capture_error};
 use super::settings::{Accent, Anchor, Settings, ThemeMode};
-use super::state::{Account, CaptureError, Inventory, LiveSync, Panel, Ui, Update};
+use super::state::{Account, Inventory, LiveSync, Panel, Ui, Update, UpdateError};
 use super::theme::{self, Theme};
 use super::view::parts::{Pill, kicker, pill};
 
@@ -134,11 +134,8 @@ pub fn apply(act: Act, s: &mut Ui, tx: &mut Tx) {
 
         Act::NeedsAdmin(on) => s.needs_admin = on,
         Act::CaptureError(on) => {
-            s.capture.error = on.then(|| CaptureError {
-                message: CAPTURE_ERROR.into(),
-                // Never expires while the controller shows it
-                at: Instant::now() + std::time::Duration::from_secs(3600),
-            });
+            // Never expires while the controller shows it
+            s.capture.error = on.then(|| capture_error(Instant::now() + std::time::Duration::from_secs(3600)));
         }
         Act::Unsupported(on) => s.capture.unsupported = on,
         Act::Stalled(on) => s.capture.stalled = on,
@@ -164,7 +161,7 @@ pub fn apply(act: Act, s: &mut Ui, tx: &mut Tx) {
             s.update_dismissed = false;
         }
         Act::UpdateInstalling => s.update = Update::Installing,
-        Act::UpdateFailed => s.update = Update::Failed("the release has no asset for this build".into()),
+        Act::UpdateFailed => s.update = Update::Failed(UpdateError::Other("the release has no asset for this build".into())),
         Act::UpdateCurrent => s.update = Update::UpToDate,
 
         Act::NoticeSaved => {
