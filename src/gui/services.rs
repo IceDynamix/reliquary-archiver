@@ -16,9 +16,9 @@ use tracing::{error, info, warn};
 
 use super::settings::{Settings, SettingsFile};
 use super::state::Ui;
-use crate::i18n::{Intl, format_message};
 use crate::accounts::MultiAccountManager;
 use crate::capture::{Replay, Tap};
+use crate::i18n::{Intl, format_message};
 use crate::warps::service::{Command as WarpCommand, WarpService};
 use crate::websocket::PortCommand;
 
@@ -64,7 +64,9 @@ pub fn export_dialog(intl: &Intl) -> FileDialogOptions {
         ),
         ..Default::default()
     }
-    .filter(format_message!(intl, id: "dialog.files.json", default_message: "JSON files"), &["json"])
+    .filter(format_message!(intl, id: "dialog.files.json", default_message: "JSON files"), &[
+        "json",
+    ])
 }
 
 /// The Open dialog for a capture file
@@ -104,7 +106,13 @@ impl Services {
         rt.spawn(settings_file.writer());
         // What the capture learns about accounts, for the WebSocket server to send its clients
         let captures = tokio::sync::broadcast::channel(100).0;
-        rt.spawn(super::forward_server(app.clone(), manager.clone(), captures.clone(), port_rx, selected_rx));
+        rt.spawn(super::forward_server(
+            app.clone(),
+            manager.clone(),
+            captures.clone(),
+            port_rx,
+            selected_rx,
+        ));
         if needs_admin {
             warn!("not capturing, administrator rights are needed");
         } else {
@@ -253,11 +261,14 @@ impl Services {
                     Ok(false) => None,
                     Err(e) => Some(e.to_string()),
                 };
-                error!(error = error.as_deref().unwrap_or("the update reported no changes"), "failed to update");
+                error!(
+                    error = error.as_deref().unwrap_or("the update reported no changes"),
+                    "failed to update"
+                );
                 app.update(move |s, _| {
-                    let error = error.unwrap_or_else(|| {
-                        format_message!(&s.intl, id: "update.no-changes", default_message: "The update reported no changes")
-                    });
+                    let error = error.unwrap_or_else(
+                        || format_message!(&s.intl, id: "update.no-changes", default_message: "The update reported no changes"),
+                    );
                     s.update_failed(error)
                 });
             });

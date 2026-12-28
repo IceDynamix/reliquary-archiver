@@ -68,9 +68,7 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
     let number = |key: &'static str, label: String, edit: &rune::TextEdit, field: fn(&mut Editing) -> &mut rune::TextEdit| {
         let input = TextInput::new(edit)
             .label(label.clone())
-            .on_edit(move |s: &mut Ui| {
-                field(s.warps.editing.as_mut().expect("the sheet is open while it's edited"))
-            })
+            .on_edit(move |s: &mut Ui| field(s.warps.editing.as_mut().expect("the sheet is open while it's edited")))
             .on_key(submit_on_enter(Ui::save_correction))
             .build(&t.kit)
             .key(key)

@@ -278,9 +278,7 @@ impl Store {
                 return Ok(false);
             }
             let counter: Option<u32> = tx
-                .query_row("SELECT request_counter FROM accounts WHERE uid = ?1", [uid], |row| {
-                    row.get(0)
-                })
+                .query_row("SELECT request_counter FROM accounts WHERE uid = ?1", [uid], |row| row.get(0))
                 .optional()?
                 .flatten();
             // An imported CSV can have the number too, without the counter having been seen
@@ -468,10 +466,9 @@ impl Store {
                     "UPDATE OR IGNORE corrections SET anchor = ?4 WHERE uid = ?1 AND pool = ?2 AND anchor = ?3 AND place = 'after'",
                     params![uid, pool, rowid, earlier],
                 )?;
-                tx.execute(
-                    "DELETE FROM corrections WHERE uid = ?1 AND pool = ?2 AND anchor = ?3",
-                    params![uid, pool, rowid],
-                )?;
+                tx.execute("DELETE FROM corrections WHERE uid = ?1 AND pool = ?2 AND anchor = ?3", params![
+                    uid, pool, rowid
+                ])?;
             }
             dropped += stale.len();
         }
@@ -481,9 +478,9 @@ impl Store {
 
     /// The account's corrections, by pool
     pub fn corrections(&self, uid: u32) -> rusqlite::Result<std::collections::HashMap<Pool, Corrections>> {
-        let mut statement = self.conn.prepare(
-            "SELECT pool, anchor, place, pity5, pity4, guarantee5, guarantee4, outcome FROM corrections WHERE uid = ?1",
-        )?;
+        let mut statement = self
+            .conn
+            .prepare("SELECT pool, anchor, place, pity5, pity4, guarantee5, guarantee4, outcome FROM corrections WHERE uid = ?1")?;
         let rows = statement.query_map([uid], |row| {
             let Some(pool) = known_pool(row, 0)? else {
                 return Ok(None);
@@ -552,7 +549,9 @@ impl Store {
         let mut kept = 0;
         for (pool, id, place, correction) in corrections {
             let anchor: Option<i64> = tx
-                .query_row("SELECT rowid FROM pulls WHERE uid = ?1 AND id = ?2", params![uid, id], |row| row.get(0))
+                .query_row("SELECT rowid FROM pulls WHERE uid = ?1 AND id = ?2", params![uid, id], |row| {
+                    row.get(0)
+                })
                 .optional()?;
             let Some(anchor) = anchor else { continue };
             kept += tx.execute(
@@ -595,9 +594,7 @@ impl Store {
                         request_counter: row.get(0)?,
                         last_sync: row.get::<_, Option<i64>>(1)?.map(from_second),
                         // Earlier versions stored plain text, which the next sync replaces
-                        last_error: row
-                            .get::<_, Option<String>>(2)?
-                            .and_then(|error| serde_json::from_str(&error).ok()),
+                        last_error: row.get::<_, Option<String>>(2)?.and_then(|error| serde_json::from_str(&error).ok()),
                     })
                 },
             )
@@ -852,10 +849,7 @@ mod tests {
             banner: None,
             items: items
                 .into_iter()
-                .map(|item_id| fribbels::PulledItem {
-                    item_id,
-                    rarity: Some(3),
-                })
+                .map(|item_id| fribbels::PulledItem { item_id, rarity: Some(3) })
                 .collect(),
         }
     }
@@ -1031,22 +1025,31 @@ mod tests {
         };
         store.set_correction(UID, Pool::Character, POOL_START, Place::After, &set).unwrap();
         assert_eq!(store.corrections(UID).unwrap()[&Pool::Character][&(POOL_START, Place::After)], set);
-        store.set_correction(UID, Pool::Character, POOL_START, Place::After, &Correction::default()).unwrap();
+        store
+            .set_correction(UID, Pool::Character, POOL_START, Place::After, &Correction::default())
+            .unwrap();
         assert!(store.corrections(UID).unwrap().is_empty());
     }
 
     #[test]
     fn a_correction_after_a_dropped_live_pull_moves_to_the_pull_before() {
         let mut store = Store::open_in_memory().unwrap();
-        store.merge_history(UID, &[history(1777245000000100086, 1001, 20000, 1000)], Sources::API).unwrap();
+        store
+            .merge_history(UID, &[history(1777245000000100086, 1001, 20000, 1000)], Sources::API)
+            .unwrap();
         store.record_live(UID, &live(7, 1001, vec![20001], 2000)).unwrap();
         let pulls = store.pulls(UID).unwrap();
-        let (kept, live) = (pulls.iter().find(|p| p.id.is_some()).unwrap(), pulls.iter().find(|p| p.id.is_none()).unwrap());
+        let (kept, live) = (
+            pulls.iter().find(|p| p.id.is_some()).unwrap(),
+            pulls.iter().find(|p| p.id.is_none()).unwrap(),
+        );
         let set = Correction {
             pity5: Some(40),
             ..Default::default()
         };
-        store.set_correction(UID, Pool::Standard, live.row.unwrap(), Place::After, &set).unwrap();
+        store
+            .set_correction(UID, Pool::Standard, live.row.unwrap(), Place::After, &set)
+            .unwrap();
         assert_eq!(store.drop_stale_live(UID, &[Pool::Standard], from_second(5000)).unwrap(), 1);
         let corrections = store.corrections(UID).unwrap();
         assert_eq!(corrections[&Pool::Standard][&(kept.row.unwrap(), Place::After)], set);
@@ -1055,7 +1058,9 @@ mod tests {
     #[test]
     fn corrections_from_an_import_are_pinned_by_id_and_leave_the_users_alone() {
         let mut store = Store::open_in_memory().unwrap();
-        store.merge_history(UID, &[history(1777245000000100086, 2005, 1006, 1000)], Sources::SRS).unwrap();
+        store
+            .merge_history(UID, &[history(1777245000000100086, 2005, 1006, 1000)], Sources::SRS)
+            .unwrap();
         let row = store.pulls(UID).unwrap()[0].row.unwrap();
         let at = |pity5| Correction {
             pity5: Some(pity5),
@@ -1086,7 +1091,9 @@ mod tests {
                 not: [1003].into(),
             })]))
             .unwrap();
-        store.add_known_banners(&[banner(2142, vec![1]), banner(2005, vec![1006, 1002])]).unwrap();
+        store
+            .add_known_banners(&[banner(2142, vec![1]), banner(2005, vec![1006, 1002])])
+            .unwrap();
         let known = store.rate_ups().unwrap();
         assert_eq!(known[&2142].items, [1511].into());
         assert_eq!(known[&2005].items, [1006, 1002].into());

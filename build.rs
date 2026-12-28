@@ -186,7 +186,11 @@ fn download_warp_banners() {
 
     let banners = match download_with_ureq::<Value>(WARP_CONFIG_URL) {
         Ok(config) => {
-            let listed = config.pointer("/config/banners").and_then(Value::as_object).cloned().unwrap_or_default();
+            let listed = config
+                .pointer("/config/banners")
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
             let mut banners: Vec<Value> = listed
                 .iter()
                 .filter_map(|(gacha_id, banner)| {

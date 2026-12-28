@@ -11,9 +11,8 @@ use futures::sink::SinkExt;
 use futures::stream::{SplitSink, StreamExt};
 use reliquary_archiver::export::fribbels::{CaptureEvent, OptimizerEvent};
 use serde::Serialize;
-use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::watch;
+use tokio::sync::{broadcast, watch};
 use tokio::task::AbortHandle;
 use tracing::{error, info, warn};
 

@@ -401,7 +401,9 @@ fn fives_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El 
         return card.child(grid).children(legend);
     }
     let grid = col().w_full().px(22.0).pt(16.0).pb(4.0).child(grid);
-    let grid = own_scroll("history-fives-scroll", grid, &s.warps.fives_scroll, t).grow(1.0).min_h(0.0);
+    let grid = own_scroll("history-fives-scroll", grid, &s.warps.fives_scroll, t)
+        .grow(1.0)
+        .min_h(0.0);
     card.min_h(0.0).child(grid).children(legend.map(|legend| legend.pt(12.0)))
 }
 
@@ -409,7 +411,11 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
     let intl = &s.intl;
     let name = view.summary.name(five.item_id, intl);
     let ring = outcome_color(five.outcome, t);
-    let mut about = vec![name.clone(), pity_text(intl, view.pool, five.pity, five.outcome), local(five.time, "%Y-%m-%d")];
+    let mut about = vec![
+        name.clone(),
+        pity_text(intl, view.pool, five.pity, five.outcome),
+        local(five.time, "%Y-%m-%d"),
+    ];
     if !five.confirmed {
         about.push(format_message!(
             intl,
@@ -450,13 +456,7 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
             text(live).font(theme::KICKER).color(t.warn)
         }))
         .children(five.correction.is_some().then(|| edited_mark(intl, t)));
-    let mut cell = col()
-        .key(key)
-        .w(CELL)
-        .pb(14.0)
-        .gap(5.0)
-        .items_center()
-        .help(about.join("  ·  "));
+    let mut cell = col().key(key).w(CELL).pb(14.0).gap(5.0).items_center().help(about.join("  ·  "));
     if let Some(row) = five.row {
         let pool = view.pool;
         cell = cell
@@ -465,16 +465,15 @@ fn medallion(s: &Ui, view: &View, five: &Highlight, key: String, t: &Theme) -> E
             .cursor(rune::Cursor::Pointer)
             .on_press(move |s: &mut Ui| s.edit_pull(pool, row));
     }
-    cell
-        .child(
-            el().size(MEDALLION, MEDALLION)
-                .radius(MEDALLION / 2.0)
-                .center()
-                .border(2.0, ring.alpha(if five.confirmed { 0.9 } else { 0.45 }))
-                .child(face),
-        )
-        .child(pity)
-        .child(text(name).font(theme::SMALL).color(t.muted).truncate().max_w(CELL - 4.0))
+    cell.child(
+        el().size(MEDALLION, MEDALLION)
+            .radius(MEDALLION / 2.0)
+            .center()
+            .border(2.0, ring.alpha(if five.confirmed { 0.9 } else { 0.45 }))
+            .child(face),
+    )
+    .child(pity)
+    .child(text(name).font(theme::SMALL).color(t.muted).truncate().max_w(CELL - 4.0))
 }
 
 fn legend(pool: Pool, intl: &Intl, t: &Theme) -> El {
@@ -642,14 +641,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
                     .pt(8.0)
                     .gap(8.0)
                     .center_y()
-                    .child(
-                        text(words)
-                            .font(theme::SMALL)
-                            .color(t.faint)
-                            .wrap()
-                            .grow(1.0)
-                            .min_w(0.0),
-                    )
+                    .child(text(words).font(theme::SMALL).color(t.faint).wrap().grow(1.0).min_w(0.0))
                     .child(
                         pill("set-carried-in", &set, Pill::Quiet)
                             .build(t, move |s: &mut Ui, _| s.edit_counters(pool, true))
@@ -759,7 +751,9 @@ fn edited_mark(intl: &Intl, t: &Theme) -> El {
 /// stays up while it overflows. A wheel over it scrolls it until its end before the page turns
 fn own_scroll(key: &str, content: El, scroll: &rune::Live<[f32; 2]>, t: &Theme) -> El {
     let scroll_ = scroll.clone();
-    let style = ScrollBarStyle::native(t.text.alpha(0.18), t.text.alpha(0.36)).inside().always_visible();
+    let style = ScrollBarStyle::native(t.text.alpha(0.18), t.text.alpha(0.36))
+        .inside()
+        .always_visible();
     scrolling(key, content, scroll)
         .grow(1.0)
         .min_h(0.0)
@@ -938,7 +932,16 @@ fn import_export(s: &Ui, summary: &Summary, t: &Theme, layer: &mut Vec<El>) -> E
                 .min_w(0.0)
                 .gap(2.0)
                 .child(text(import_into).font(theme::LABEL).color(t.text))
-                .child(text(uid_note).font(theme::SMALL).color(if target.is_none() && !s.warps.import_uid.text.trim().is_empty() { t.bad } else { t.muted }).wrap()),
+                .child(
+                    text(uid_note)
+                        .font(theme::SMALL)
+                        .color(if target.is_none() && !s.warps.import_uid.text.trim().is_empty() {
+                            t.bad
+                        } else {
+                            t.muted
+                        })
+                        .wrap(),
+                ),
         )
         .child(uid_field);
     let can_import = !busy && target.is_some();

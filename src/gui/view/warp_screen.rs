@@ -22,16 +22,16 @@ use rune::{
     Color, Cx, Easing, Edge, El, LoopSpec, Spring, SpringPair, Stagger, StaggerFrom, SurfaceFit, TextStyle, Transition, Tx, col, el, icon,
     row, text,
 };
+use rune_kit::{ControlSize, Placement, Popover, Switch};
 
 pub use self::edits::dialogs;
 use self::framing::{MainLayer, art_transform};
 use super::format::{local, percent};
 use super::parts::{
-    PILL_HEIGHT, Pill, check_medallion, chip, kicker, lead_ticket_on, medallion, perforation, pill, ring_button, rule, status_dot, tab, track_link,
+    PILL_HEIGHT, Pill, check_medallion, chip, kicker, lead_ticket_on, medallion, perforation, pill, ring_button, rule, status_dot, tab,
+    track_link,
 };
 use super::warps::{SyncStatus, five_keys};
-use rune_kit::{ControlSize, Placement, Popover, Switch};
-
 use crate::gui::art::{Art, BannerArt, Layer, Ticket};
 use crate::gui::icons;
 use crate::gui::settings::WarpFunds;
@@ -279,13 +279,20 @@ pub fn screen(s: &Ui, cx: &Cx<Ui>, t: &Theme, layer: &mut Vec<El>) -> El {
             (None, None) => format_message!(intl, id: "warp-screen.reading-banners", default_message: "Reading the banners…"),
             (None, Some(_)) => format_message!(intl, id: "warp-screen.reading-warps", default_message: "Reading your warps…"),
         };
-        return el().key("warp-screen").w_full().h_full().fill(t.bg).padding(22.0).pt(titlebar + 22.0).child(
-            col()
-                .w_full()
-                .gap(18.0)
-                .child(header(s, None, Color::WHITE, t, layer))
-                .child(text(message).font(theme::BODY).color(t.muted).wrap()),
-        );
+        return el()
+            .key("warp-screen")
+            .w_full()
+            .h_full()
+            .fill(t.bg)
+            .padding(22.0)
+            .pt(titlebar + 22.0)
+            .child(
+                col()
+                    .w_full()
+                    .gap(18.0)
+                    .child(header(s, None, Color::WHITE, t, layer))
+                    .child(text(message).font(theme::BODY).color(t.muted).wrap()),
+            );
     };
     let pools: Vec<Pool> = summary.pools.iter().map(|p| p.pool).collect();
     let pool = if pools.contains(&s.warps.pool) {
@@ -530,7 +537,11 @@ fn backdrop(s: &Ui, view: &View, window: [f32; 2], t: &Theme) -> El {
                 .pixels_fit(image.pixels(), SurfaceFit::Fill)
                 .transition(Transition::opacity().springs(art_springs())),
             // Without the banner's own, a light cone's art blurred, or a wash of the banner's color
-            None => match s.art.as_ref().and_then(|art| Some((art.card(item)?, art.get(Art::Portrait(item))?))) {
+            None => match s
+                .art
+                .as_ref()
+                .and_then(|art| Some((art.card(item)?, art.get(Art::Portrait(item))?)))
+            {
                 Some((card, image)) if !has_backdrop => full()
                     .key(format!("backdrop-art-{item}"))
                     .transition(Transition::opacity().springs(art_springs()))
@@ -1013,7 +1024,10 @@ fn ticket_figures(stats: &PoolStats, chosen: bool, full: bool, intl: &Intl, t: &
     let pool = stats.pool;
     let ink = if chosen { t.text } else { t.muted };
     let figure = if stats.finished() {
-        row().h(if full { 22.0 } else { 18.0 }).center_y().child(icon(&icons::CHECK, 16.0).color(ink))
+        row()
+            .h(if full { 22.0 } else { 18.0 })
+            .center_y()
+            .child(icon(&icons::CHECK, 16.0).color(ink))
     } else {
         row()
             .gap(4.0)
@@ -1149,15 +1163,30 @@ fn budget_chip(s: &Ui, pool: Pool, funds: Funds, t: &Theme, layer: &mut Vec<El>)
         .w(FUNDS_W)
         .gap(10.0)
         .child(fund("funds-passes", pass, pass_name, passes, counted.passes, |c| c.passes ^= true))
-        .child(fund("funds-jade", item::STELLAR_JADE, jade, funds.stellar_jade, counted.stellar_jade, |c| {
-            c.stellar_jade ^= true
-        }))
-        .child(fund("funds-shards", item::ONEIRIC_SHARD, shards, funds.oneiric_shards, counted.oneiric_shards, |c| {
-            c.oneiric_shards ^= true
-        }))
-        .child(fund("funds-starlight", item::UNDYING_STARLIGHT, starlight, funds.undying_starlight, counted.undying_starlight, |c| {
-            c.undying_starlight ^= true
-        }))
+        .child(fund(
+            "funds-jade",
+            item::STELLAR_JADE,
+            jade,
+            funds.stellar_jade,
+            counted.stellar_jade,
+            |c| c.stellar_jade ^= true,
+        ))
+        .child(fund(
+            "funds-shards",
+            item::ONEIRIC_SHARD,
+            shards,
+            funds.oneiric_shards,
+            counted.oneiric_shards,
+            |c| c.oneiric_shards ^= true,
+        ))
+        .child(fund(
+            "funds-starlight",
+            item::UNDYING_STARLIGHT,
+            starlight,
+            funds.undying_starlight,
+            counted.undying_starlight,
+            |c| c.undying_starlight ^= true,
+        ))
         .child(rule(t))
         .child(
             row()
@@ -1281,7 +1310,11 @@ fn banner_card(s: &Ui, view: &View, running: &[&PoolBanner], width: f32, cx: &Cx
                 .gap(16.0)
                 .child(banner_line(s, view, running, t))
                 .child(rule(t))
-                .child(if finished { finished_block(view, intl, t) } else { pity_block(view, intl, cx, t) }),
+                .child(if finished {
+                    finished_block(view, intl, t)
+                } else {
+                    pity_block(view, intl, cx, t)
+                }),
         )
         .children(odds.into_iter().flatten())
         .child(perforation("warp-card-tear-history", cx, t))
@@ -1579,22 +1612,20 @@ fn pity_block(view: &View, intl: &Intl, cx: &Cx<Ui>, t: &Theme) -> El {
             let ink = if in_soft { gold } else { t.muted };
             // Centered on its tick, or as near as the hard pity's label leaves room for
             let x = (w * soft).min(w - 64.0);
-            meter = meter
-                .child(tick(w * soft, ink))
-                .child(
-                    label(
-                        x - 40.0,
-                        format_message!(
-                            intl,
-                            id: "warp-screen.meter.soft",
-                            default_message: "Soft {soft, number}",
-                            description: "Short for soft pity, the warp a 5-star gets likelier from. Keep it short",
-                            values: { soft: u64::from(from) },
-                        ),
-                        ink,
-                    )
-                    .justify_center(),
-                );
+            meter = meter.child(tick(w * soft, ink)).child(
+                label(
+                    x - 40.0,
+                    format_message!(
+                        intl,
+                        id: "warp-screen.meter.soft",
+                        default_message: "Soft {soft, number}",
+                        description: "Short for soft pity, the warp a 5-star gets likelier from. Keep it short",
+                        values: { soft: u64::from(from) },
+                    ),
+                    ink,
+                )
+                .justify_center(),
+            );
         }
     }
 
@@ -1765,18 +1796,14 @@ fn odds_row(view: &View, intl: &Intl, t: &Theme) -> El {
 }
 
 fn figure(value: String, words: &str, t: &Theme) -> El {
-    col()
-        .gap(2.0)
-        .min_w(0.0)
-        .child(text(value).font(FIGURE).color(t.text))
-        .child(
-            text(words.to_string())
-                .font(theme::SMALL)
-                .color(t.muted)
-                .truncate()
-                .max_w(150.0)
-                .help_when_truncated(words),
-        )
+    col().gap(2.0).min_w(0.0).child(text(value).font(FIGURE).color(t.text)).child(
+        text(words.to_string())
+            .font(theme::SMALL)
+            .color(t.muted)
+            .truncate()
+            .max_w(150.0)
+            .help_when_truncated(words),
+    )
 }
 
 /// Every copy of the featured 5 star as a medallion on the gold track: the ones owned gold with a
