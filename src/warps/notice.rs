@@ -3,6 +3,8 @@
 
 use std::path::PathBuf;
 
+#[cfg(feature = "gui")]
+use super::Odds;
 use super::Pool;
 use super::api::ApiError;
 use super::authkey::NoKey;
@@ -210,6 +212,26 @@ impl Pool {
                 id: "pool.departure.full",
                 default_message: "Departure warp",
                 description: "The name of the game's warp for new players",
+            ),
+        }
+    }
+}
+
+#[cfg(feature = "gui")]
+impl Odds {
+    pub fn message(self, intl: &Intl) -> String {
+        match self {
+            Odds::FiftyFifty => format_message!(
+                intl,
+                id: "odds.fifty-fifty",
+                default_message: "50/50",
+                description: "What players call the odds of a character being the featured one. Shown on its own, and as the odds in other messages, such as \"won the 50/50\"",
+            ),
+            Odds::SeventyFiveTwentyFive => format_message!(
+                intl,
+                id: "odds.seventy-five-twenty-five",
+                default_message: "75/25",
+                description: "What players call the odds of a light cone being the featured one. Shown on its own, and as the odds in other messages, such as \"won the 75/25\"",
             ),
         }
     }

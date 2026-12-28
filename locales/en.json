@@ -650,6 +650,14 @@
   "notice.unreadable.title": {
     "message": "Couldn't import that file"
   },
+  "odds.fifty-fifty": {
+    "message": "50/50",
+    "description": "What players call the odds of a character being the featured one. Shown on its own, and as the odds in other messages, such as \"won the 50/50\""
+  },
+  "odds.seventy-five-twenty-five": {
+    "message": "75/25",
+    "description": "What players call the odds of a light cone being the featured one. Shown on its own, and as the odds in other messages, such as \"won the 75/25\""
+  },
   "optimizer.export.ready": {
     "message": "JSON for the optimizer's import",
     "description": "What the export file is: a JSON file to import in the optimizer"

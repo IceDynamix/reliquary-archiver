@@ -151,26 +151,30 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
                     ),
                 ];
                 let picked = OUTCOMES.iter().position(|outcome| *outcome == editing.outcome);
-                let odds = editing.pool.odds();
+                let odds = editing.pool.odds().message(intl);
                 body = body.child(
-                    col().w_full().gap(6.0).child(text(odds).font(theme::BODY).color(t.text)).child(
-                        SegmentedControl::new(&labels, picked)
-                            .label(format_message!(
-                                intl,
-                                id: "correction.outcome.label",
-                                default_message: "How its {odds} went",
-                                description: "The odds are 50/50, or 75/25 on light cone warps",
-                                values: { odds: odds },
-                            ))
-                            .fit()
-                            .on_pick(|s: &mut Ui, i, _| {
-                                if let Some(editing) = s.warps.editing.as_mut() {
-                                    editing.outcome = OUTCOMES[i];
-                                }
-                            })
-                            .build(&t.kit)
-                            .key("correct-outcome"),
-                    ),
+                    col()
+                        .w_full()
+                        .gap(6.0)
+                        .child(text(odds.clone()).font(theme::BODY).color(t.text))
+                        .child(
+                            SegmentedControl::new(&labels, picked)
+                                .label(format_message!(
+                                    intl,
+                                    id: "correction.outcome.label",
+                                    default_message: "How its {odds} went",
+                                    description: "The odds are 50/50, or 75/25 on light cone warps",
+                                    values: { odds: odds },
+                                ))
+                                .fit()
+                                .on_pick(|s: &mut Ui, i, _| {
+                                    if let Some(editing) = s.warps.editing.as_mut() {
+                                        editing.outcome = OUTCOMES[i];
+                                    }
+                                })
+                                .build(&t.kit)
+                                .key("correct-outcome"),
+                        ),
                 );
             }
         }
@@ -190,7 +194,7 @@ fn correction_body(editing: &Editing, intl: &Intl, t: &Theme) -> El {
                         default_message: "Auto",
                         description: "Whether the next 5-star is guaranteed is worked out from the history, not set by hand",
                     ),
-                    editing.pool.odds().to_string(),
+                    editing.pool.odds().message(intl),
                     format_message!(
                         intl,
                         id: "correction.guarantee.guaranteed",

@@ -292,7 +292,7 @@ fn heading(view: &View, intl: &Intl, t: &Theme) -> El {
             id: "history.figure.won",
             default_message: "won {won, number} of {played, plural, one {# {odds}} other {# {odds}s}}",
             description: "Under the share won as a percentage, in big digits. The odds for a 5-star to be the featured one are 50/50, or 75/25 on light cone warps",
-            values: { won: stats.won5 as u64, played: stats.played5 as u64, odds: view.pool.odds() },
+            values: { won: stats.won5 as u64, played: stats.played5 as u64, odds: view.pool.odds().message(intl) },
         );
         figures.push(figure(percent(intl, stats.won5 as f64 / stats.played5 as f64), &words, t));
     }
@@ -505,7 +505,7 @@ fn legend(pool: Pool, intl: &Intl, t: &Theme) -> El {
                 id: "history.legend.won",
                 default_message: "Won the {odds}",
                 description: "The odds are 50/50, or 75/25 on light cone warps",
-                values: { odds: pool.odds() },
+                values: { odds: pool.odds().message(intl) },
             ),
             Outcome::Won,
         ))
@@ -524,7 +524,7 @@ fn legend(pool: Pool, intl: &Intl, t: &Theme) -> El {
                 id: "history.legend.lost",
                 default_message: "Lost the {odds}",
                 description: "The odds are 50/50, or 75/25 on light cone warps",
-                values: { odds: pool.odds() },
+                values: { odds: pool.odds().message(intl) },
             ),
             Outcome::Lost,
         ))
@@ -621,7 +621,7 @@ fn latest_card(s: &Ui, view: &View, scrolls: bool, cx: &Cx<Ui>, t: &Theme) -> El
                     id: "history.latest.correct.help",
                     default_message: "Correct its pity or {odds}",
                     description: "Tooltip on a pull that opens its correction when clicked. The odds are 50/50, or 75/25 on light cone warps",
-                    values: { odds: pool.odds() },
+                    values: { odds: pool.odds().message(intl) },
                 ))
                 .on_press(move |s: &mut Ui| s.edit_pull(pool, row));
         }
@@ -753,7 +753,7 @@ fn describe(pool: Pool, set: &Correction, intl: &Intl) -> String {
             default_message: "guaranteed",
             description: "The next 5-star is sure to be the featured one. In a row of what was set: 5★ 45 · 4★ 3 · guaranteed",
         )),
-        Some(false) => parts.push(pool.odds().to_string()),
+        Some(false) => parts.push(pool.odds().message(intl)),
         None => {}
     }
     i18n::facts(&parts)

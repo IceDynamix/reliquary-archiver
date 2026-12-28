@@ -190,7 +190,7 @@ fn pity_text(intl: &Intl, pool: Pool, pity: u32, outcome: Outcome) -> String {
             id: "warp-screen.pity.won",
             default_message: "pity {pity, number}, won the {odds}",
             description: "Pity is how many warps a 5-star took. The odds for it to be the featured one are 50/50, or 75/25 on light cone warps",
-            values: { pity: pity, odds: pool.odds() },
+            values: { pity: pity, odds: pool.odds().message(intl) },
         ),
         Outcome::Guaranteed => format_message!(
             intl,
@@ -204,7 +204,7 @@ fn pity_text(intl: &Intl, pool: Pool, pity: u32, outcome: Outcome) -> String {
             id: "warp-screen.pity.lost",
             default_message: "pity {pity, number}, lost the {odds}",
             description: "Pity is how many warps a 5-star took. The odds for it to be the featured one are 50/50, or 75/25 on light cone warps",
-            values: { pity: pity, odds: pool.odds() },
+            values: { pity: pity, odds: pool.odds().message(intl) },
         ),
         Outcome::Unknown | Outcome::None => format_message!(
             intl,
@@ -1522,14 +1522,14 @@ fn pity_block(view: &View, intl: &Intl, cx: &Cx<Ui>, t: &Theme) -> El {
             );
             Some((words, gold))
         }
-        (true, Some(false)) => Some((view.pool.odds().to_string(), t.text.alpha(0.75))),
+        (true, Some(false)) => Some((view.pool.odds().message(intl), t.text.alpha(0.75))),
         (true, None) => {
             let words = format_message!(
                 intl,
                 id: "warp-screen.next.unknown",
                 default_message: "{odds}?",
                 description: "The odds are 50/50, or 75/25 on light cone warps. It isn't known whether the next 5-star has them or is sure to be the featured one",
-                values: { odds: view.pool.odds() },
+                values: { odds: view.pool.odds().message(intl) },
             );
             Some((words, t.text.alpha(0.5)))
         }
@@ -1666,7 +1666,7 @@ fn pity_block(view: &View, intl: &Intl, cx: &Cx<Ui>, t: &Theme) -> El {
             id: "warp-screen.four-star.odds",
             default_message: "4-star within {warps, number}, next one a {odds}",
             description: "How many more warps a 4-star takes at most, and the odds for it to be a featured one: 50/50, or 75/25 on light cone warps",
-            values: { warps: within, odds: view.pool.odds() },
+            values: { warps: within, odds: view.pool.odds().message(intl) },
         ),
         None => format_message!(
             intl,
