@@ -7,6 +7,8 @@ use rune_kit::SegmentedControl;
 use super::parts::{Node, Pill, kicker, lead_plate, node_track, pill, rule, tab};
 use crate::capture::CaptureError;
 use crate::gui::icons;
+#[cfg(target_os = "linux")]
+use crate::gui::state::Allow;
 use crate::gui::state::{Inventory, Stage, Ui, Update};
 use crate::gui::theme::{self, Theme};
 use crate::i18n::{self, Intl, format_message};
@@ -186,7 +188,61 @@ fn capture_error(error: &CaptureError, intl: &Intl) -> String {
             description: "Under \"No network traffic\". The error is in English, from the system or the capture library. \"Trying again\" is what the app does by itself",
             values: { error: e.to_string() },
         ),
+        #[cfg(target_os = "linux")]
+        CaptureError::NotAllowed { .. } => format_message!(
+            intl,
+            id: "status.not-allowed.detail",
+            default_message: "The archiver needs permission to capture network traffic.",
+            description: "Under \"Permission needed\". Only on Linux. The archiver is this app",
+        ),
     }
+}
+
+/// The button that allows capturing, if there can be one, and the command that does the same
+#[cfg(target_os = "linux")]
+fn ways_to_allow(command: &str, s: &Ui, t: &Theme) -> El {
+    let intl = &s.intl;
+    let has_button = s.capture.allow != Allow::Command;
+    let button = has_button.then(|| {
+        let allow = format_message!(
+            intl,
+            id: "status.not-allowed.allow",
+            default_message: "Allow capture",
+            description: "Button that asks for the user's password, to give this app permission to capture network traffic. The app restarts after that",
+        );
+        pill("allow-capture", &allow, Pill::Primary)
+            .enabled(s.capture.allow == Allow::Button)
+            .build(t, |s, _| s.allow_capture())
+    });
+    let instead = if has_button {
+        format_message!(
+            intl,
+            id: "status.not-allowed.or-command",
+            default_message: "If that doesn't work, run this in a terminal and restart the archiver:",
+            description: "Between the button \"Allow capture\" and a command that does the same as the button. The archiver is this app",
+        )
+    } else {
+        format_message!(
+            intl,
+            id: "status.not-allowed.command",
+            default_message: "Run this in a terminal and restart the archiver:",
+            description: "Over a command that gives the archiver, which is this app, permission to capture network traffic",
+        )
+    };
+    col().w_full().gap(14.0).children(button.map(|button| row().child(button))).child(
+        col()
+            .w_full()
+            .gap(6.0)
+            .child(text(instead).key("instead").font(theme::BODY).color(t.muted).wrap())
+            .child(
+                text(command.to_owned())
+                    .key("command")
+                    .font(theme::MONO)
+                    .color(t.text)
+                    .wrap()
+                    .selectable(true),
+            ),
+    )
 }
 
 /// Something that keeps the data from coming in, most pressing first
@@ -224,6 +280,20 @@ fn problem(s: &Ui, t: &Theme) -> Option<Headline> {
         return Some(ways_to_capture(s, t));
     }
     if let Some(error) = &s.capture.error {
+        #[cfg(target_os = "linux")]
+        if let CaptureError::NotAllowed { command } = &*error.cause {
+            return Some(Headline {
+                title: format_message!(
+                    intl,
+                    id: "status.not-allowed.title",
+                    default_message: "Permission needed",
+                    description: "Headline when this app isn't allowed to capture network traffic. Only on Linux",
+                ),
+                detail: capture_error(&error.cause, intl),
+                problem: Some(&icons::SHIELD),
+                actions: vec![ways_to_allow(command, s, t)],
+            });
+        }
         return Some(Headline {
             title: format_message!(
                 intl,

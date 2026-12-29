@@ -15,7 +15,7 @@ use tokio::sync::watch;
 use tracing::{error, info, warn};
 
 use super::settings::{Settings, SettingsFile};
-use super::state::{RegistryError, Ui};
+use super::state::{NewVersion, RegistryError, Ui};
 use crate::accounts::MultiAccountManager;
 use crate::capture::{Replay, Tap};
 use crate::i18n::{Intl, format_message};
@@ -51,6 +51,18 @@ pub struct Start {
     pub needs_admin: bool,
     /// Updates were turned off from the command line
     pub no_update: bool,
+}
+
+/// Tells the window what looking for a new version found
+#[cfg(any(windows, target_os = "linux"))]
+fn update_checked(app: &AppHandle<Ui>, result: Result<Option<NewVersion>, Box<dyn std::error::Error + Send + Sync>>) {
+    let result = result.map_err(|e| e.to_string());
+    match &result {
+        Ok(Some(new)) => info!(new.version, "update available"),
+        Ok(None) => info!("already up-to-date"),
+        Err(e) => error!(%e, "failed to check for updates"),
+    }
+    app.update(move |s, _| s.update_checked(result));
 }
 
 /// The Save dialog for an export
@@ -270,26 +282,38 @@ impl Services {
     }
 
     pub fn can_update(&self) -> bool {
-        cfg!(windows) && !self.no_update
+        cfg!(any(windows, target_os = "linux")) && !self.no_update
     }
 
     pub fn check_for_update(&self) {
         #[cfg(windows)]
         {
             let app = self.app.clone();
-            self.rt.spawn_blocking(move || {
-                let result = crate::update::check_for_update().map_err(|e| e.to_string());
-                match &result {
-                    Ok(Some(version)) => info!(version, "update available"),
-                    Ok(None) => info!("already up-to-date"),
-                    Err(e) => error!(%e, "failed to check for updates"),
-                }
-                app.update(move |s, _| s.update_checked(result));
-            });
+            self.rt
+                .spawn_blocking(move || update_checked(&app, crate::update::check_for_update()));
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let app = self.app.clone();
+            self.rt
+                .spawn(async move { update_checked(&app, crate::update::check_for_update().await) });
         }
     }
 
-    pub fn install_update(&self) {
+    /// Installs `new`, the version that was found
+    #[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+    pub fn install_update(&self, new: NewVersion) {
+        #[cfg(target_os = "linux")]
+        {
+            let app = self.app.clone();
+            self.rt.spawn(async move {
+                let answer = crate::update::install().await;
+                if let crate::rights::Answer::Failed(error) = &answer {
+                    error!(%error, "failed to update");
+                }
+                app.update(move |s, tx| s.update_answered(new, answer, tx));
+            });
+        }
         #[cfg(windows)]
         {
             let app = self.app.clone();
@@ -319,6 +343,19 @@ impl Services {
             let _ = enabled;
             Ok(())
         }
+    }
+
+    /// Asks for a password to allow capturing with
+    #[cfg(target_os = "linux")]
+    pub fn allow_capture(&self) {
+        let app = self.app.clone();
+        self.rt.spawn(async move {
+            let answer = crate::rights::ask_to_capture().await;
+            if let crate::rights::Answer::Failed(error) = &answer {
+                error!(%error, "failed to allow capturing");
+            }
+            app.update(move |s, tx| s.capture_answered(answer, tx));
+        });
     }
 
     /// Starts another instance with administrator rights. Returns whether it did: the user can say no

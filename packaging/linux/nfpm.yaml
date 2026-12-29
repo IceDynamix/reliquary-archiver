@@ -1,0 +1,70 @@
+# The .deb and .rpm, built by https://nfpm.goreleaser.com from the root of the repository
+name: reliquary-archiver
+arch: amd64
+version: ${VERSION}
+section: utils
+maintainer: reliquary-archiver bot <reliquary-archiver.bot@users.noreply.github.com>
+description: Creates a relic export and tracks warps from the network packets of a certain turn-based anime game
+homepage: https://github.com/IceDynamix/reliquary-archiver
+license: MIT
+
+contents:
+  - src: dist/reliquary-archiver-linux-x86_64
+    dst: /usr/bin/reliquary-archiver
+    file_info:
+      mode: 0755
+  - src: packaging/linux/reliquary-archiver.desktop
+    dst: /usr/share/applications/reliquary-archiver.desktop
+  - src: assets/icon16.png
+    dst: /usr/share/icons/hicolor/16x16/apps/reliquary-archiver.png
+  - src: assets/icon32.png
+    dst: /usr/share/icons/hicolor/32x32/apps/reliquary-archiver.png
+  - src: assets/icon48.png
+    dst: /usr/share/icons/hicolor/48x48/apps/reliquary-archiver.png
+  - src: assets/icon256.png
+    dst: /usr/share/icons/hicolor/256x256/apps/reliquary-archiver.png
+  - src: LICENSE
+    dst: /usr/share/doc/reliquary-archiver/copyright
+    packager: deb
+  - src: LICENSE
+    dst: /usr/share/licenses/reliquary-archiver/LICENSE
+    packager: rpm
+
+scripts:
+  postinstall: packaging/linux/postinstall.sh
+
+# The window's libraries are loaded while it runs, so nothing finds them in the executable
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.35)
+      - libgcc-s1
+      - libcap2-bin
+      - libfontconfig1
+      - libvulkan1
+      - libwayland-client0
+      - libxcb1
+      - libxkbcommon0
+      - libxkbcommon-x11-0
+    recommends:
+      - libx11-6
+      - mesa-vulkan-drivers
+      # Updates from inside the app
+      - pkexec
+      - xdg-desktop-portal
+  # By file, as the packages are called differently on Fedora and openSUSE
+  rpm:
+    depends:
+      - libc.so.6(GLIBC_2.35)(64bit)
+      - libgcc_s.so.1()(64bit)
+      - /usr/sbin/setcap
+      - libfontconfig.so.1()(64bit)
+      - libvulkan.so.1()(64bit)
+      - libwayland-client.so.0()(64bit)
+      - libxcb.so.1()(64bit)
+      - libxkbcommon.so.0()(64bit)
+      - libxkbcommon-x11.so.0()(64bit)
+    recommends:
+      - /usr/bin/pkexec
+      - libX11.so.6()(64bit)
+      - xdg-desktop-portal

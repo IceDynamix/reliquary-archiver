@@ -75,9 +75,9 @@ pub fn update_noninteractive() -> Result<bool, BoxError> {
     install(&update_builder)
 }
 
-/// Checks for a newer release without prompting or downloading, and returns its version
+/// Checks for a newer release without prompting or downloading
 #[cfg(feature = "gui")]
-pub fn check_for_update() -> Result<Option<String>, BoxError> {
+pub fn check_for_update() -> Result<Option<crate::gui::NewVersion>, BoxError> {
     use self_update::backends::github::ReleaseList;
 
     let releases = ReleaseList::configure()
@@ -100,7 +100,10 @@ pub fn check_for_update() -> Result<Option<String>, BoxError> {
         return Ok(None);
     }
 
-    Ok(Some(latest_version.clone()))
+    Ok(Some(crate::gui::NewVersion {
+        version: latest_version.clone(),
+        installable: true,
+    }))
 }
 
 /// Spawn the new version after update and exit

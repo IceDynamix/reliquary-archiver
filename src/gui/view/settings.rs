@@ -9,7 +9,7 @@ use crate::gui::background::Grab;
 use crate::gui::background::preview::Stage;
 use crate::gui::icons;
 use crate::gui::settings::{Accent, Anchor, BackgroundFill, ImageFit, Settings, ThemeMode};
-use crate::gui::state::{Panel, Ui, Update};
+use crate::gui::state::{NewVersion, Panel, Ui, Update};
 use crate::gui::theme::{self, Theme};
 use crate::i18n::{self, Intl, format_message};
 
@@ -1248,7 +1248,7 @@ fn updates(s: &Ui, t: &Theme) -> El {
             description: "In the settings for updates: there is no newer version of this app. The version is like 1.2.3",
             values: { version: version },
         ),
-        Update::Available { version: latest } => format_message!(
+        Update::Available(NewVersion { version: latest, .. }) => format_message!(
             intl,
             id: "settings.updates.available",
             default_message: "Version {latest} available (you have {version})",
@@ -1271,7 +1271,10 @@ fn updates(s: &Ui, t: &Theme) -> El {
     };
     let error = matches!(s.update, Update::Failed(_));
     let action = match &s.update {
-        Update::Available { .. } => {
+        Update::Available(NewVersion { installable: false, .. }) => {
+            pill("update-action", &super::download_label(intl), Pill::Primary).build(t, |_, _| super::open_url(super::RELEASES_URL))
+        }
+        Update::Available(_) => {
             let label = format_message!(
                 intl,
                 id: "settings.updates.install",

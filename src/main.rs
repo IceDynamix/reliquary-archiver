@@ -17,6 +17,9 @@ mod gui;
 
 #[cfg(windows)]
 mod update;
+#[cfg(all(target_os = "linux", feature = "gui"))]
+#[path = "update_linux.rs"]
+mod update;
 
 #[cfg(feature = "pktmon")]
 mod elevation;
@@ -25,10 +28,14 @@ mod accounts;
 mod capture;
 mod cli;
 mod dirs;
+#[cfg(target_os = "linux")]
+mod exe;
 #[cfg(feature = "gui")]
 mod i18n;
 mod logging;
 mod merge;
+#[cfg(target_os = "linux")]
+mod rights;
 mod session;
 mod stall;
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
@@ -79,7 +86,7 @@ struct Args {
     #[arg(long, env = "RELIQUARY_ARCHIVER_DATA_DIR")]
     data_dir: Option<PathBuf>,
 
-    /// Don't check for updates, only applicable on Windows
+    /// Don't check for updates. On Linux only the GUI does
     #[arg(long)]
     no_update: bool,
 
@@ -129,8 +136,18 @@ compile_error!("Either \"pktmon\" (windows exclusive) or \"pcap\" must be enable
 #[cfg(all(not(windows), feature = "pktmon"))]
 compile_error!("The \"pktmon\" capture backend is only available on windows");
 
-#[tokio::main]
-async fn main() {
+fn main() {
+    // Before the runtime, whose threads would keep the capabilities
+    #[cfg(target_os = "linux")]
+    {
+        exe::path();
+        rights::split();
+    }
+
+    tokio::runtime::Runtime::new().unwrap().block_on(start());
+}
+
+async fn start() {
     color_eyre::install().unwrap();
 
     let old_hook = std::panic::take_hook();
@@ -210,7 +227,7 @@ async fn run(args: Args) {
     #[cfg_attr(not(windows), allow(unused_variables))]
     let gui_mode = false;
 
-    // Only self update on Windows, since that's the only platform we ship releases for
+    // On Linux only the GUI updates, as it takes a dialog for the password
     // In GUI mode, the update check is handled by the GUI after it launches
     #[cfg(windows)]
     if !gui_mode

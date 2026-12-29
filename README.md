@@ -10,7 +10,12 @@ made to be used with [fribbels hsr optimizer](https://github.com/fribbels/hsr-op
 
 - Download latest release from [here](https://github.com/IceDynamix/reliquary-archiver/releases/)
     - on Windows it needs either Npcap or administrator rights, and offers both when you start it. if you go with admin, turn on "Start as administrator" in the settings to skip that step
-    - to use Npcap, or if on Linux, follow the [pcap instructions](#pcap-instructions) at the bottom
+    - to use Npcap, follow the [pcap instructions](#pcap-instructions) at the bottom
+    - on Linux, install the `.deb` (Debian, Ubuntu) or `.rpm` (Fedora, openSUSE). anywhere else, download `reliquary-archiver-linux-x86_64`. it needs permission to capture: press "Allow capture" in the window, or use `setcap`. updates from inside the app ask for your password to keep it
+      ```sh
+      chmod +x reliquary-archiver-linux-x86_64
+      sudo setcap cap_net_raw=ep reliquary-archiver-linux-x86_64
+      ```
 - **Launch the game and get to this screen. Do not go into the game yet**
   ![main menu start screen](./hsr_hyperdrive.jpg)
 - run the archiver and wait until it says "Log in to the game"
@@ -61,7 +66,7 @@ Options:
   -v, --verbose...               How verbose the output should be, can be set up to 3 times. Has no effect if RUST_LOG is set
   -l, --log-path <LOG_PATH>      Path to output log to
       --data-dir <DATA_DIR>      Folder to keep the warp database in, instead of the app's data folder [env: RELIQUARY_ARCHIVER_DATA_DIR]
-      --no-update                Don't check for updates, only applicable on Windows
+      --no-update                Don't check for updates. On Linux only the GUI does
       --always-update            Update without asking for confirmation, only applicable on Windows
       --auth-token <AUTH_TOKEN>  Github Auth token to use when checking for updates, only applicable on Windows
   -e, --exit-after-capture       Don't wait for enter to be pressed after capturing
@@ -104,7 +109,7 @@ the window can be translated, but there are no translations yet. see [docs/i18n.
 When running with the `pcap` feature (optional on Windows, required on Linux),
 the following requirements apply:
 
-- requires [npcap](https://npcap.com/) (windows) or `libpcap` (linux)
+- requires [npcap](https://npcap.com/) (windows) or `libpcap` (linux, built into the releases)
     - when installing on windows, make sure to enable the "winpcap api-compatible mode".
       if this is grayed out for you, see [here](https://github.com/IceDynamix/reliquary-archiver/issues/2)
       for more details

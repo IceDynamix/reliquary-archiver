@@ -190,7 +190,12 @@ fn the_window_is_dragged_by_the_strip_on_every_screen_and_over_dialogs() {
         let mut rt = runtime_with_titlebar(scene);
         let panel = rt.state.panel;
         rt.pointer_down(200.0, super::TITLEBAR / 2.0);
-        assert_eq!(rt.take_titlebar_action(), Some(rune::TitlebarAction::Drag), "in {scene}");
+        // On Linux the drag only starts once the pointer has moved a little
+        let action = rt.take_titlebar_action().or_else(|| {
+            rt.pointer_move(220.0, super::TITLEBAR / 2.0);
+            rt.take_titlebar_action()
+        });
+        assert_eq!(action, Some(rune::TitlebarAction::Drag), "in {scene}");
         rt.pointer_up(200.0, super::TITLEBAR / 2.0);
         assert_eq!(rt.state.panel, panel, "dragging closed the dialog in {scene}");
     }

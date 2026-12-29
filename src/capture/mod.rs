@@ -8,7 +8,7 @@
 //! Live backends only need to implement [`DeviceBackend`], [`DeviceSource`] takes care of
 //! device discovery and merging. File based sources implement [`PacketSource`] directly.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::error::Error;
 use std::fmt::{Debug, Display};
 use std::future;
@@ -44,6 +44,9 @@ pub enum CaptureError {
     Filter(BoxError),
     /// Reading packets failed
     Capture(BoxError),
+    /// The program doesn't have the right to capture, which `command` gives it
+    #[cfg(target_os = "linux")]
+    NotAllowed { command: String },
 }
 
 impl Display for CaptureError {
@@ -52,19 +55,26 @@ impl Display for CaptureError {
             CaptureError::Device(e) => write!(f, "could not open capture source: {e}"),
             CaptureError::Filter(e) => write!(f, "could not apply capture filter: {e}"),
             CaptureError::Capture(e) => write!(f, "capture failed: {e}"),
+            #[cfg(target_os = "linux")]
+            CaptureError::NotAllowed { command } => {
+                write!(f, "no permission to capture. Run `{command}` and restart the archiver")
+            }
         }
     }
 }
 
 impl CaptureError {
-    /// Whether opening the same device again would only fail the same way
-    fn is_permanent(&self) -> bool {
-        matches!(self, CaptureError::Device(e) if e.is::<UnsupportedLinkType>())
+    /// Why opening the same device again would only fail the same way, if it would
+    fn permanent(&self) -> Option<&UnsupportedLinkType> {
+        match self {
+            CaptureError::Device(e) => e.downcast_ref(),
+            _ => None,
+        }
     }
 }
 
 /// Packets of the device or file start with something that can't be read
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 #[cfg_attr(not(feature = "pcap"), allow(dead_code))]
 struct UnsupportedLinkType {
     name: String,
@@ -83,6 +93,8 @@ impl Error for CaptureError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             CaptureError::Device(e) | CaptureError::Filter(e) | CaptureError::Capture(e) => Some(e.as_ref()),
+            #[cfg(target_os = "linux")]
+            CaptureError::NotAllowed { .. } => None,
         }
     }
 }
@@ -443,7 +455,13 @@ impl<B: DeviceBackend> PacketSource for DeviceSource<B> {
                     }
 
                     // Check for new devices every 10 seconds
-                    _ = check_interval.tick() => add_new_devices(&backend, &mut merged_stream, &mut errors),
+                    _ = check_interval.tick() => {
+                        if let Some(e) = add_new_devices(&backend, &mut merged_stream, &mut errors)
+                            && tx.send(Err(e)).is_err()
+                        {
+                            break;
+                        }
+                    }
                 }
             }
         });
@@ -460,11 +478,16 @@ struct DiscoveryErrors {
     list: Option<String>,
     /// Why each device that could not be opened failed, by device name
     open: HashMap<String, String>,
-    /// The names of devices that there's no use in trying again
-    permanent: HashSet<String>,
+    /// Why there's no use in trying a device again, by device name
+    permanent: HashMap<String, UnsupportedLinkType>,
 }
 
-fn add_new_devices<B: DeviceBackend>(backend: &B, streams: &mut StreamMap<String, PacketStream>, errors: &mut DiscoveryErrors) {
+/// Opens the devices that aren't open yet. Returns why not, if that leaves none to capture from
+fn add_new_devices<B: DeviceBackend>(
+    backend: &B,
+    streams: &mut StreamMap<String, PacketStream>,
+    errors: &mut DiscoveryErrors,
+) -> Option<CaptureError> {
     let devices = match backend.list_devices() {
         Ok(devices) => devices,
         Err(e) => {
@@ -475,7 +498,7 @@ fn add_new_devices<B: DeviceBackend>(backend: &B, streams: &mut StreamMap<String
                 tracing::warn!(%error, "Failed to list devices");
                 errors.list = Some(error);
             }
-            return;
+            return streams.is_empty().then_some(e);
         }
     };
 
@@ -487,11 +510,16 @@ fn add_new_devices<B: DeviceBackend>(backend: &B, streams: &mut StreamMap<String
     // it gets logged if they fail again
     let is_listed = |name: &String| devices.iter().any(|device| B::device_name(device) == *name);
     errors.open.retain(|name, _| is_listed(name));
-    errors.permanent.retain(is_listed);
+    errors.permanent.retain(|name, _| is_listed(name));
 
+    let mut first_error = None;
     for device in devices {
         let device_name = B::device_name(&device);
-        if streams.contains_key(&device_name) || errors.permanent.contains(&device_name) {
+        if streams.contains_key(&device_name) {
+            continue;
+        }
+        if let Some(e) = errors.permanent.get(&device_name) {
+            first_error.get_or_insert_with(|| CaptureError::Device(Box::new(e.clone())));
             continue;
         }
 
@@ -505,8 +533,8 @@ fn add_new_devices<B: DeviceBackend>(backend: &B, streams: &mut StreamMap<String
                 streams.insert(device_name, stream);
             }
             Err(e) => {
-                if e.is_permanent() {
-                    errors.permanent.insert(device_name.clone());
+                if let Some(e) = e.permanent() {
+                    errors.permanent.insert(device_name.clone(), e.clone());
                 }
 
                 let error = e.to_string();
@@ -516,9 +544,11 @@ fn add_new_devices<B: DeviceBackend>(backend: &B, streams: &mut StreamMap<String
                     tracing::warn!(%error, "Could not open device {}", device_name);
                     errors.open.insert(device_name, error);
                 }
+                first_error.get_or_insert(e);
             }
         }
     }
+    first_error.filter(|_| streams.is_empty())
 }
 
 /// Runs a blocking packet reader on a worker thread and exposes what it reads as a stream.
@@ -633,6 +663,41 @@ mod tests {
         assert_eq!(seen, [false, false, true]);
     }
 
+    /// Its devices are whether they can be opened
+    struct FakeBackend(Vec<bool>);
+
+    impl DeviceBackend for FakeBackend {
+        type Device = (usize, bool);
+
+        fn list_devices(&self) -> Result<Vec<Self::Device>> {
+            Ok(self.0.iter().copied().enumerate().collect())
+        }
+
+        fn device_name((i, _): &Self::Device) -> String {
+            i.to_string()
+        }
+
+        fn open_device((_, works): &Self::Device) -> Result<PacketStream> {
+            if *works {
+                Ok(stream::pending().boxed())
+            } else {
+                Err(CaptureError::Device("not allowed".into()))
+            }
+        }
+    }
+
+    #[test]
+    fn devices_that_cannot_be_opened_are_an_error_once_none_can() {
+        let reports = |devices: Vec<bool>| {
+            let (mut streams, mut errors) = (StreamMap::new(), DiscoveryErrors::default());
+            // The second check is the one that finds it still failing
+            [(); 2].map(|()| add_new_devices(&FakeBackend(devices.clone()), &mut streams, &mut errors).is_some())
+        };
+        assert_eq!(reports(vec![false, false]), [true, true]);
+        assert_eq!(reports(vec![false, true]), [false, false]);
+        assert_eq!(reports(vec![]), [false, false]);
+    }
+
     fn failed_message(why: &str) -> String {
         CaptureError::Device(why.into()).to_string()
     }
@@ -690,7 +755,9 @@ mod tests {
 
             let attempts = [true, true, false, true].map(|listed| {
                 backend.listed = listed;
-                add_new_devices(&backend, &mut streams, &mut errors);
+                // It's reported on every check, also when it isn't tried again
+                let error = add_new_devices(&backend, &mut streams, &mut errors);
+                assert_eq!(error.is_some(), listed);
                 backend.attempts.load(std::sync::atomic::Ordering::Relaxed)
             });
             assert_eq!(attempts, expected);
