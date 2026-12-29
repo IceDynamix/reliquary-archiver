@@ -321,6 +321,19 @@ impl Services {
         }
     }
 
+    /// Asks for a password to allow capturing with
+    #[cfg(target_os = "linux")]
+    pub fn allow_capture(&self) {
+        let app = self.app.clone();
+        self.rt.spawn(async move {
+            let answer = crate::rights::ask_to_capture().await;
+            if let crate::rights::Answer::Failed(error) = &answer {
+                error!(%error, "failed to allow capturing");
+            }
+            app.update(move |s, tx| s.capture_answered(answer, tx));
+        });
+    }
+
     /// Starts another instance with administrator rights. Returns whether it did: the user can say no
     pub fn start_as_admin(&self) -> bool {
         #[cfg(feature = "pktmon")]

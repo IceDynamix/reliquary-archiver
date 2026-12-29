@@ -90,6 +90,9 @@ jxl-oxide = { optional = true, version = "0.12", default-features = false }
 # Checks downloaded warp art against the SHA-256 its manifest gives
 sha2 = { optional = true, version = "0.11" }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 self_update = { version = "0.44.0", features = ['ureq', 'rustls'], default-features = false }
 rfd = { optional = true, version = "0.17.2" }

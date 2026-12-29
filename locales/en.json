@@ -555,6 +555,14 @@
     "message": "Select All",
     "description": "In the menu of a text field or selected text"
   },
+  "notice.allow-capture-failed.detail": {
+    "message": "Run the command in a terminal instead.",
+    "description": "Under \"Couldn't allow capture\". The command is shown in the window, and does the same as the button that didn't work"
+  },
+  "notice.allow-capture-failed.title": {
+    "message": "Couldn't allow capture",
+    "description": "Title of a notice, after the button \"Allow capture\" didn't work. Capture is reading the game's network traffic"
+  },
   "notice.backup-empty.title": {
     "message": "The backup has no warps in it",
     "description": "Title of a notification, after the user picked a backup from the website Star Rail Station to import"
@@ -1394,6 +1402,26 @@
   "status.no-traffic.title": {
     "message": "No network traffic",
     "description": "Headline when this app can't read the network traffic the game makes. The reason is under it"
+  },
+  "status.not-allowed.allow": {
+    "message": "Allow capture",
+    "description": "Button that asks for the user's password, to give this app permission to capture network traffic. The app restarts after that"
+  },
+  "status.not-allowed.command": {
+    "message": "Run this in a terminal and restart the archiver:",
+    "description": "Over a command that gives the archiver, which is this app, permission to capture network traffic"
+  },
+  "status.not-allowed.detail": {
+    "message": "The archiver needs permission to capture network traffic.",
+    "description": "Under \"Permission needed\". Only on Linux. The archiver is this app"
+  },
+  "status.not-allowed.or-command": {
+    "message": "If that doesn't work, run this in a terminal and restart the archiver:",
+    "description": "Between the button \"Allow capture\" and a command that does the same as the button. The archiver is this app"
+  },
+  "status.not-allowed.title": {
+    "message": "Permission needed",
+    "description": "Headline when this app isn't allowed to capture network traffic. Only on Linux"
   },
   "status.npcap.install.button": {
     "message": "Install Npcap",

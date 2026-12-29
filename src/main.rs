@@ -29,6 +29,8 @@ mod dirs;
 mod i18n;
 mod logging;
 mod merge;
+#[cfg(target_os = "linux")]
+mod rights;
 mod session;
 mod stall;
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
@@ -129,8 +131,15 @@ compile_error!("Either \"pktmon\" (windows exclusive) or \"pcap\" must be enable
 #[cfg(all(not(windows), feature = "pktmon"))]
 compile_error!("The \"pktmon\" capture backend is only available on windows");
 
-#[tokio::main]
-async fn main() {
+fn main() {
+    // Before the runtime, whose threads would keep the capabilities
+    #[cfg(target_os = "linux")]
+    rights::split();
+
+    tokio::runtime::Runtime::new().unwrap().block_on(start());
+}
+
+async fn start() {
     color_eyre::install().unwrap();
 
     let old_hook = std::panic::take_hook();
@@ -210,7 +219,8 @@ async fn run(args: Args) {
     #[cfg_attr(not(windows), allow(unused_variables))]
     let gui_mode = false;
 
-    // Only self update on Windows, since that's the only platform we ship releases for
+    // Only self update on Windows. On Linux that would lose the capability to capture, which belongs
+    // to the file, and packages are the package manager's to update
     // In GUI mode, the update check is handled by the GUI after it launches
     #[cfg(windows)]
     if !gui_mode

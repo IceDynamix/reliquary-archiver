@@ -147,6 +147,10 @@ pub fn run(taps: Vec<Tap>, options: Options) {
         )
     };
 
+    // Ties the window to packaging/linux/reliquary-archiver.desktop, for its name and icon
+    #[cfg(target_os = "linux")]
+    rune::set_app_id("reliquary-archiver");
+
     // On Windows a resize drag's frames go to Rune's overlay, so the window's frame and its
     // content can't be a step apart, whichever edge is dragged (anomalyco/rune#2113).
     // `RUNE_RESIZE_SYNC=off` turns it off without a rebuild
@@ -331,6 +335,8 @@ async fn forward_worker(
     let mut events = pin!(worker::archiver_worker(manager.clone(), taps));
     // Every packet is reported, the window only needs to hear about the first one
     let mut traffic = false;
+    #[cfg(target_os = "linux")]
+    let mut looked_for_polkit = false;
 
     while let Some(event) = events.next().await {
         match event {
@@ -342,6 +348,13 @@ async fn forward_worker(
             }
             WorkerEvent::CaptureFailed(cause) => {
                 traffic = false;
+                #[cfg(target_os = "linux")]
+                if !looked_for_polkit && matches!(*cause, crate::capture::CaptureError::NotAllowed { .. }) {
+                    looked_for_polkit = true;
+                    if crate::rights::can_ask_to_capture().await {
+                        app.update(|s, _| s.capture.allow = state::Allow::Button);
+                    }
+                }
                 app.update(move |s, tx| s.capture_failed(cause, tx));
             }
             WorkerEvent::Session(SessionEvent::Capture(captured)) => {

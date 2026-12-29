@@ -2939,6 +2939,7 @@ dependencies = [
  "image",
  "jiff 1.1.1",
  "jxl-oxide",
+ "libc",
  "lz-str",
  "open",
  "pcap",

@@ -35,9 +35,12 @@ impl DeviceBackend for PcapBackend {
             .immediate_mode(true)
             .promisc(true)
             .timeout(1000)
-            .buffer_size(1024 * 1024 * 16) // 16MB
-            .open()
-            .map_err(|e| CaptureError::Capture(Box::new(e)))?;
+            .buffer_size(1024 * 1024 * 16); // 16MB
+
+        #[cfg(target_os = "linux")]
+        let capture = crate::rights::with(move || capture.open()).map_err(open_error)?;
+        #[cfg(not(target_os = "linux"))]
+        let capture = capture.open().map_err(|e| CaptureError::Capture(Box::new(e)))?;
 
         let mut capture = capture.setnonblock().map_err(|e| CaptureError::Capture(Box::new(e)))?;
         let link = link_type(capture.get_datalink())?;
@@ -52,6 +55,8 @@ impl DeviceBackend for PcapBackend {
         let stream = capture
             .stream(Codec { source_id, link })
             .map_err(|e| CaptureError::Capture(Box::new(e)))?;
+        #[cfg(target_os = "linux")]
+        let stream = notice_removal(stream, Codec { source_id, link });
 
         // A capture that fails once keeps failing: on Windows the stream retries straight away, so
         // one error turns into thousands a second. End the stream on the first error instead.
@@ -74,6 +79,54 @@ impl DeviceBackend for PcapBackend {
             .filter_map(|r| future::ready(r.ok().map(Ok)))
             .boxed())
     }
+}
+
+/// Ends `stream` with an error when its device is removed.
+///
+/// libpcap is told that a device went down, and only checks whether it still exists the next time
+/// it's read from. A device that's gone never has anything to read though, so without this its
+/// stream would stay open, and the device wouldn't be opened again when it comes back
+#[cfg(target_os = "linux")]
+fn notice_removal(
+    mut stream: pcap::PacketStream<pcap::Active, Codec>,
+    mut codec: Codec,
+) -> impl futures::Stream<Item = std::result::Result<Packet, pcap::Error>> {
+    use tokio::time::{Duration, MissedTickBehavior, interval};
+
+    async_stream::stream! {
+        let mut check = interval(Duration::from_secs(1));
+        check.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            let item = tokio::select! {
+                item = stream.next() => item,
+                _ = check.tick() => match stream.capture_mut().next_packet() {
+                    Err(pcap::Error::TimeoutExpired) => continue,
+                    read => Some(read.map(|packet| codec.decode(packet))),
+                },
+            };
+            let Some(item) = item else { break };
+            yield item;
+        }
+    }
+}
+
+/// Says how to allow capturing when that's what is missing
+#[cfg(target_os = "linux")]
+fn open_error(error: pcap::Error) -> CaptureError {
+    if let pcap::Error::PcapErrorCode(pcap::ErrorCode::PermissionDenied, _) = &error
+        && let Ok(exe) = std::env::current_exe()
+    {
+        return CaptureError::NotAllowed {
+            command: allowing_command(&exe),
+        };
+    }
+    CaptureError::Capture(Box::new(error))
+}
+
+/// The command that lets the program at `exe` capture
+#[cfg(target_os = "linux")]
+fn allowing_command(exe: &std::path::Path) -> String {
+    format!("sudo setcap cap_net_raw=ep '{}'", exe.display().to_string().replace('\'', r"'\''"))
 }
 
 pub struct Codec {

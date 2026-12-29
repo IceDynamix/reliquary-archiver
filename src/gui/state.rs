@@ -517,6 +517,21 @@ pub struct Capture {
     pub error: Option<CaptureError>,
     /// Npcap's download page was opened from here, so it may be installed by now
     pub npcap_opened: bool,
+    #[cfg(target_os = "linux")]
+    pub allow: Allow,
+}
+
+/// How the user can allow capturing, when that's what is missing
+#[cfg(target_os = "linux")]
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub enum Allow {
+    /// Only with a command in a terminal
+    #[default]
+    Command,
+    /// With a button too, which asks for a password
+    Button,
+    /// The button was pressed, and the password is being asked for
+    Asking,
 }
 
 pub struct CaptureError {
@@ -1531,6 +1546,43 @@ impl Ui {
         };
         if matches!(self.update, Update::Available { .. }) && self.settings.always_update {
             self.install_update();
+        }
+    }
+
+    /// Asks for a password to allow capturing, and restarts once it's allowed
+    #[cfg(target_os = "linux")]
+    pub fn allow_capture(&mut self) {
+        if let Some(services) = &self.services {
+            self.capture.allow = Allow::Asking;
+            services.allow_capture();
+        }
+    }
+
+    /// Takes in what came of [`Ui::allow_capture`]
+    #[cfg(target_os = "linux")]
+    pub fn capture_answered(&mut self, answer: crate::rights::Answer, tx: &mut Tx) {
+        use crate::rights::Answer;
+
+        match answer {
+            Answer::Allowed => tx.relaunch(),
+            Answer::Dismissed => self.capture.allow = Allow::Button,
+            // It won't work the next time either, which leaves the command
+            Answer::Failed(_) => {
+                self.capture.allow = Allow::Command;
+                let title = format_message!(
+                    self.intl,
+                    id: "notice.allow-capture-failed.title",
+                    default_message: "Couldn't allow capture",
+                    description: "Title of a notice, after the button \"Allow capture\" didn't work. Capture is reading the game's network traffic",
+                );
+                let detail = format_message!(
+                    self.intl,
+                    id: "notice.allow-capture-failed.detail",
+                    default_message: "Run the command in a terminal instead.",
+                    description: "Under \"Couldn't allow capture\". The command is shown in the window, and does the same as the button that didn't work",
+                );
+                self.notify_error(title, detail, tx);
+            }
         }
     }
 
