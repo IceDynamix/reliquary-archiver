@@ -8,7 +8,7 @@
 //! Live backends only need to implement [`DeviceBackend`], [`DeviceSource`] takes care of
 //! device discovery and merging. File based sources implement [`PacketSource`] directly.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fmt::{Debug, Display};
 use std::future;
@@ -55,6 +55,29 @@ impl Display for CaptureError {
         }
     }
 }
+
+impl CaptureError {
+    /// Whether opening the same device again would only fail the same way
+    fn is_permanent(&self) -> bool {
+        matches!(self, CaptureError::Device(e) if e.is::<UnsupportedLinkType>())
+    }
+}
+
+/// Packets of the device or file start with something that can't be read
+#[derive(Debug)]
+#[cfg_attr(not(feature = "pcap"), allow(dead_code))]
+struct UnsupportedLinkType {
+    name: String,
+    id: i32,
+}
+
+impl Display for UnsupportedLinkType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "unsupported link type {} ({})", self.name, self.id)
+    }
+}
+
+impl Error for UnsupportedLinkType {}
 
 impl Error for CaptureError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
@@ -204,8 +227,8 @@ impl Tap {
     /// Start reading packets from the source
     ///
     /// When the capture can't be opened the error is passed along and opening is retried a
-    /// second later. When it ends it's reopened if [`Tap::reopen_delay`] says so, otherwise the
-    /// stream ends too.
+    /// second later. When it ends it's reopened. If [`Tap::reopen_delay`] says it can't be, the
+    /// stream ends in both cases.
     fn open(&self) -> BoxStream<'static, TapEvent> {
         use tokio::time::{Duration, sleep};
 
@@ -237,6 +260,10 @@ impl Tap {
                     }
                     Err(e) => {
                         yield TapEvent::Failed(e);
+                        if tap.reopen_delay().is_none() {
+                            // What was read of the pipe is gone, trying again would start in the middle
+                            break;
+                        }
                         sleep(Duration::from_secs(1)).await;
                     }
                 }
@@ -433,6 +460,8 @@ struct DiscoveryErrors {
     list: Option<String>,
     /// Why each device that could not be opened failed, by device name
     open: HashMap<String, String>,
+    /// The names of devices that there's no use in trying again
+    permanent: HashSet<String>,
 }
 
 fn add_new_devices<B: DeviceBackend>(backend: &B, streams: &mut StreamMap<String, PacketStream>, errors: &mut DiscoveryErrors) {
@@ -454,14 +483,15 @@ fn add_new_devices<B: DeviceBackend>(backend: &B, streams: &mut StreamMap<String
         tracing::info!("Listing devices works again");
     }
 
-    // Forget devices that are no longer listed, so that if they come back and fail again it gets logged
-    errors
-        .open
-        .retain(|name, _| devices.iter().any(|device| B::device_name(device) == *name));
+    // Forget devices that are no longer listed, so that if they come back they're tried again, and
+    // it gets logged if they fail again
+    let is_listed = |name: &String| devices.iter().any(|device| B::device_name(device) == *name);
+    errors.open.retain(|name, _| is_listed(name));
+    errors.permanent.retain(is_listed);
 
     for device in devices {
         let device_name = B::device_name(&device);
-        if streams.contains_key(&device_name) {
+        if streams.contains_key(&device_name) || errors.permanent.contains(&device_name) {
             continue;
         }
 
@@ -475,6 +505,10 @@ fn add_new_devices<B: DeviceBackend>(backend: &B, streams: &mut StreamMap<String
                 streams.insert(device_name, stream);
             }
             Err(e) => {
+                if e.is_permanent() {
+                    errors.permanent.insert(device_name.clone());
+                }
+
                 let error = e.to_string();
                 if errors.open.get(&device_name) == Some(&error) {
                     tracing::debug!(%error, "Could not open device {} (still failing)", device_name);
@@ -601,5 +635,65 @@ mod tests {
 
     fn failed_message(why: &str) -> String {
         CaptureError::Device(why.into()).to_string()
+    }
+
+    #[cfg(feature = "pcap")]
+    #[tokio::test]
+    async fn a_pipe_that_cant_be_reopened_fails_once() {
+        let tap = Tap::PcapPipe(PathBuf::from("does-not-exist.pcap"));
+        // A second event would be the next attempt
+        let events: Vec<TapEvent> = tap.open().take(2).collect().await;
+        assert!(matches!(events[..], [TapEvent::Failed(_)]));
+    }
+
+    /// Has one device, which can't be opened
+    struct BrokenBackend {
+        listed: bool,
+        permanent: bool,
+        attempts: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl DeviceBackend for BrokenBackend {
+        type Device = (bool, std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+        fn list_devices(&self) -> Result<Vec<Self::Device>> {
+            Ok(self.listed.then(|| (self.permanent, self.attempts.clone())).into_iter().collect())
+        }
+
+        fn device_name(_: &Self::Device) -> String {
+            "broken".to_string()
+        }
+
+        fn open_device((permanent, attempts): &Self::Device) -> Result<PacketStream> {
+            attempts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Err(CaptureError::Device(if *permanent {
+                Box::new(UnsupportedLinkType {
+                    name: "NULL".to_string(),
+                    id: 0,
+                })
+            } else {
+                "busy".into()
+            }))
+        }
+    }
+
+    #[test]
+    fn devices_with_an_unsupported_link_type_are_only_tried_again_once_they_come_back() {
+        for (permanent, expected) in [(true, [1, 1, 1, 2]), (false, [1, 2, 2, 3])] {
+            let mut backend = BrokenBackend {
+                listed: true,
+                permanent,
+                attempts: Default::default(),
+            };
+            let mut streams = StreamMap::new();
+            let mut errors = DiscoveryErrors::default();
+
+            let attempts = [true, true, false, true].map(|listed| {
+                backend.listed = listed;
+                add_new_devices(&backend, &mut streams, &mut errors);
+                backend.attempts.load(std::sync::atomic::Ordering::Relaxed)
+            });
+            assert_eq!(attempts, expected);
+        }
     }
 }

@@ -5,7 +5,7 @@ use ::pktmon::filter::{PktMonFilter, TransportProtocol};
 use ::pktmon::{Capture, EtlCapture, PacketPayload};
 use futures::StreamExt;
 use reliquary::network::PORTS;
-use tracing::{info, instrument, warn};
+use tracing::{info, instrument, trace, warn};
 
 use super::*;
 
@@ -57,10 +57,32 @@ fn to_packet(source_id: u64, payload: PacketPayload) -> Option<Packet> {
     let (link, data) = match payload {
         PacketPayload::Ethernet(data) => (LinkType::Ethernet, data),
         PacketPayload::IP(data) => (LinkType::Ip, data),
-        _ => return None,
+        other => {
+            trace!(source_id, kind = ?std::mem::discriminant(&other), "ignoring packet of an unsupported type");
+            return None;
+        }
     };
 
     Some(Packet { source_id, link, data })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn packets_keep_the_link_type_pktmon_gives_them() {
+        let data = vec![1, 2, 3];
+        for (payload, link) in [
+            (PacketPayload::Ethernet(data.clone()), LinkType::Ethernet),
+            (PacketPayload::IP(data.clone()), LinkType::Ip),
+        ] {
+            let packet = to_packet(7, payload).unwrap();
+            assert_eq!((packet.source_id, packet.link, packet.data), (7, link, data.clone()));
+        }
+
+        assert!(to_packet(7, PacketPayload::WiFi(data)).is_none());
+    }
 }
 
 /// Reads packets from a recorded .etl file

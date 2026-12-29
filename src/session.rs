@@ -17,7 +17,7 @@ use tracing::{info, trace, warn};
 
 use crate::accounts::{Captured, MultiAccountManager};
 use crate::capture::Packet;
-use crate::capture::datagram::{DatagramError, parse_udp};
+use crate::capture::datagram::DatagramReader;
 use crate::merge::{MessageKey, SourceMerger};
 use crate::stall::{STALL_THRESHOLD, StallChange, StallDetector};
 
@@ -51,6 +51,7 @@ pub enum SessionEvent {
 /// them. What the sniffers decode goes through a [`SourceMerger`], so each message reaches the
 /// exporters once, from whichever source produced it first.
 pub struct CaptureSession {
+    datagrams: DatagramReader,
     sniffers: HashMap<u64, GameSniffer>,
     merger: SourceMerger,
     manager: Arc<Mutex<MultiAccountManager>>,
@@ -64,6 +65,7 @@ impl CaptureSession {
     /// that can't be parsed, which is what short-lived captures over all network interfaces want.
     pub fn new(manager: Arc<Mutex<MultiAccountManager>>, poison_sources: bool) -> Self {
         Self {
+            datagrams: DatagramReader::default(),
             sniffers: HashMap::new(),
             merger: SourceMerger::new(),
             manager,
@@ -94,13 +96,12 @@ impl CaptureSession {
             return events;
         }
 
-        let datagram = match parse_udp(packet.link, &packet.data) {
-            Ok(datagram) => datagram,
+        let datagram = match self.datagrams.read(source, packet.link, &packet.data) {
+            Ok(Some(datagram)) => datagram,
+            // Part of a datagram, the rest is still to come
+            Ok(None) => return events,
             Err(e) => {
                 warn!(source, %e);
-                if let DatagramError::NoTransport = e {
-                    warn!("This error tends to happen when using VPNs or similar programs. Please disable them and try again.");
-                }
                 self.poison(source);
                 events.push(SessionEvent::DecodeError);
                 return events;
@@ -114,7 +115,7 @@ impl CaptureSession {
         };
 
         let sniffer = self.sniffers.entry(source).or_default();
-        let packets = match sniffer.receive_packet(direction, datagram.payload) {
+        let packets = match sniffer.receive_packet(direction, &datagram.payload) {
             Ok(packets) => packets,
             Err(e) => {
                 warn!(source, %e);
@@ -318,6 +319,7 @@ pub async fn export_from_file(replay: crate::capture::Replay) -> Option<Export> 
 mod tests {
     use super::*;
     use crate::capture::datagram::LinkType;
+    use crate::capture::datagram::tests::fragments;
 
     /// An Ethernet/IPv4/UDP frame from the game server carrying `payload`
     fn server_frame(payload: &[u8]) -> Vec<u8> {
@@ -421,6 +423,27 @@ mod tests {
             let events = from_each_source(&mut session, &[1], &handshake_established(7)).await;
             assert_eq!(count(&events, SessionEvent::ConnectionEstablished), handshakes);
         }
+    }
+
+    #[tokio::test]
+    async fn fragmented_packets_are_decoded() {
+        let mut session = CaptureSession::new(Arc::new(Mutex::new(MultiAccountManager::new())), true);
+        let mut handshake = [0u8; 20];
+        handshake[..8].copy_from_slice(&[0, 0, 1, 0x45, 0, 0, 0, 7]);
+
+        let mut feed = async |data: Vec<u8>| {
+            let link = LinkType::Ip;
+            session.handle_packet(Packet { source_id: 1, link, data }).await
+        };
+
+        // Someone else's, which a filter can't tell apart
+        for fragment in fragments(false, 1, 443, &handshake, 16) {
+            assert!(feed(fragment).await.is_empty());
+        }
+
+        let [first, last] = fragments(false, 2, 23301, &handshake, 16).try_into().unwrap();
+        assert!(feed(first).await.is_empty());
+        assert_eq!(count(&feed(last).await, SessionEvent::ConnectionEstablished), 1);
     }
 
     #[tokio::test]

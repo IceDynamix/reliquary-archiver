@@ -127,9 +127,15 @@ impl PacketSource for PcapFileSource {
     }
 }
 
-/// Only lets the game's traffic through
+/// Only lets the game's traffic through, and fragments whose ports aren't known.
+///
+/// Only the first fragment of a datagram has the ports, and for IPv6 a filter can't find them there either
 fn pcap_filter() -> String {
-    PORTS.map(|port| format!("udp port {port}")).join(" or ")
+    let ports = PORTS.map(|port| format!("udp port {port}")).join(" or ");
+    let ipv4_fragments = "(ip proto 17 and ip[6:2] & 0x1fff != 0)";
+    // Some IPv6 packets have a fragment header without being split, which this leaves out
+    let ipv6_fragments = "(ip6 proto 44 and ip6[42:2] & 0xfff9 != 0)";
+    format!("{ports} or {ipv4_fragments} or {ipv6_fragments}")
 }
 
 /// libpcap's DLT_RAW (raw IP) on Windows, Linux and macOS, which it reports instead of LINKTYPE_RAW
@@ -142,9 +148,11 @@ fn link_type(linktype: pcap::Linktype) -> Result<LinkType> {
     match linktype {
         Linktype::ETHERNET => Ok(LinkType::Ethernet),
         Linktype::RAW | DLT_RAW | Linktype::IPV4 | Linktype::IPV6 => Ok(LinkType::Ip),
+        Linktype::LINUX_SLL => Ok(LinkType::LinuxSll),
+        Linktype::LINUX_SLL2 => Ok(LinkType::LinuxSll2),
         other => {
             let name = other.get_name().unwrap_or_else(|_| "unknown".to_string());
-            Err(CaptureError::Device(format!("unsupported link type {name} ({})", other.0).into()))
+            Err(CaptureError::Device(Box::new(UnsupportedLinkType { name, id: other.0 })))
         }
     }
 }
@@ -154,6 +162,7 @@ mod tests {
     use ::pcap::Linktype;
 
     use super::*;
+    use crate::capture::datagram::tests::fragments;
 
     /// Writes a .pcap file with one packet to the temp folder and reads it back
     async fn read_file(name: &str, linktype: Linktype, packet: &[u8]) -> Result<Vec<Packet>> {
@@ -210,6 +219,35 @@ mod tests {
 
     #[tokio::test]
     #[cfg_attr(windows, ignore = "needs Npcap, which CI doesn't have")]
+    async fn every_fragment_is_let_through() {
+        for ipv6 in [false, true] {
+            for (i, fragment) in fragments(ipv6, 1, PORTS[0], &[0; 100], 48).iter().enumerate() {
+                let packets = read_file(&format!("fragment-{ipv6}-{i}"), Linktype::RAW, fragment).await.unwrap();
+                assert_eq!(packets.len(), 1, "IPv6: {ipv6}, fragment {i}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    #[cfg_attr(windows, ignore = "needs Npcap, which CI doesn't have")]
+    async fn linux_cooked_files_are_read() {
+        let ip = raw_ip_packet(PORTS[0]);
+        // Only what the filter looks at is filled in, which is the EtherType
+        let sll = [&[0; 14], &[8, 0][..], &ip].concat();
+        let sll2 = [&[8, 0], &[0; 18][..], &ip].concat();
+
+        for (linktype, link, packet) in [
+            (Linktype::LINUX_SLL, LinkType::LinuxSll, sll),
+            (Linktype::LINUX_SLL2, LinkType::LinuxSll2, sll2),
+        ] {
+            let packets = read_file(&format!("cooked-{}", linktype.0), linktype, &packet).await.unwrap();
+            assert_eq!(packets.len(), 1);
+            assert_eq!(packets[0].link, link);
+        }
+    }
+
+    #[tokio::test]
+    #[cfg_attr(windows, ignore = "needs Npcap, which CI doesn't have")]
     async fn files_with_an_unsupported_link_type_are_rejected() {
         let Err(e) = read_file("null", Linktype::NULL, &[0; 40]).await else {
             panic!("the file was opened");
@@ -221,6 +259,6 @@ mod tests {
     fn link_types_of_live_captures_are_recognized() {
         assert_eq!(link_type(Linktype::ETHERNET).unwrap(), LinkType::Ethernet);
         // What Npcap reports for mobile broadband modems
-        assert_eq!(link_type(Linktype(12)).unwrap(), LinkType::Ip);
+        assert_eq!(link_type(DLT_RAW).unwrap(), LinkType::Ip);
     }
 }
