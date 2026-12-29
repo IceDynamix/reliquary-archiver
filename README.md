@@ -10,7 +10,12 @@ made to be used with [fribbels hsr optimizer](https://github.com/fribbels/hsr-op
 
 - Download latest release from [here](https://github.com/IceDynamix/reliquary-archiver/releases/)
     - on Windows it needs either Npcap or administrator rights, and offers both when you start it. if you go with admin, turn on "Start as administrator" in the settings to skip that step
-    - to use Npcap, or if on Linux, follow the [pcap instructions](#pcap-instructions) at the bottom
+    - to use Npcap, follow the [pcap instructions](#pcap-instructions) at the bottom
+    - on Linux, install the `.deb` (Debian, Ubuntu) or `.rpm` (Fedora, openSUSE). anywhere else, download `reliquary-archiver-linux-x86_64`. it needs permission to capture, again after every update: press "Allow capture" in the window, or use `setcap`
+      ```sh
+      chmod +x reliquary-archiver-linux-x86_64
+      sudo setcap cap_net_raw=ep reliquary-archiver-linux-x86_64
+      ```
 - **Launch the game and get to this screen. Do not go into the game yet**
   ![main menu start screen](./hsr_hyperdrive.jpg)
 - run the archiver and wait until it says "Log in to the game"
@@ -104,7 +109,7 @@ the window can be translated, but there are no translations yet. see [docs/i18n.
 When running with the `pcap` feature (optional on Windows, required on Linux),
 the following requirements apply:
 
-- requires [npcap](https://npcap.com/) (windows) or `libpcap` (linux)
+- requires [npcap](https://npcap.com/) (windows) or `libpcap` (linux, built into the releases)
     - when installing on windows, make sure to enable the "winpcap api-compatible mode".
       if this is grayed out for you, see [here](https://github.com/IceDynamix/reliquary-archiver/issues/2)
       for more details

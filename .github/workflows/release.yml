@@ -56,9 +56,65 @@ jobs:
         with:
           name: reliquary-archiver-x64
           path: target/release/reliquary-archiver-*-x64.exe
+  build-linux:
+    runs-on: ubuntu-latest
+    # The oldest glibc the release runs with is the one it's built with
+    container: ubuntu:22.04
+    needs: [build-windows]
+    defaults:
+      run:
+        shell: bash
+    env:
+      LIBPCAP_VERSION: 1.11.1
+      LIBPCAP_SHA256: ac3b1ee6c6b3a52f77d530b4b54d08f8adcb9929c2c47ac5bfd3db70e73df6da
+      NFPM_VERSION: 2.49.2
+      NFPM_SHA256: e0bdebb4da741c4aa36a807543769fef350f0c9c444e4838b57477162af75456
+    steps:
+      - name: Install deps
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends bison build-essential ca-certificates curl flex git libwayland-dev pkg-config xz-utils
+      # With the new version and game data
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build-windows.outputs.commit }}
+      - uses: dtolnay/rust-toolchain@stable
+      # Distributions name libpcap differently, so it's built in. Theirs also needs libraries for hardware nobody
+      # plays on
+      - name: Build libpcap
+        run: |
+          curl -fsSL --retry 3 -o /tmp/libpcap.tar.xz "https://www.tcpdump.org/release/libpcap-$LIBPCAP_VERSION.tar.xz"
+          echo "$LIBPCAP_SHA256  /tmp/libpcap.tar.xz" | sha256sum -c
+          tar -xf /tmp/libpcap.tar.xz -C /tmp
+          cd "/tmp/libpcap-$LIBPCAP_VERSION"
+          ./configure --prefix=/opt/libpcap --disable-shared --disable-bluetooth --disable-dbus --disable-netmap --disable-rdma --disable-usb --without-dag --without-dpdk --without-libnl --without-snf
+          make -j"$(nproc)"
+          make install
+      - name: Build Linux executable
+        env:
+          PKG_CONFIG_PATH: /opt/libpcap/lib/pkgconfig
+        run: |
+          cargo build --release --no-default-features --features pcap,stream,gui
+          mkdir dist
+          cp target/release/reliquary-archiver dist/reliquary-archiver-linux-x86_64
+      - name: Build packages
+        env:
+          VERSION: ${{ inputs.nextVersion }}
+        run: |
+          curl -fsSL --retry 3 -o /tmp/nfpm.deb "https://github.com/goreleaser/nfpm/releases/download/v$NFPM_VERSION/nfpm_${NFPM_VERSION}_amd64.deb"
+          echo "$NFPM_SHA256  /tmp/nfpm.deb" | sha256sum -c
+          dpkg -i /tmp/nfpm.deb
+          nfpm package --config packaging/linux/nfpm.yaml --packager deb --target dist
+          nfpm package --config packaging/linux/nfpm.yaml --packager rpm --target dist
+      # Windows versions up to 0.20.0 update to any file with "x64" and either "pcap" or "pktmon" in its name, so
+      # none of these can have that
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reliquary-archiver-linux
+          path: dist/*
   create-release:
     runs-on: ubuntu-latest
-    needs: [build-windows]
+    needs: [build-windows, build-linux]
     permissions:
       contents: write
     steps:
@@ -69,7 +125,7 @@ jobs:
       - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
-          name: reliquary-archiver-x64
+          merge-multiple: true
           path: ./
       - name: Create and push version tag
         run: |
@@ -80,4 +136,4 @@ jobs:
         with:
           tag: v${{inputs.nextVersion}}
           name: "v${{inputs.nextVersion}}"
-          artifacts: "reliquary-archiver*.exe"
+          artifacts: "reliquary-archiver*.exe,reliquary-archiver-linux-x86_64,reliquary-archiver*.deb,reliquary-archiver*.rpm"

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Reliquary Archiver
+Comment=Create a relic export and track your warps
+Exec=reliquary-archiver
+Icon=reliquary-archiver
+Terminal=false
+Categories=Utility;
+StartupWMClass=reliquary-archiver
