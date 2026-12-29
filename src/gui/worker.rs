@@ -12,7 +12,7 @@ use crate::session::{CaptureSession, SessionEvent};
 
 #[derive(Debug, Clone)]
 pub enum WorkerEvent {
-    /// A packet arrived from the network
+    /// A packet of the game arrived from the network
     PacketReceived,
     /// The capture couldn't be opened or broke down. It keeps retrying, a packet arriving means it works again
     CaptureFailed(Arc<CaptureError>),
@@ -63,10 +63,12 @@ async fn tap_capture(manager: Arc<Mutex<MultiAccountManager>>, mut output: mpsc:
             }
         };
 
-        if output.send(WorkerEvent::PacketReceived).await.is_err() {
+        let events = session.handle_packet(packet).await;
+        // Fragments of other traffic get through the capture filter, and don't lead to any events
+        if !events.is_empty() && output.send(WorkerEvent::PacketReceived).await.is_err() {
             return;
         }
-        for event in session.handle_packet(packet).await {
+        for event in events {
             if output.send(WorkerEvent::Session(event)).await.is_err() {
                 return;
             }
