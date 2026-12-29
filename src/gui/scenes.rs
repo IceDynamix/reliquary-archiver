@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use super::settings::{Accent, Anchor, BackgroundFill, ImageFit};
 use super::state::{
-    Account, CaptureError, Funds, Inventory, LiveSync, Notice, Panel, PortError, ProfilePick, Roster, Screen, Ui, Update, WarpPage,
+    Account, CaptureError, Funds, Inventory, LiveSync, NewVersion, Notice, Panel, PortError, ProfilePick, Roster, Screen, Ui, Update,
+    WarpPage,
 };
 use crate::warps::Pool;
 use crate::warps::notice::Progress;
@@ -81,7 +82,18 @@ pub const SCENES: &[Scene] = &[
     ("update", |s| {
         running(s, 0);
         logged_in(s, UID, Some(INVENTORY));
-        s.update = Update::Available { version: "0.20.0".into() };
+        s.update = Update::Available(NewVersion {
+            version: "0.20.0".into(),
+            installable: true,
+        });
+    }),
+    ("update-download", |s| {
+        running(s, 0);
+        logged_in(s, UID, Some(INVENTORY));
+        s.update = Update::Available(NewVersion {
+            version: "0.20.0".into(),
+            installable: false,
+        });
     }),
     ("installing", |s| {
         s.sync = LiveSync::Closed;

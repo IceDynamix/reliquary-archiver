@@ -6,7 +6,7 @@ use parts::{Pill, pill, plate, ring_button};
 use rune::{Cx, El, Tx, col, el, icon, row, text};
 
 use super::settings::{ImageFit, ThemeMode};
-use super::state::{Notice, Panel, Screen, Ui, Update};
+use super::state::{NewVersion, Notice, Panel, Screen, Ui, Update};
 use super::theme::{self, Theme};
 use super::{background, icons};
 use crate::i18n::{Intl, format_message};
@@ -240,10 +240,20 @@ fn header(s: &Ui, t: &Theme) -> El {
         .child(panel_button("open-settings", &icons::SETTINGS, &settings, Panel::Settings))
 }
 
+/// For a new version the app can't install itself
+fn download_label(intl: &Intl) -> String {
+    format_message!(
+        intl,
+        id: "update.download",
+        default_message: "Download",
+        description: "Button that opens the page to download a new version of this app from. A verb",
+    )
+}
+
 fn update_banner(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> Option<El> {
     let intl = &s.intl;
     let (title, actions) = match &s.update {
-        Update::Available { version } if !s.update_dismissed => {
+        Update::Available(NewVersion { version, installable }) if !s.update_dismissed => {
             let title = format_message!(
                 intl,
                 id: "update.available",
@@ -257,17 +267,22 @@ fn update_banner(s: &Ui, cx: &Cx<Ui>, t: &Theme) -> Option<El> {
                 default_message: "Later",
                 description: "Button that puts off updating the app",
             );
-            let now = format_message!(
-                intl,
-                id: "update.install",
-                default_message: "Update",
-                description: "Button that installs a new version of this app now. A verb",
-            );
-            (title, vec![
-                pill("update-later", &later, Pill::Quiet).build(t, |s, _| s.update_dismissed = true),
+            let now = if *installable {
+                let now = format_message!(
+                    intl,
+                    id: "update.install",
+                    default_message: "Update",
+                    description: "Button that installs a new version of this app now. A verb",
+                );
                 pill("update-now", &now, Pill::Primary)
                     .glyph(&icons::ARROW_UP)
-                    .build(t, |s, _| s.install_update()),
+                    .build(t, |s, _| s.install_update())
+            } else {
+                pill("update-download", &download_label(intl), Pill::Primary).build(t, |_, _| open_url(RELEASES_URL))
+            };
+            (title, vec![
+                pill("update-later", &later, Pill::Quiet).build(t, |s, _| s.update_dismissed = true),
+                now,
             ])
         }
         Update::Installing => (

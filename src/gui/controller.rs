@@ -13,7 +13,7 @@ use rune::{App, AppHandle, AppSpec, Cx, El, ScrollSpec, Tx, WindowSpec, col, row
 use super::background::Background;
 use super::scenes::{INVENTORY, SCENES, UID, background_path, capture_error};
 use super::settings::{Accent, Anchor, Settings, ThemeMode};
-use super::state::{Account, Inventory, LiveSync, Panel, Ui, Update, UpdateError};
+use super::state::{Account, Inventory, LiveSync, NewVersion, Panel, Ui, Update, UpdateError};
 use super::theme::{self, Theme};
 use super::view::parts::{Pill, kicker, pill};
 
@@ -157,7 +157,10 @@ pub fn apply(act: Act, s: &mut Ui, tx: &mut Tx) {
         Act::UpdateNone => s.update = Update::Idle,
         Act::UpdateChecking => s.update = Update::Checking,
         Act::UpdateAvailable => {
-            s.update = Update::Available { version: "0.20.0".into() };
+            s.update = Update::Available(NewVersion {
+                version: "0.20.0".into(),
+                installable: true,
+            });
             s.update_dismissed = false;
         }
         Act::UpdateInstalling => s.update = Update::Installing,

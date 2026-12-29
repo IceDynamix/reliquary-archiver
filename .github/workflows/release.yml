@@ -107,7 +107,7 @@ jobs:
           nfpm package --config packaging/linux/nfpm.yaml --packager deb --target dist
           nfpm package --config packaging/linux/nfpm.yaml --packager rpm --target dist
       # Windows versions up to 0.20.0 update to any file with "x64" and either "pcap" or "pktmon" in its name, so
-      # none of these can have that
+      # none of these can have that. Linux versions look for them by name in src/update_linux.rs
       - uses: actions/upload-artifact@v4
         with:
           name: reliquary-archiver-linux

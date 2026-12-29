@@ -56,7 +56,13 @@ pub fn split() {
     }
 }
 
-/// What came of [`ask_to_capture`]
+/// Whether the program is allowed to capture without being root
+#[cfg(feature = "gui")]
+pub fn are_held() -> bool {
+    KEEPER.get().is_some()
+}
+
+/// What came of [`run_as_root`]
 #[cfg(feature = "gui")]
 pub enum Answer {
     Allowed,
@@ -65,10 +71,10 @@ pub enum Answer {
     Failed(String),
 }
 
-/// Whether the user can be asked for a password to allow capturing with. Doesn't tell whether the
+/// Whether the user can be asked for a password, for [`run_as_root`]. Doesn't tell whether the
 /// desktop has a dialog for it, which only shows when asking
 #[cfg(feature = "gui")]
-pub async fn can_ask_to_capture() -> bool {
+pub async fn can_ask() -> bool {
     use tokio::process::Command;
 
     let installed = Command::new("pkexec").arg("--version").output().await;
@@ -88,15 +94,21 @@ pub async fn can_ask_to_capture() -> bool {
 /// the next start
 #[cfg(feature = "gui")]
 pub async fn ask_to_capture() -> Answer {
-    let exe = match std::env::current_exe() {
-        Ok(exe) => exe,
-        Err(e) => return Answer::Failed(e.to_string()),
+    let Some(exe) = crate::exe::path() else {
+        return Answer::Failed("the executable's path isn't known".into());
     };
+    // The full path is because users often don't have sbin in theirs
+    run_as_root(["/usr/sbin/setcap".as_ref(), "cap_net_raw=ep".as_ref(), exe.as_os_str()]).await
+}
+
+/// Runs a command as root, once the user gave a password for it
+#[cfg(feature = "gui")]
+pub async fn run_as_root(command: impl IntoIterator<Item = &std::ffi::OsStr>) -> Answer {
     // Without a dialog pkexec would ask in the terminal the program was started from, if any, where
-    // nobody looks. The full path is because users often don't have sbin in theirs
+    // nobody looks
     let output = tokio::process::Command::new("pkexec")
-        .args(["--disable-internal-agent", "/usr/sbin/setcap", "cap_net_raw=ep"])
-        .arg(exe)
+        .arg("--disable-internal-agent")
+        .args(command)
         .stdin(std::process::Stdio::null())
         .output()
         .await;

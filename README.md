@@ -11,7 +11,7 @@ made to be used with [fribbels hsr optimizer](https://github.com/fribbels/hsr-op
 - Download latest release from [here](https://github.com/IceDynamix/reliquary-archiver/releases/)
     - on Windows it needs either Npcap or administrator rights, and offers both when you start it. if you go with admin, turn on "Start as administrator" in the settings to skip that step
     - to use Npcap, follow the [pcap instructions](#pcap-instructions) at the bottom
-    - on Linux, install the `.deb` (Debian, Ubuntu) or `.rpm` (Fedora, openSUSE). anywhere else, download `reliquary-archiver-linux-x86_64`. it needs permission to capture, again after every update: press "Allow capture" in the window, or use `setcap`
+    - on Linux, install the `.deb` (Debian, Ubuntu) or `.rpm` (Fedora, openSUSE). anywhere else, download `reliquary-archiver-linux-x86_64`. it needs permission to capture: press "Allow capture" in the window, or use `setcap`. updates from inside the app ask for your password to keep it
       ```sh
       chmod +x reliquary-archiver-linux-x86_64
       sudo setcap cap_net_raw=ep reliquary-archiver-linux-x86_64
@@ -66,7 +66,7 @@ Options:
   -v, --verbose...               How verbose the output should be, can be set up to 3 times. Has no effect if RUST_LOG is set
   -l, --log-path <LOG_PATH>      Path to output log to
       --data-dir <DATA_DIR>      Folder to keep the warp database in, instead of the app's data folder [env: RELIQUARY_ARCHIVER_DATA_DIR]
-      --no-update                Don't check for updates, only applicable on Windows
+      --no-update                Don't check for updates. On Linux only the GUI does
       --always-update            Update without asking for confirmation, only applicable on Windows
       --auth-token <AUTH_TOKEN>  Github Auth token to use when checking for updates, only applicable on Windows
   -e, --exit-after-capture       Don't wait for enter to be pressed after capturing

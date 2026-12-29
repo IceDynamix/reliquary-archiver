@@ -49,6 +49,8 @@ overrides:
     recommends:
       - libx11-6
       - mesa-vulkan-drivers
+      # Updates from inside the app
+      - pkexec
       - xdg-desktop-portal
   # By file, as the packages are called differently on Fedora and openSUSE
   rpm:
@@ -63,5 +65,6 @@ overrides:
       - libxkbcommon.so.0()(64bit)
       - libxkbcommon-x11.so.0()(64bit)
     recommends:
+      - /usr/bin/pkexec
       - libX11.so.6()(64bit)
       - xdg-desktop-portal

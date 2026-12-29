@@ -31,6 +31,8 @@ use tokio::sync::{broadcast, watch};
 use tokio_stream::wrappers::WatchStream;
 use tracing::info;
 
+#[cfg(any(windows, target_os = "linux"))]
+pub use self::state::NewVersion;
 use crate::accounts::{Captured, MultiAccountManager};
 use crate::capture::Tap;
 use crate::i18n::{Intl, format_message};
@@ -263,7 +265,13 @@ pub fn run(taps: Vec<Tap>, options: Options) {
         s.rest_warp_art();
         false
     })
-    .on_quit(|s: &mut Ui, _| keep_settings(s))
+    .on_quit(|s: &mut Ui, _| {
+        keep_settings(s);
+        #[cfg(target_os = "linux")]
+        if let Some(why) = s.restart {
+            crate::exe::restart(why);
+        }
+    })
     .on_window(|window| {
         set_window_icon(window);
         WINDOW.set(Some(window.clone()));
@@ -351,7 +359,7 @@ async fn forward_worker(
                 #[cfg(target_os = "linux")]
                 if !looked_for_polkit && matches!(*cause, crate::capture::CaptureError::NotAllowed { .. }) {
                     looked_for_polkit = true;
-                    if crate::rights::can_ask_to_capture().await {
+                    if crate::rights::can_ask().await {
                         app.update(|s, _| s.capture.allow = state::Allow::Button);
                     }
                 }

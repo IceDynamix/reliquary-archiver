@@ -74,6 +74,9 @@ pub struct Ui {
     pub has_tray: bool,
     /// This build can update itself and wasn't told not to
     pub updates_supported: bool,
+    /// The app starts again once it has quit
+    #[cfg(target_os = "linux")]
+    pub restart: Option<crate::exe::Restart>,
     pub services: Option<Services>,
     pub background: Background,
     pub warps: Warps,
@@ -596,13 +599,17 @@ pub enum Update {
     Idle,
     Checking,
     UpToDate,
-    Available {
-        version: String,
-    },
+    Available(NewVersion),
     Installing,
-    // Only Windows builds update themselves
-    #[cfg_attr(not(windows), allow(dead_code))]
     Failed(UpdateError),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewVersion {
+    /// Such as 1.2.3
+    pub version: String,
+    /// The app can install it. Otherwise it's up to the user to, from the download page
+    pub installable: bool,
 }
 
 /// Why checking for or installing an update failed
@@ -745,6 +752,8 @@ impl Ui {
             needs_admin: false,
             has_tray: false,
             updates_supported: false,
+            #[cfg(target_os = "linux")]
+            restart: None,
             services: None,
             warps: Warps::default(),
             visible: true,
@@ -1537,16 +1546,54 @@ impl Ui {
 
     // Updates
 
-    #[cfg_attr(not(windows), allow(dead_code))]
-    pub fn update_checked(&mut self, result: Result<Option<String>, String>) {
+    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+    pub fn update_checked(&mut self, result: Result<Option<NewVersion>, String>) {
         self.update = match result {
-            Ok(Some(version)) => Update::Available { version },
+            Ok(Some(new)) => Update::Available(new),
             Ok(None) => Update::UpToDate,
             Err(error) => Update::Failed(UpdateError::Other(error)),
         };
-        if matches!(self.update, Update::Available { .. }) && self.settings.always_update {
+        if matches!(self.update, Update::Available(NewVersion { installable: true, .. })) && self.settings.always_update {
             self.install_update();
         }
+    }
+
+    /// Quits, and starts what's in the app's place now
+    #[cfg(target_os = "linux")]
+    fn restart(&mut self, why: crate::exe::Restart, tx: &mut Tx) {
+        self.restart = Some(why);
+        tx.quit();
+    }
+
+    /// Takes in what came of installing `new`
+    #[cfg(target_os = "linux")]
+    pub fn update_answered(&mut self, mut new: NewVersion, answer: crate::rights::Answer, tx: &mut Tx) {
+        use crate::rights::Answer;
+
+        match answer {
+            Answer::Allowed => return self.restart(crate::exe::Restart::Updated, tx),
+            Answer::Dismissed => {}
+            // It's likely to fail the next time too, which leaves the download page
+            Answer::Failed(_) => {
+                new.installable = false;
+                self.update_dismissed = false;
+                let title = format_message!(
+                    self.intl,
+                    id: "notice.update-failed.title",
+                    default_message: "Couldn't update",
+                    description: "Title of a notice: installing a new version of this app didn't work",
+                );
+                let detail = format_message!(
+                    self.intl,
+                    id: "notice.update-failed.detail",
+                    default_message: "Download the new version instead.",
+                    description: "Under \"Couldn't update\". There's a button \"Download\" in the window, which opens the page to download the app from",
+                );
+                self.notify_error(title, detail, tx);
+            }
+        }
+        self.update = Update::Available(new);
+        self.reopen_sync();
     }
 
     /// Asks for a password to allow capturing, and restarts once it's allowed
@@ -1564,7 +1611,7 @@ impl Ui {
         use crate::rights::Answer;
 
         match answer {
-            Answer::Allowed => tx.relaunch(),
+            Answer::Allowed => self.restart(crate::exe::Restart::Allowed, tx),
             Answer::Dismissed => self.capture.allow = Allow::Button,
             // It won't work the next time either, which leaves the command
             Answer::Failed(_) => {
@@ -1599,11 +1646,13 @@ impl Ui {
         if self.services.is_none() {
             return;
         }
-        self.update = Update::Installing;
+        let Update::Available(new) = std::mem::replace(&mut self.update, Update::Installing) else {
+            return;
+        };
         // The new version opens the server again, and it can't while this one holds the port
         self.close_sync();
         if let Some(services) = &self.services {
-            services.install_update();
+            services.install_update(new);
         }
     }
 

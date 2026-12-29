@@ -747,6 +747,14 @@
     "message": "Couldn't import that file",
     "description": "Title of a notification, after the user picked a file with warps to import. The reason is under it"
   },
+  "notice.update-failed.detail": {
+    "message": "Download the new version instead.",
+    "description": "Under \"Couldn't update\". There's a button \"Download\" in the window, which opens the page to download the app from"
+  },
+  "notice.update-failed.title": {
+    "message": "Couldn't update",
+    "description": "Title of a notice: installing a new version of this app didn't work"
+  },
   "odds.fifty-fifty": {
     "message": "50/50",
     "description": "What players call the odds of a character being the featured one. Shown on its own, and as the odds in other messages, such as \"won the 50/50\""
@@ -1534,6 +1542,10 @@
   "update.available": {
     "message": "Version {version} is available",
     "description": "A new version of this app, such as 1.2.3"
+  },
+  "update.download": {
+    "message": "Download",
+    "description": "Button that opens the page to download a new version of this app from. A verb"
   },
   "update.install": {
     "message": "Update",

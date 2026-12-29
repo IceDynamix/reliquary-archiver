@@ -114,10 +114,10 @@ fn notice_removal(
 #[cfg(target_os = "linux")]
 fn open_error(error: pcap::Error) -> CaptureError {
     if let pcap::Error::PcapErrorCode(pcap::ErrorCode::PermissionDenied, _) = &error
-        && let Ok(exe) = std::env::current_exe()
+        && let Some(exe) = crate::exe::path()
     {
         return CaptureError::NotAllowed {
-            command: allowing_command(&exe),
+            command: allowing_command(exe),
         };
     }
     CaptureError::Capture(Box::new(error))

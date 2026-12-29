@@ -92,6 +92,8 @@ sha2 = { optional = true, version = "0.11" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
+# Holds a new version while it downloads
+tempfile = { optional = true, version = "3.27" }
 
 [target.'cfg(windows)'.dependencies]
 self_update = { version = "0.44.0", features = ['ureq', 'rustls'], default-features = false }
@@ -336,6 +338,7 @@ gui = [
     "dep:image",
     "dep:jxl-oxide",
     "dep:sha2",
+    "dep:tempfile",
     "dep:rfd",
     "dep:open",
     "dep:ureq",
